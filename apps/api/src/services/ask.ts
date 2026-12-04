@@ -133,7 +133,8 @@ export async function ask(ctx: AskContext, call: AskCall): Promise<AskResponse> 
   const loaded = await loadScope(sql, call.botId);
   if (!loaded) throw new Error('bot not found');
   const categoryId = call.req.categoryId ?? null;
-  const prevKey = call.req.previous?.question ? normalizeQuestion(call.req.previous.question) : '';
+  // A follow-up with no category of its own searches the earlier question's category, so both are in the key.
+  const prevKey = call.req.previous?.question ? `${normalizeQuestion(call.req.previous.question)}:${call.req.previous.categoryId ?? '*'}` : '';
   const key = `${call.botId}:${loaded.gen}:${categoryId ?? '*'}:${normalizeQuestion(q)}:${prevKey}`;
   let result = loaded.processing ? null : cacheGet(key);
   const cached = !!result;

@@ -462,6 +462,33 @@ describe('public answers with a publishable key', () => {
     expect(json<ErrorOut>(unknown).error.code).toBe('invalid_key');
   });
 
+  it("answers a follow-up from the earlier question's category, not from a remembered answer for another category", async () => {
+    const a = await signup('followcat');
+    const bot = await newBot(a, 'Follow-up bot', ['follow.example']);
+    const category = async (name: string) => json<{ id: string }>(await call(a, 'POST', `/api/bots/${bot.id}/categories`, { name })).id;
+    const bridal = await category('Bridal');
+    const theatre = await category('Theatre');
+    await addFaq(a, bot.id, 'What is the deposit for a sherwani?', 'Bridal sherwanis take a deposit of 2,000 rupees.', bridal);
+    await addFaq(a, bot.id, 'What is the deposit for a sherwani?', 'Theatre sherwanis take a deposit of 500 rupees.', theatre);
+    // "And the sherwani?" has no category of its own: it searches the category of the question it follows.
+    const followUp = (categoryId: string) =>
+      publicAsk(bot.publishableKey, 'https://follow.example', 'And the sherwani?', { extra: { previous: { question: 'What is the deposit for a lehenga?', categoryId } } });
+    // Answers are remembered only when every model is ready; an FAQ match is made before the others would be used.
+    const ready = models.ready;
+    models.ready = () => true;
+    try {
+      const first = await followUp(bridal);
+      expect(first.statusCode, first.body).toBe(200);
+      expect(json<AskOut>(first).cards[0]?.text).toBe('Bridal sherwanis take a deposit of 2,000 rupees.');
+      const second = await followUp(theatre);
+      expect(second.statusCode, second.body).toBe(200);
+      expect(json<AskOut>(second).cards[0]?.text).toBe('Theatre sherwanis take a deposit of 500 rupees.');
+      expect(json<AskOut>(await followUp(bridal)).cards[0]?.text).toBe('Bridal sherwanis take a deposit of 2,000 rupees.');
+    } finally {
+      models.ready = ready;
+    }
+  });
+
   it('stops accepting a publishable key as soon as it is rotated', async () => {
     const a = await signup('rotate');
     const bot = await newBot(a, 'Rotate bot', ['rotate.example']);
