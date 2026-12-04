@@ -33,11 +33,13 @@ Costume Atelier is a made-up costume house. Its handbook, shop guide, price list
 ![Definition](demo-shots/widget-1440-dark-definition.png)
 ![Contact card](demo-shots/demo-widget-contact-card.png)
 
+**It reads like a conversation.** Every reply carries the assistant's name and avatar, and your own messages sit in the shop's colour. While it searches, a needle stitches a line and the label moves on from reading your question to checking the best passage; the answer then inks in from top to bottom. Under each answer: "Helpful?" (a thumbs down offers a person or a rephrase) and related questions. Once you have asked something, an "All collections" chip over the box lets you search one collection.
+
 **Follow up without repeating yourself.** Ask "How much is the bridal lehenga rent?", then "and the sherwani?". The second answer says which question it follows; the chip can be cleared to ask afresh.
 
 ![Follow-up](demo-shots/demo-widget-follow-up.png)
 
-**See where it came from.** "Open source" on any card opens the document at that passage, with the words highlighted. PDFs open at the page itself.
+**See where it came from.** Each card ends with its source, such as "From Price List ›". Tap it to open the document at that passage, with the words highlighted. PDFs open at the page itself.
 
 ![Source in the widget](demo-shots/widget-1440-dark-source.png)
 ![Source page](demo-shots/source-1440-dark.png)
@@ -49,7 +51,7 @@ Costume Atelier is a made-up costume house. Its handbook, shop guide, price list
 ![About to send](demo-shots/widget-1440-dark-voice-countdown.png)
 ![Read aloud](demo-shots/widget-1440-dark-read-aloud.png)
 
-**When it does not know, it says so.** Ask "Who won the cricket world cup in 2011?". Nothing is made up. The visitor is offered a person instead.
+**When it does not know, it says so.** Ask "Who won the cricket world cup in 2011?". Nothing is made up. The visitor is offered a person, or the question back in the box to rephrase it.
 
 ![Not found](demo-shots/widget-1440-dark-notfound.png)
 
