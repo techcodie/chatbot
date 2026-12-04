@@ -245,7 +245,7 @@ export interface SaveSpaceInfo {
   chunks: number;
   hasOriginal: boolean;
   /** Why the original cannot be removed now, or null when it can. */
-  blocked: string | null;
+  blocked: { code: 'library' | 'text_only' | 'not_ready'; message: string } | null;
   /** Other documents of this workspace that use the same stored file: they become text only too. */
   shared: { id: string; title: string; botName: string; inTrash: boolean }[];
 }
@@ -281,12 +281,12 @@ export async function saveSpaceInfo(sql: Sql, workspaceId: string, documentId: s
         FROM documents o JOIN bots b ON b.id = o.bot_id
         WHERE o.file_id = ${d.file_id} AND o.workspace_id = ${workspaceId} AND o.id <> ${d.id}
         ORDER BY o.deleted_at NULLS FIRST, o.created_at`;
-  const blocked = library
-    ? 'Library books are stored once for every workspace and do not count towards your storage, so their files stay.'
+  const blocked: SaveSpaceInfo['blocked'] = library
+    ? { code: 'library', message: 'Library books are stored once for every workspace and do not count towards your storage, so their files stay.' }
     : !d.storage_key
-      ? 'Only the text of this document is kept already.'
+      ? { code: 'text_only', message: 'Only the text of this document is kept already.' }
       : d.status !== 'ready'
-        ? 'Wait until this document has been read: its text is not complete yet.'
+        ? { code: 'not_ready', message: 'Wait until this document has been read: its text is not complete yet.' }
         : null;
   return {
     documentId: d.id,
@@ -303,7 +303,7 @@ export async function saveSpaceInfo(sql: Sql, workspaceId: string, documentId: s
   };
 }
 
-export type SaveSpaceResult = { ok: true; freedBytes: number; fileId: string; documentIds: string[] } | { ok: false; reason: string };
+export type SaveSpaceResult = { ok: true; freedBytes: number; fileId: string; documentIds: string[] } | { ok: false; blocked: NonNullable<SaveSpaceInfo['blocked']> };
 
 /**
  * Deletes a document's original and keeps its text, passages and vectors. Originals are stored
@@ -314,7 +314,7 @@ export type SaveSpaceResult = { ok: true; freedBytes: number; fileId: string; do
 export async function saveSpace(sql: Sql, store: ObjectStore, workspaceId: string, documentId: string): Promise<SaveSpaceResult | null> {
   const info = await saveSpaceInfo(sql, workspaceId, documentId);
   if (!info) return null;
-  if (info.blocked) return { ok: false, reason: info.blocked };
+  if (info.blocked) return { ok: false, blocked: info.blocked };
   const [row] = await sql<{ key: string; freed: number }[]>`
     WITH old AS (
       SELECT id, storage_key, stored_bytes FROM files
@@ -325,7 +325,7 @@ export async function saveSpace(sql: Sql, store: ObjectStore, workspaceId: strin
       meta = f.meta || jsonb_build_object('textOnly', jsonb_build_object('at', now(), 'freedBytes', old.stored_bytes))
     FROM old WHERE f.id = old.id
     RETURNING old.storage_key AS key, old.stored_bytes AS freed`;
-  if (!row) return { ok: false, reason: 'Only the text of this document is kept already.' };
+  if (!row) return { ok: false, blocked: { code: 'text_only', message: 'Only the text of this document is kept already.' } };
   // No file row points at the object any more, so if storage is briefly unreachable housekeeping deletes it later.
   await store.delete(row.key).catch(() => undefined);
   return { ok: true, freedBytes: row.freed, fileId: info.fileId, documentIds: [info.documentId, ...info.shared.map((s) => s.id)] };
