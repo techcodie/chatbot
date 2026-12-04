@@ -11,7 +11,7 @@ import { EmptyState, Skeleton } from '@/components/ui/empty';
 import { Segmented } from '@/components/ui/overlay';
 import { api } from '@/lib/api';
 import { keys, useBot } from '@/lib/bot-context';
-import type { Overview } from '@/lib/types';
+import type { GapsOut, Overview } from '@/lib/types';
 
 const OUTCOME: Record<string, { label: string; tone: 'success' | 'accent' | 'warning' | 'neutral' }> = {
   sure: { label: 'answered', tone: 'success' },
@@ -37,6 +37,35 @@ function Stat({ label, value, detail, icon: Icon, href }: { label: string; value
     </Link>
   ) : (
     body
+  );
+}
+
+/** The week's biggest knowledge gap, linking to "Top gaps this week" on the Unanswered page; nothing when there is none. */
+function TopGap({ botId }: { botId: string }) {
+  // The Unanswered page's key for the same list, so opening it shows the list at once.
+  const q = useQuery({ queryKey: ['gaps', botId, 7], queryFn: () => api<GapsOut>(`/api/bots/${botId}/gaps?days=7`) });
+  const top = q.data?.gaps[0];
+  if (!q.data || !top) return null;
+  const groups = q.data.groups;
+  return (
+    <Link href="/app/unanswered" className="mt-4 block rounded-2xl">
+      <Card className="flex items-center gap-3 p-4 transition-colors hover:border-line-strong sm:gap-4 sm:p-5">
+        <span aria-hidden="true" className="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft px-2 font-display text-lg font-semibold tabular-nums text-accent-text">
+          {top.count}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-muted">Top gap this week</p>
+          <p className="mt-0.5 truncate text-sm font-semibold text-text">{top.label}</p>
+          <p className="mt-0.5 text-2xs text-faint">
+            Asked {top.count} {top.count === 1 ? 'time' : 'times'} without a helpful answer · {groups} {groups === 1 ? 'gap' : 'gaps'} this week
+          </p>
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-text">
+          <span className="hidden sm:inline">Write FAQs</span>
+          <ArrowRight size={14} aria-hidden="true" />
+        </span>
+      </Card>
+    </Link>
   );
 }
 
@@ -78,6 +107,7 @@ export default function OverviewPage() {
             <Stat label="Not found" value={t!.none.toLocaleString('en-IN')} detail={t!.none ? 'Teach the answer once, from Unanswered' : 'Every question found an answer'} icon={ThumbsDown} href="/app/unanswered" />
             <Stat label="Waiting for a reply" value={String(d.leads.open)} detail={d.leads.open ? 'Visitors asked to talk to a person' : 'No open conversations'} icon={Inbox} href="/app/inbox" />
           </div>
+          <TopGap botId={bot.id} />
 
           {t!.total === 0 ? (
             <Card className="mt-4 p-2">
