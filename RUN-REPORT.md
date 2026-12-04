@@ -73,24 +73,24 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 **Checkpoint:** [x] tests green, commit, `git tag tier-a`
 
 ### Tier B1
-- [ ] 1 Voice everywhere (MediaRecorder + server Whisper fallback)
-- [ ] 2 Live widget designer with mock site, phone/desktop, presets (Atelier Noir, Ivory Silk, Marigold, Indigo Block-print)
-- [ ] 3 "Why this answer?" in playground (steps, passages with score bars, span)
-- [ ] 4 Source viewer (pdf.js page + highlight; other docs at section)
-- [ ] 5 Smart answer cards (steps, table, definition, contact; spreadsheet row price answer)
-- [ ] 6 Type-ahead (5 matches, typo-tolerant, "Did you mean …?")
-- [ ] 7 Relevant suggestions first (host page title/headings)
-- [ ] 8 Follow-up questions with clearable "Following up on" chip
-- [ ] 9 Talk to a person: form + consent, dashboard Inbox, live owner reply over SSE
-- [ ] 10 👍/👎 that teaches (pick passage or write answer once, reused)
-- [ ] 11 Quick buttons (answer, link, handoff)
-- [ ] 12 Visual document library (thumb cards, drag onto category swatch)
-- [ ] 13 Install wizard (HTML, WordPress, Shopify, Wix, React) + "Send to my developer"
-- [ ] 14 Save answers, A−/A+, conversation PDF download
-- [ ] 15 Share page `/b/<slug>` + QR (PNG, SVG)
-- [ ] 16 Demo workspace (sample data, library, fictional FAQ, price-list CSV, demo login) + DEMO.md with screenshots
+- [x] 1 Voice everywhere (MediaRecorder + server Whisper fallback): a spoken question made with `say` was transcribed word for word by `/v1/transcribe` (E8); voice screenshots `demo-shots/widget-1440-dark-voice-*.png`; e2e voice test (E6)
+- [x] 2 Live widget designer with mock site, phone/desktop, presets (Atelier Noir, Ivory Silk, Marigold, Indigo Block-print): Appearance page, `demo-shots/app-appearance-*.png`
+- [x] 3 "Why this answer?" in playground (steps, passages with score bars, span): `demo-shots/demo-why-this-answer.png`
+- [x] 4 Source viewer (pdf.js page + highlight; other docs at section): `demo-shots/source-*.png`, `widget-1440-dark-source.png`; the heading shown is the section at the passage
+- [x] 5 Smart answer cards (steps, table, definition, contact; spreadsheet row price answer): card tests (E1); screenshots of each kind in DEMO.md
+- [x] 6 Type-ahead (5 matches, typo-tolerant, "Did you mean …?"): `widget-1440-dark-typeahead.png`
+- [x] 7 Relevant suggestions first (host page title/headings): `packages/widget/src/relevance.ts` ranks suggested questions by the host page's title and headings
+- [x] 8 Follow-up questions with clearable "Following up on" chip: a follow-up swaps its subject into the earlier question (text tests, E1); `demo-shots/demo-widget-follow-up.png`
+- [x] 9 Talk to a person: form + consent, dashboard Inbox, live owner reply over SSE: `widget-1440-dark-handoff.png`, `widget-1440-dark-person.png`, `app-inbox-thread-*.png`
+- [x] 10 👍/👎 that teaches (pick passage or write answer once, reused): `POST /api/questions/:id/teach` saves the picked passage or written answer as an FAQ, matched first from then on
+- [x] 11 Quick buttons (answer, link, handoff): set in Settings, shown under the welcome
+- [x] 12 Visual document library (thumb cards, drag onto category swatch): `app-documents-*.png`
+- [x] 13 Install wizard (HTML, WordPress, Shopify, Wix, React) + "Send to my developer": `app-install-*.png`
+- [x] 14 Save answers, A−/A+, conversation PDF download: `widget-1440-dark-saved.png`, `widget-1440-dark-large-text.png`; the PDF comes from `POST /v1/transcript`, nothing stored
+- [x] 15 Share page `/b/<slug>` + QR (PNG, SVG): `b-costume-atelier-*.png`
+- [x] 16 Demo workspace (sample data, library, fictional FAQ, price-list CSV, demo login) + DEMO.md with screenshots: one-click sign-in at `/login?demo=1`; DEMO.md
 
-**Checkpoint:** [ ] `git tag tier-b1`
+**Checkpoint:** [x] `git tag tier-b1`
 
 ### Tier B2
 - [ ] 1 Resumable multipart uploads (presigned parts, progress, resume)
@@ -297,4 +297,16 @@ sutra-mailpit-1  axllent/mailpit:v1.31.2  Up 5 hours (healthy)  127.0.0.1:4813->
 7a84377 2026-12-04 09:47 Scaffold pnpm workspace, Docker services, library books, decisions and checklist
 GET http://localhost:4801/docs/ -> HTTP 200
 No explicit `any` in 139 TypeScript files.
+```
+
+**E8. Server speech (Whisper base.en), API started with speech on (15:00)**
+
+```
+$ say -o q.aiff "How do I book a fitting for a wedding costume?"; afconvert -f WAVE -d LEI16@16000 -c 1 q.aiff q.wav
+wav 16000 Hz 1 ch 16 bit 2.63 s
+$ curl -X POST http://localhost:4801/v1/transcribe -H 'x-sutra-key: pk_live_costumeatelier0demo' -H 'origin: http://localhost:4802' -H 'content-type: application/octet-stream' --data-binary @q.pcm   (twice)
+{"text":"How do I book a fitting for a wedding costume?","ms":2115}
+{"text":"How do I book a fitting for a wedding costume?","ms":1592}
+$ curl -s http://localhost:4801/readyz   (models)
+[('embed', 'ready', 584), ('rerank', 'ready', 408), ('qa', 'ready', 215), ('stt', 'ready', 21310)]
 ```
