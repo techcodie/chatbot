@@ -153,8 +153,10 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
   await v1Routes(app, ctx);
   await restRoutes(app, ctx, boss);
   await dashboardRoutes(app, ctx, boss, hub);
+  await (await import('./routes/uploads')).uploadRoutes(app, ctx, boss);
   await leadRoutes(app, ctx, hub);
   await extraRoutes(app, ctx);
+  await (await import('./routes/gaps')).gapRoutes(app, ctx);
   for (const register of extra) await register(app);
   return app;
 }
