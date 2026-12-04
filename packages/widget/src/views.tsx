@@ -1,10 +1,10 @@
-import { swatchBackground, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
+import { swatchBackground, type AnswerCard, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, type Api, type LeadMessage, type SourceData } from './api';
 import { Icon } from './icons';
 import type { Lead, SavedAnswer } from './state';
-import { safeHttpUrl, timeAgo } from './util';
+import { safeHttpUrl, sourceLabel, sourceTrouble, timeAgo } from './util';
 
 export function errorText(err: unknown): string {
   if (err instanceof ApiError) return err.message;
@@ -178,23 +178,30 @@ function MarkIn({ text, needle }: { text: string; needle: string | null }) {
 
 const KIND_NAME: Record<string, string> = { pdf: 'PDF', docx: 'Word document', txt: 'Text file', md: 'Document', html: 'Web page', csv: 'Spreadsheet', xlsx: 'Spreadsheet', url: 'Web page' };
 
-export function SourceView({ api, token, pane = false, onBack }: { api: Api; token: string; pane?: boolean; onBack(): void }) {
+/**
+ * The source behind an answer. It opens at once with what the answer card already holds (the document's title, the
+ * place in it and the passage, highlighted), then fills in the passages around it from the document. If the
+ * document cannot be fetched, the card's passage stays, with one quiet line about the document and a way to retry.
+ */
+export function SourceView({ api, token, card, pane = false, onBack }: { api: Api; token: string; card: AnswerCard | null; pane?: boolean; onBack(): void }) {
   const [data, setData] = useState<SourceData | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<{ text: string; retry: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const title = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
     let live = true;
+    setErr(null);
     api.source(token).then(
       (d) => live && setData(d),
-      (e) => live && setErr(errorText(e)),
+      (e) => live && setErr(sourceTrouble(e)),
     );
     return () => {
       live = false;
     };
-  }, [token]);
+  }, [token, attempt]);
   // Open at the marked passage: scroll the section list only, never the page around the widget.
   useEffect(() => {
     if (!data) return;
@@ -211,6 +218,9 @@ export function SourceView({ api, token, pane = false, onBack }: { api: Api; tok
   const doc = data?.document;
   const pageUrl = safeHttpUrl(doc?.url);
   const t = data?.target;
+  // Until the document arrives (or when it cannot), the card speaks for it.
+  const own = !data && card ? sourceLabel(card.source) : null;
+  const ownMark = card?.highlight ? card.text.slice(card.highlight[0], card.highlight[1]) : null;
   return (
     <div class="view sv">
       <div class="sv-top">
@@ -248,8 +258,38 @@ export function SourceView({ api, token, pane = false, onBack }: { api: Api; tok
             )}
           </>
         )}
+        {own && card && (
+          <>
+            <h3 class="sv-t">{own.title}</h3>
+            <p class="sv-m">{own.rest ? `${own.rest} · ` : ''}the passage behind the answer is marked</p>
+          </>
+        )}
       </div>
-      {!data && !err && (
+      {own && card && (
+        <div class="sv-list" aria-busy={!err}>
+          <div class="sec target">
+            <MarkIn text={card.text} needle={ownMark} />
+          </div>
+          {err ? (
+            <div class="sv-err" role="status">
+              <Icon name="info" size={15} />
+              <span>{err.text}</span>
+              {err.retry && (
+                <button type="button" class="lnk" onClick={() => setAttempt((n) => n + 1)}>
+                  Try again
+                </button>
+              )}
+            </div>
+          ) : (
+            <div class="sv-wait" aria-label="Opening the full document">
+              <div class="sk" style={{ width: '92%' }} />
+              <div class="sk" style={{ width: '76%' }} />
+              <div class="sk" style={{ width: '84%' }} />
+            </div>
+          )}
+        </div>
+      )}
+      {!data && !card && !err && (
         <div aria-busy="true" aria-label="Opening the source">
           <div class="sk" style={{ width: '62%', height: '20px' }} />
           <div class="sk" style={{ width: '40%' }} />
@@ -257,10 +297,15 @@ export function SourceView({ api, token, pane = false, onBack }: { api: Api; tok
           <div class="sk" style={{ height: '60px' }} />
         </div>
       )}
-      {err && (
+      {!data && !card && err && (
         <div class="note" role="alert">
           <Icon name="info" size={16} />
-          <span>{err}</span>
+          <span>{err.text}</span>
+          {err.retry && (
+            <button type="button" class="lnk" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </button>
+          )}
         </div>
       )}
       {data && t && (

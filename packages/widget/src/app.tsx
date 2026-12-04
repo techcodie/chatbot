@@ -964,6 +964,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       <SourceView
         api={api}
         token={view.token}
+        card={view.card}
         onBack={() => {
           setView({ name: 'chat' });
           toOpener();
@@ -1255,7 +1256,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       </div>
       {pane && (
         <aside class="pane" aria-label="Source">
-          <SourceView key={pane.token} api={api} token={pane.token} pane onBack={closePane} />
+          <SourceView key={pane.token} api={api} token={pane.token} card={pane.card} pane onBack={closePane} />
         </aside>
       )}
       {page && narrow && drawer && railProps && (

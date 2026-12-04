@@ -463,6 +463,12 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .sec.target{background:var(--surface);color:var(--text);border:1.5px dashed var(--accent-line2);animation:rise var(--t3) var(--out) both}
 .sec mark{background:var(--marker);color:inherit;border-radius:3px;padding:0 1px}
 .sv-acts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 14px}
+.sv-err{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;color:var(--muted);font-size:var(--fs-sm);line-height:1.45;margin:6px 4px 0}
+.sv-err .ic{color:var(--accent-strong)}
+.sv-err .lnk{padding:4px 2px}
+.note .lnk{margin-left:auto;padding:0 2px}
+.sv-wait{padding:2px 14px}
+.sv-wait .sk{height:10px;margin:14px 0}
 .sk{position:relative;overflow:hidden;background:var(--surface);border-radius:8px;height:12px;margin:10px 0}
 .sk-av{width:48px;height:48px;border-radius:calc(var(--r-btn) + 3px);margin-bottom:16px}
 .sk-row{height:44px;border-radius:var(--r-btn)}
