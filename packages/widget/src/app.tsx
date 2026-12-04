@@ -33,6 +33,16 @@ const VOICE_ERR: Record<VoiceErrorKind, string> = {
   unsupported: 'Voice is not available in this browser. Please type.',
 };
 
+/** Shown on a question that failed while the browser was offline; it is asked again once the connection is back. */
+const OFFLINE = 'You are offline. I will ask again as soon as you reconnect.';
+
+/** Holds a reply until the waiting row has shown for 350 ms, so a cached answer does not flash the needle for one frame. */
+function afterWait(since: number, fn: () => void): void {
+  const left = 350 - (Date.now() - since);
+  if (left > 0) setTimeout(fn, left);
+  else fn();
+}
+
 const coarse = () => {
   try {
     return window.matchMedia('(pointer: coarse)').matches;
@@ -74,9 +84,13 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const [pageLook, setPageLook] = useState<PageLook | null>(null);
   const [siteFont] = useState(readSiteFont);
   const [nudge, setNudge] = useState(false);
+  // The conversation is scrolled (the header's edge shows), and far enough up to offer a way back to the latest answer.
+  const [scrolled, setScrolled] = useState(false);
+  const [away, setAway] = useState(false);
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const micRef = useRef<HTMLButtonElement>(null);
   const levelRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -132,6 +146,19 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     stopSpeech.current?.();
     stopSpeech.current = null;
     setSpeaking(null);
+  };
+
+  const cancelVoice = () => {
+    voiceRef.current?.cancel();
+    voiceRef.current = null;
+    setVoice({ phase: 'idle', countdown: null, n: 0 });
+  };
+
+  // Every view change goes through here: listening stops with the chat it belongs to, so a finished phrase
+  // can never pull the visitor out of a form, the team chat or a source.
+  const go = (v: View) => {
+    if (v.name !== 'chat') cancelVoice();
+    setView(v);
   };
 
   // ------------------------------------------------------------------ config
@@ -195,21 +222,22 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       return next;
     });
     announce('Looking through our documents.');
+    const since = Date.now();
     // A tapped chip or button may disappear with the welcome screen: keep focus inside the widget.
     if (via === 'suggestion' || via === 'button') {
       if (coarse()) titleRef.current?.focus({ preventScroll: true });
       else inputRef.current?.focus({ preventScroll: true });
     }
     api.ask({ question: q, categoryId: st.category?.id ?? null, via, previous }).then(
-      (res) => {
+      (res) => afterWait(since, () => {
         const done: Turn = { ...turn, status: 'done', res };
         update(turn.id, { status: 'done', res });
         // Reveal the answer under its question (only if this is still the newest question).
         if (S.current.turns[S.current.turns.length - 1]?.id === turn.id || S.current.turns.length === 0) scrollTo.current = turn.id;
         announce(res.confidence === 'none' ? 'That is not in our documents.' : `Answer from ${res.cards[0]?.source.title ?? 'our documents'}: ${answerText(res).slice(0, 180)}`);
         if (via === 'voice' && S.current.config?.voice.handsFree && res.cards.length && res.confidence !== 'none') speakTurn(done, 0, true);
-      },
-      (e: unknown) => update(turn.id, { status: 'error', error: errorText(e) }),
+      }),
+      (e: unknown) => afterWait(since, () => update(turn.id, { status: 'error', error: navigator.onLine === false ? OFFLINE : errorText(e) })),
     );
   };
   const askRef = useRef(ask);
@@ -243,6 +271,18 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   useEffect(() => {
     if (turnsKey) session.set(turnsKey, turns.filter((t) => t.status === 'done').slice(-20));
   }, [turns]);
+
+  // A question that failed for want of a connection is asked again by itself when the connection is back.
+  useEffect(() => {
+    const back = () => {
+      const t = [...S.current.turns].reverse().find((x) => x.status === 'error' && x.error === OFFLINE);
+      if (!t) return;
+      setTurns((ts) => ts.filter((x) => x.id !== t.id));
+      askRef.current(t.q, t.via);
+    };
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, []);
 
   // ------------------------------------------------------------------ data-ask: typed in, then sent, once
   useEffect(() => {
@@ -294,9 +334,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   };
   const closePanel = () => {
     if (embedded) return;
-    voiceRef.current?.cancel();
-    voiceRef.current = null;
-    setVoice({ phase: 'idle', countdown: null, n: 0 });
+    cancelVoice();
     stopSpeaking();
     setMenu(false);
     setSheet(null);
@@ -426,7 +464,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     local.set(leadKey, l);
     setLeadMsgs(f.message.trim() ? [{ id: -1, sender: 'visitor', body: f.message.trim(), created_at: new Date().toISOString() }] : []);
     setLead(l);
-    setView({ name: 'person' });
+    go({ name: 'person' });
     announce('Sent. The team will reply here.');
   };
 
@@ -444,10 +482,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const startHandoff = (turn: Turn | null) => {
     setMenu(false);
     if (S.current.lead) {
-      setView({ name: 'person' });
+      go({ name: 'person' });
       return;
     }
-    setView({ name: 'handoff', questionId: turn?.res?.id ?? null, message: turn ? `About my question: “${turn.q}”` : '' });
+    go({ name: 'handoff', questionId: turn?.res?.id ?? null, message: turn ? `About my question: “${turn.q}”` : '' });
   };
 
   // ------------------------------------------------------------------ voice
@@ -485,10 +523,13 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     setDraft('');
     setVoice({ phase: 'listening', countdown: null, n: 0 });
     announce('Listening. Ask your question, then pause.');
+    // The sheet that started this has gone: keep focus (and Escape) inside the widget, on the mic that now stops it.
+    requestAnimationFrame(() => micRef.current?.focus({ preventScroll: true }));
     if (engine === 'browser') voiceRef.current = startBrowserVoice(lang, h);
     else {
       const s = await startServerVoice(api, h);
-      if (!S.current.open) s.cancel();
+      // The visitor may have closed the chat or moved to another view while the microphone was being granted.
+      if (!S.current.open || S.current.view.name !== 'chat') s.cancel();
       else voiceRef.current = s;
     }
   };
@@ -537,7 +578,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     },
     open: (card: AnswerCard) => {
       stopSpeaking();
-      if (card.source.viewerToken) setView({ name: 'source', token: card.source.viewerToken, card });
+      if (card.source.viewerToken) go({ name: 'source', token: card.source.viewerToken, card });
       else {
         const u = safeHttpUrl(card.source.url);
         if (u) window.open(u, '_blank', 'noopener');
@@ -555,6 +596,13 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       }
     },
     handoff: (turn) => startHandoff(turn),
+    rephrase: (turn) => {
+      setDraft(turn.q);
+      requestAnimationFrame(() => {
+        inputRef.current?.focus({ preventScroll: true });
+        inputRef.current?.select();
+      });
+    },
   };
 
   const onQuick = (b: QuickButton) => {
@@ -628,12 +676,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       setSheet(null);
       return focusInput();
     }
-    if (voice.phase === 'listening') {
-      voiceRef.current?.cancel();
-      voiceRef.current = null;
-      setVoice({ phase: 'idle', countdown: null, n: 0 });
-      return;
-    }
+    if (voice.phase === 'listening') return cancelVoice();
     if (view.name !== 'chat') {
       setView({ name: 'chat' });
       return focusInput();
@@ -709,7 +752,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           local.set(leadKey, null);
           setLead(null);
           setLeadMsgs([]);
-          setView({ name: 'handoff', questionId: null, message: '' });
+          go({ name: 'handoff', questionId: null, message: '' });
         }}
       />
     );
@@ -744,16 +787,16 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             announce(c ? `Searching only ${c.name}.` : 'Searching all documents.');
           }}
           onQuick={onQuick}
-          onResume={() => setView({ name: 'person' })}
+          onResume={() => go({ name: 'person' })}
         />
-        {turns.length > 0 && <div class="thread">{turns.map((t) => <TurnView key={t.id} turn={t} speaking={speaking} savedIds={savedIds} contact={contact} on={actions} />)}</div>}
+        {turns.length > 0 && <div class="thread">{turns.map((t) => <TurnView key={t.id} turn={t} who={{ name, logo }} speaking={speaking} savedIds={savedIds} contact={contact} on={actions} />)}</div>}
       </>
     );
   }
 
   const panel = open && (
     <div
-      class={`panel pat-${pattern}${band ? ' band' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}`}
+      class={`panel pat-${pattern}${band ? ' band' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}${scrolled ? ' scrolled' : ''}`}
       id="sutra-panel"
       role={embedded ? 'region' : 'dialog'}
       aria-labelledby="sutra-title"
@@ -804,7 +847,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           hasTurns={turns.length > 0}
           onSaved={() => {
             setMenu(false);
-            setView({ name: 'saved' });
+            go({ name: 'saved' });
           }}
           onDownload={() => void download()}
           onHandoff={() => startHandoff(null)}
@@ -815,7 +858,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         class="body"
         ref={bodyRef}
         onScroll={(e) => {
-          if (view.name === 'chat') chatScroll.current = (e.currentTarget as HTMLDivElement).scrollTop;
+          const b = e.currentTarget as HTMLDivElement;
+          if (view.name === 'chat') chatScroll.current = b.scrollTop;
+          setScrolled(b.scrollTop > 4);
+          setAway(view.name === 'chat' && b.scrollHeight - b.scrollTop - b.clientHeight > b.clientHeight);
         }}
       >
         {content}
@@ -838,8 +884,19 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           mic={{ available: !!config.voice.enabled && !!engine, title: micTitle }}
           onMic={onMic}
           inputRef={inputRef}
+          micRef={micRef}
           levelRef={levelRef}
-          footer={`Answers only from ${name}’s documents`}
+          footer={`Answers come only from ${name}’s documents.`}
+          onJump={
+            away && view.name === 'chat' && turns.length
+              ? () => {
+                  const el = bodyRef.current?.querySelector<HTMLElement>(`#t-${turns[turns.length - 1]?.id}`);
+                  if (el) scrollIn(el);
+                  // The button goes once the latest answer is in view: keep focus in the widget.
+                  focusInput();
+                }
+              : null
+          }
         />
       ))}
       {sheet === 'voice' && engine && (

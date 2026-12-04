@@ -3,7 +3,7 @@ import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Api } from './api';
 import { Icon } from './icons';
-import { sameWords } from './util';
+import { matchParts, sameWords } from './util';
 
 export interface VoiceUi {
   phase: 'idle' | 'listening' | 'busy';
@@ -30,8 +30,11 @@ export function Composer(p: {
   mic: { available: boolean; title: string };
   onMic(): void;
   inputRef: RefObject<HTMLInputElement>;
+  micRef: RefObject<HTMLButtonElement>;
   levelRef: RefObject<HTMLDivElement>;
   footer: string;
+  /** Set while the visitor has scrolled well above the latest answer. */
+  onJump: (() => void) | null;
 }) {
   const [items, setItems] = useState<string[]>([]);
   const [dym, setDym] = useState<string | null>(null);
@@ -109,6 +112,11 @@ export function Composer(p: {
 
   return (
     <div class="composer">
+      {p.onJump && !shown && (
+        <button type="button" class="jump" aria-label="Jump to the latest answer" title="Latest answer" onClick={p.onJump}>
+          <Icon name="down" size={18} />
+        </button>
+      )}
       {shown && (
         <ul class="ta" role="listbox" id="sutra-ta" aria-label="Suggested questions">
           {options.map((o, i) => (
@@ -126,7 +134,9 @@ export function Composer(p: {
                   Did you mean <b>{o.q}</b>?
                 </span>
               ) : (
-                o.q
+                <span>
+                  {matchParts(o.q, p.value).map((m, k) => (m.typed ? m.t : <b key={k}>{m.t}</b>))}
+                </span>
               )}
             </li>
           ))}
@@ -199,6 +209,7 @@ export function Composer(p: {
         {p.mic.available && (
           <button
             type="button"
+            ref={p.micRef}
             class={`mic${listening ? ' on' : ''}`}
             aria-label={listening ? 'Stop listening' : 'Ask by voice'}
             aria-pressed={listening}

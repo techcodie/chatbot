@@ -48,4 +48,6 @@ export interface TurnActions {
   open(card: AnswerCard): void;
   feedback(turn: Turn, value: 1 | -1): void;
   handoff(turn: Turn): void;
+  /** Puts the question back in the box, selected, to be asked another way. */
+  rephrase(turn: Turn): void;
 }

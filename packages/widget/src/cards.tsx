@@ -1,9 +1,9 @@
 import { swatchBackground, type AnswerCard, type CardKind, type ContactData, type TableData } from '@sutra/shared';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Icon } from './icons';
 import { canSpeak } from './speak';
 import type { Speaking, Turn, TurnActions } from './state';
-import { rowView, sameWords, segments, sourceLabel, speechOf } from './util';
+import { reducedMotion, rowView, sameWords, segments, sourceLabel, speechOf, waitLabel } from './util';
 
 const KIND: Record<CardKind, string> = { answer: 'Answer', faq: 'Answer', steps: 'Steps', table: 'Details', definition: 'Meaning', contact: 'Contact' };
 
@@ -14,7 +14,7 @@ export function Marked({ text, hl, spoken, cls = 'txt' }: { text: string; hl: [n
         !s.hl && !s.spk ? (
           s.t
         ) : (
-          <span key={i} class={s.hl ? (s.spk ? 'hlw spk' : 'hlw') : 'spk'} style={s.hl ? `--w:${s.w}` : undefined}>
+          <span key={i} class={`${s.hl ? `hlw${s.edge ? ` h-${s.edge}` : ''}` : ''}${s.spk ? ' spk' : ''}`} style={s.hl ? `--w:${s.w}` : undefined}>
             {s.t}
           </span>
         ),
@@ -23,13 +23,40 @@ export function Marked({ text, hl, spoken, cls = 'txt' }: { text: string; hl: [n
   );
 }
 
-/** A needle stitching a line while the documents are searched. */
-export function Stitching({ label }: { label: string }) {
+/** Who is speaking: the assistant's avatar and name over everything it says. */
+export interface Who {
+  name: string;
+  logo: string | null;
+}
+
+/** Hidden from screen readers: the turn is already labelled, and the live region already names the source. */
+export function Byline({ who }: { who: Who }) {
+  return (
+    <p class="by" aria-hidden="true">
+      <span class="av">{who.logo ? <img src={who.logo} alt="" /> : who.name.charAt(0).toUpperCase()}</span>
+      {who.name}
+    </p>
+  );
+}
+
+/**
+ * A needle stitching a line while the documents are searched. The label moves on with time so a slow
+ * search still feels alive; it is hidden from screen readers, which heard "Looking through our documents" once.
+ */
+export function Stitching({ start, scope }: { start: number; scope: string }) {
+  const [, tick] = useState(0);
+  const still = reducedMotion();
+  const ms = still ? 900 : Date.now() - start;
+  useEffect(() => {
+    if (still || ms >= 2400) return;
+    const t = setTimeout(() => tick((n) => n + 1), (ms < 900 ? 900 : 2400) - ms);
+    return () => clearTimeout(t);
+  });
   return (
     <div class="stitching">
-      <svg width="126" height="24" viewBox="0 0 126 24" aria-hidden="true">
-        <path class="thread" d="M2 12H124" stroke-dasharray="1 3" />
-        {Array.from({ length: 8 }, (_, i) => (
+      <svg width="90" height="24" viewBox="0 0 90 24" aria-hidden="true">
+        <path class="thread" d="M2 12H88" stroke-dasharray="1 3" />
+        {Array.from({ length: 6 }, (_, i) => (
           <line key={i} class="d" style={`--i:${i}`} x1={4 + i * 15} y1="12" x2={13 + i * 15} y2="12" />
         ))}
         <g class="nx">
@@ -39,7 +66,7 @@ export function Stitching({ label }: { label: string }) {
           </g>
         </g>
       </svg>
-      <span>{label}</span>
+      <span aria-hidden="true">{waitLabel(ms, scope)}</span>
     </div>
   );
 }
@@ -124,6 +151,20 @@ function ContactBody({ c }: { c: ContactData }) {
   );
 }
 
+/** The passage a contact card came from: two quiet lines, opened on request (and while it is read aloud), so nothing shows twice. */
+function Passage({ card, spoken }: { card: AnswerCard; spoken: [number, number] | null }) {
+  const [all, setAll] = useState(false);
+  const open = all || !!spoken;
+  return (
+    <div class={`psg${open ? '' : ' fold'}`}>
+      <Marked text={card.text} hl={card.highlight} spoken={spoken} />
+      <button type="button" class="lnk" aria-expanded={open} onClick={() => setAll(!all)}>
+        {open ? 'Hide the passage' : 'Show the passage'}
+      </button>
+    </div>
+  );
+}
+
 function shift(r: [number, number] | null, by: number): [number, number] | null {
   return r ? [r[0] - by, r[1] - by] : null;
 }
@@ -159,8 +200,8 @@ function Body({ card, spoken }: { card: AnswerCard; spoken: [number, number] | n
   if (card.kind === 'contact' && card.contact) {
     return (
       <>
-        <Marked text={card.text} hl={card.highlight} spoken={spoken} />
         <ContactBody c={card.contact} />
+        <Passage card={card} spoken={spoken} />
       </>
     );
   }
@@ -179,10 +220,38 @@ export function openLabel(card: AnswerCard): string | null {
   return null;
 }
 
+/**
+ * Where the card came from, as a citation; a button when the source can be opened. "From <title>" stays in the
+ * card's text, and the button's name is "Open source: From <title> · p. 3", so it still contains what is seen.
+ */
+function SourceChip({ card, onOpen }: { card: AnswerCard; onOpen(): void }) {
+  const src = sourceLabel(card.source);
+  const open = openLabel(card);
+  const inner = (
+    <>
+      {open && <span class="sr">{open}: </span>}
+      <span class="dot" style={{ background: swatchBackground(card.source.category?.swatch ?? 'linen') }} aria-hidden="true" />
+      <span class="where">
+        From <b>{src.title}</b>
+        {src.rest ? ` · ${src.rest}` : ''}
+      </span>
+      {open && <Icon name={card.source.viewerToken ? 'chev' : 'ext'} size={13} />}
+    </>
+  );
+  return open ? (
+    <button type="button" class="sc" title={open} onClick={onOpen}>
+      {inner}
+    </button>
+  ) : (
+    <span class="sc">{inner}</span>
+  );
+}
+
 function CardView(p: {
   card: AnswerCard;
   i: number;
   active: boolean;
+  alt: boolean;
   spoken: [number, number] | null;
   speaking: boolean;
   saved: boolean;
@@ -193,20 +262,15 @@ function CardView(p: {
 }) {
   const { card } = p;
   const [copied, setCopied] = useState(false);
-  const src = sourceLabel(card.source);
-  const open = openLabel(card);
   return (
-    <section class={`card${p.active ? ' active' : ''}`} style={`--i:${p.i}`} aria-label={`${kindLabel(card)} from ${src.title}`}>
-      <p class="kind">{kindLabel(card)}</p>
-      <Body card={card} spoken={p.speaking ? p.spoken : null} />
-      <div class="src">
-        <span class="dot" style={{ background: swatchBackground(card.source.category?.swatch ?? 'linen') }} aria-hidden="true" />
-        <span class="where">
-          From <b>{src.title}</b>
-          {src.rest ? ` · ${src.rest}` : ''}
-        </span>
+    <section class={`card${p.active ? ' active' : ''}${p.alt ? ' alt' : ''}`} style={`--i:${p.i}`} aria-label={`${kindLabel(card)} from ${sourceLabel(card.source).title}`}>
+      <div class="bd">
+        <p class="kind">{kindLabel(card)}</p>
+        <Body card={card} spoken={p.speaking ? p.spoken : null} />
       </div>
-      <div class="acts">
+      <div class="cf">
+        <SourceChip card={card} onOpen={p.onOpen} />
+        <div class="acts">
         <button
           type="button"
           class="ib"
@@ -228,12 +292,7 @@ function CardView(p: {
         <button type="button" class="ib" aria-pressed={p.saved} aria-label={p.saved ? 'Saved on this device. Remove' : 'Save on this device'} title={p.saved ? 'Saved' : 'Save'} onClick={p.onSave}>
           <Icon name={p.saved ? 'saved' : 'save'} size={16} />
         </button>
-        {open && (
-          <button type="button" class="open" onClick={p.onOpen}>
-            <Icon name={card.source.viewerToken ? 'doc' : 'ext'} size={14} />
-            {open}
-          </button>
-        )}
+        </div>
       </div>
     </section>
   );
@@ -267,8 +326,10 @@ function SummaryView({ s, cards }: { s: Summary; cards: AnswerCard[] }) {
   );
 }
 
-export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn; speaking: Speaking | null; savedIds: Set<string>; contact: boolean; on: TurnActions }) {
+export function TurnView({ turn, who, speaking, savedIds, contact, on }: { turn: Turn; who: Who; speaking: Speaking | null; savedIds: Set<string>; contact: boolean; on: TurnActions }) {
   const [more, setMore] = useState(false);
+  // Only an answer that arrives while this view is open animates in; one restored or revisited is simply there.
+  const [fresh] = useState(turn.status === 'loading');
   const res = turn.res;
   const cards = res?.cards ?? [];
   const summary = (res as { summary?: Summary } | null)?.summary ?? null;
@@ -277,7 +338,7 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
   // A summary that cites later cards shows them too.
   const shown = more || summary?.citations.some((n) => n > 1) ? cards : cards.slice(0, 1);
   return (
-    <article class="turn" id={`t-${turn.id}`} aria-label={`Question: ${turn.q}`}>
+    <article class={`turn${fresh ? ' fresh' : ''}`} id={`t-${turn.id}`} aria-label={`Question: ${turn.q}`}>
       <div class="q">
         <div class="qb-b">{turn.q}</div>
         {(turn.via === 'voice' || turn.category) && (
@@ -297,13 +358,19 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
           </div>
         )}
       </div>
-      {turn.status === 'loading' && <Stitching label="Looking through our documents…" />}
+      <Byline who={who} />
+      {turn.status === 'loading' && <Stitching start={turn.at} scope={turn.category?.name ?? 'the documents'} />}
       {turn.status === 'error' && (
         <div class="none" role="alert">
-          <p class="err-line">{turn.error}</p>
-          <button type="button" class="btn gh" onClick={() => on.retry(turn)}>
-            <Icon name="restart" size={15} /> Try again
-          </button>
+          <p class="nh">
+            <Icon name="warn" size={18} />
+            {turn.error}
+          </p>
+          <div class="row">
+            <button type="button" class="btn pri" onClick={() => on.retry(turn)}>
+              <Icon name="restart" size={15} /> Try again
+            </button>
+          </div>
         </div>
       )}
       {turn.status === 'done' && res && (
@@ -315,14 +382,13 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
           )}
           {res.confidence === 'none' ? (
             <div class="none">
-              <span class="spool">
-                <Icon name="spool" size={28} />
-              </span>
-              <h3>Not in our documents</h3>
-              <p>{res.message || 'I could not find that in the documents I have.'} I only answer from what is written there, so I would rather not guess.</p>
-              <div class="chips">
+              <h3 class="nh">
+                <Icon name="spool" size={20} />I could not find that in {who.name}’s documents
+              </h3>
+              <p>I only answer from what is written there, so I would rather not guess.</p>
+              <div class="row">
                 {dym && (
-                  <button type="button" class="chip" onClick={() => on.ask(dym, 'suggestion')}>
+                  <button type="button" class="btn gh" onClick={() => on.ask(dym, 'suggestion')}>
                     Did you mean “{dym}”?
                   </button>
                 )}
@@ -331,6 +397,9 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
                     <Icon name="person" size={16} /> Talk to a person
                   </button>
                 )}
+                <button type="button" class="btn gh" onClick={() => on.rephrase(turn)}>
+                  Rephrase
+                </button>
               </div>
             </div>
           ) : (
@@ -348,6 +417,7 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
                   card={card}
                   i={i}
                   active={i === 0}
+                  alt={i > 0}
                   spoken={speaking?.turnId === turn.id && speaking.card === i ? speaking.range : null}
                   speaking={speaking?.turnId === turn.id && speaking.card === i}
                   saved={savedIds.has(card.id)}
@@ -358,35 +428,49 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
                 />
               ))}
               {cards.length > shown.length && (
-                <button type="button" class="chip" onClick={() => setMore(true)}>
+                <button type="button" class="lnk also" onClick={() => setMore(true)}>
                   Also found in {cards.length - 1} more {cards.length === 2 ? 'place' : 'places'}
+                  <Icon name="chev" size={14} />
                 </button>
               )}
               <div class="fb" role="group" aria-label="Was this answer helpful?">
                 <span>Helpful?</span>
                 <button type="button" class="ib" aria-pressed={turn.fb === 1} aria-label="Yes, helpful" title="Helpful" onClick={() => on.feedback(turn, 1)}>
-                  <Icon name="up1" size={16} />
+                  <Icon name="up1" size={15} />
                 </button>
                 <button type="button" class="ib" aria-pressed={turn.fb === -1} aria-label="No, not helpful" title="Not helpful" onClick={() => on.feedback(turn, -1)}>
-                  <Icon name="down1" size={16} />
+                  <Icon name="down1" size={15} />
                 </button>
-                {turn.fb === 1 && <span class="thanks">Thank you!</span>}
-                {turn.fb === -1 &&
-                  (contact ? (
-                    <button type="button" class="lnk" onClick={() => on.handoff(turn)}>
-                      Ask a person instead
-                    </button>
-                  ) : (
-                    <span class="thanks">Thanks, noted.</span>
-                  ))}
+                {turn.fb === 1 && (
+                  <span class="thanks">
+                    <Icon name="check" size={14} /> Thank you!
+                  </span>
+                )}
               </div>
+              {turn.fb === -1 && (
+                <div class="sorry">
+                  <span>Sorry about that.</span>
+                  {contact && (
+                    <button type="button" class="lnk" onClick={() => on.handoff(turn)}>
+                      Talk to a person
+                    </button>
+                  )}
+                  <button type="button" class="lnk" onClick={() => on.rephrase(turn)}>
+                    Rephrase my question
+                  </button>
+                </div>
+              )}
             </>
           )}
           {res.suggestions.length > 0 && (
             <div class="more" role="group" aria-label="Related questions">
+              <p class="lbl" aria-hidden="true">
+                Related
+              </p>
               {res.suggestions.slice(0, 3).map((s) => (
                 <button key={s} type="button" class="chip" onClick={() => on.ask(s, 'suggestion')}>
                   {s}
+                  <Icon name="next" size={14} />
                 </button>
               ))}
             </div>

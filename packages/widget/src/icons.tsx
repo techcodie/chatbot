@@ -32,6 +32,10 @@ const P = {
   globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
   spool: '<path d="M5 3h14M5 21h14"/><rect x="7" y="5" width="10" height="14" rx="1.5"/><path d="m7 9 10 2.5M7 13l10 2.5" stroke-dasharray="2 2.2"/>',
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  chev: '<path d="m9 18 6-6-6-6"/>',
+  next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
 } as const;
 
 export type IconName = keyof typeof P;
