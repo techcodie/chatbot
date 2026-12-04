@@ -585,14 +585,14 @@ An FAQ is added to this assistant (its answers change)
 4th ask, same question: cached=true, 1 ms; trace step 'cache': Answered from the cache: same question, documents unchanged
 ```
 
-**E12. Scanned PDF read by OCR (15:32)**
+**E12. Scanned PDF read by OCR (16:38, on the final OCR code)**
 
 ```
 $ node scripts/ocr-check.mjs
 Scanned PDF: 2 pages, 119 KB, page images only (no text layer)
     0.5 s  status processing, stage reading
-    1.4 s  status processing, stage ocr
-    2.2 s  status ready
+    0.9 s  status processing, stage ocr
+    2.1 s  status ready
 Live progress on the document card: "Opening the file…" → "Reading scanned page 1 of 2" → "Reading page 1 of 2" → "Reading scanned page 2 of 2" → "Ready: 1 passage"
 Status ready; pages read by OCR: 2; passages: 1
 Words recognised: 77 of 77 printed words (100.0%)
@@ -601,18 +601,17 @@ Dashboard card: "2 pages read by OCR" (demo-shots/app-documents-ocr-card.png)
 Deleted the test document: HTTP 200
 ```
 
-**E13. Health, readiness and logs (15:33)**
+**E13. Health, readiness and logs (16:38)**
 
 ```
-$ curl http://localhost:4801/healthz; curl http://localhost:4801/readyz
-{"ok":true,"uptimeSeconds":194}  (HTTP 200)
-{"ok":true,"degraded":[],"checks":{"database":{"ok":true,"ms":7},"storage":{"ok":true,"ms":12}},"models":[{"job":"embed","state":"ready","loadMs":162},{"job":"rerank","state":"ready","loadMs":75},{"job":"qa","state":"ready","loadMs":91},{"job":"stt","state":"off","loadMs":null}],"jobs":{"queued":0,"active":0,"failed":0},"answerCacheEntries":0,"memoryMb":53,"uptimeSeconds":194}  (HTTP 200)
+$ curl http://localhost:4801/healthz; curl http://localhost:4801/readyz | cut -c1-400
+{"ok":true,"uptimeSeconds":305}  (HTTP 200)
+{"ok":true,"degraded":[],"checks":{"database":{"ok":true,"ms":5},"storage":{"ok":true,"ms":9}},"models":[{"job":"embed","state":"ready","loadMs":90},{"job":"rerank","state":"ready","loadMs":70},{"job":"qa","state":"ready","loadMs":108},{"job":"stt","state":"off","loadMs":null}],"jobs":{"queued":0,"active":0,"failed":1},"answerCacheEntries":3,"memoryMb":49,"uptimeSeconds":305}
 $ tail .tmp/api.log   (request lines)
-{"level":30,"time":1796378616028,"pid":59175,"hostname":"…","name":"sutra-api","reqId":"wRcKdx-WLfMG","method":"GET","route":"/api/bots/:id/faqs","status":200,"ms":3,"msg":"request"}
-{"level":30,"time":1796378616033,"pid":59175,"hostname":"…","name":"sutra-api","reqId":"GUt6xZLWtoK9","method":"DELETE","route":"/api/faqs/:id","status":200,"ms":4,"msg":"request"}
-$ wc -l .tmp/api.log; grep -c "<question of E11>" .tmp/api.log; grep -ci zardozi .tmp/api.log .tmp/worker.log; grep -cF "<load-test password>" .tmp/api.log
-18618
-0
+{"level":30,"time":1796382516951,"pid":84473,"hostname":"…","name":"sutra-api","reqId":"1TlcVrYW5Whv","method":"DELETE","route":"/api/documents/:id","status":200,"ms":10,"msg":"request"}
+{"level":30,"time":1796382534097,"pid":84473,"hostname":"…","name":"sutra-api","reqId":"dV2FIk4rQrP7","method":"GET","route":"/readyz","status":200,"ms":16,"msg":"request"}
+$ wc -l .tmp/api.log; grep -ci "zardozi\|sherwani\|cricket\|jewelery" .tmp/api.log .tmp/worker.log; grep -cF "<load-test password>" .tmp/api.log
+23231
 .tmp/worker.log:0
 .tmp/api.log:0
 0
