@@ -1,6 +1,6 @@
 /**
- * Storage: content addressing, garbage collection after deletes, resumable reading, and re-embedding
- * only what changed. Runs against the local Postgres and MinIO in throwaway "__test__" workspaces.
+ * Storage: content addressing, garbage collection after deletes, resumable reading, re-embedding only what
+ * changed, and the hourly housekeeping. Runs against the local Postgres and MinIO in throwaway "__test__" workspaces.
  * Files are read by calling ingestFile directly (never through the queue), with a fake embedder.
  */
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -12,6 +12,7 @@ import { createContext, type AppContext } from '../src/context';
 import { ingestFile, type Checkpoint, type FileMeta, type IngestDeps } from '../src/ingest/pipeline';
 import { createBot } from '../src/services/bots';
 import { addDocumentFromPath, gcFile, purgeDeleted, purgeDocument, restoreDocument, softDeleteDocument } from '../src/services/files';
+import { runHousekeeping } from '../src/services/housekeeping';
 import { createWorkspace, dropStale, dropWorkspace, prose, RUN, StubModels } from './helpers';
 
 let ctx: AppContext | null = null;
@@ -266,5 +267,53 @@ describe('replacing a document', () => {
     expect(after?.meta.changed).toEqual({ changed: 1, unchanged: total - 1 });
     expect(after?.meta.replaces).toBe(v1.fileId);
     expect((await chunks(v2.fileId)).every((c) => c.has_vector)).toBe(true);
+  });
+});
+
+describe('housekeeping', () => {
+  it('removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period', async () => {
+    const ws = await workspace('housekeeping');
+    const b = await bot(ws, 'housekeeping');
+    const { sql, store } = db();
+
+    // A stored file that no document points at any more (made 20 minutes ago).
+    const orphan = await add(ws, b, await local(`orphan-${RUN}.txt`, prose(31, 6).join('\n\n')));
+    const orphanKey = (await fileState(orphan.fileId))?.storage_key ?? null;
+    expect(await stored(orphanKey)).toBe(true);
+    await sql`DELETE FROM documents WHERE id = ${orphan.documentId}`;
+    await sql`UPDATE files SET created_at = now() - interval '20 minutes' WHERE id = ${orphan.fileId}`;
+    // A file still in use, which must stay.
+    const kept = await add(ws, b, await local(`kept-${RUN}.txt`, prose(32, 6).join('\n\n')));
+    await sql`UPDATE files SET created_at = now() - interval '20 minutes' WHERE id = ${kept.fileId}`;
+
+    // An upload that stalled 25 hours ago, and one still going.
+    const tmpKey = `uploads/${ws}/stale-${RUN}`;
+    await store.putBuffer(tmpKey, Buffer.from('first part'));
+    const [stale] = await sql<{ id: string }[]>`
+      INSERT INTO uploads (workspace_id, bot_id, filename, size_bytes, part_size, tmp_key, status, updated_at)
+      VALUES (${ws}, ${b}, 'big.pdf', 1000, 1000, ${tmpKey}, 'uploading', now() - interval '25 hours') RETURNING id`;
+    const [fresh] = await sql<{ id: string }[]>`
+      INSERT INTO uploads (workspace_id, bot_id, filename, size_bytes, part_size, tmp_key, status)
+      VALUES (${ws}, ${b}, 'big.pdf', 1000, 1000, ${`uploads/${ws}/fresh-${RUN}`}, 'uploading') RETURNING id`;
+
+    // Questions: this workspace keeps them 30 days.
+    await sql`UPDATE workspaces SET retention_days = 30 WHERE id = ${ws}`;
+    await sql`INSERT INTO questions (bot_id, text, norm, outcome, created_at) VALUES
+      (${b}, 'old question', 'old question', 'none', now() - interval '31 days'),
+      (${b}, 'recent question', 'recent question', 'none', now() - interval '29 days')`;
+
+    const report = await runHousekeeping(db());
+    expect(report.orphanFiles).toBeGreaterThanOrEqual(1);
+    expect(report.staleUploads).toBeGreaterThanOrEqual(1);
+    expect(report.oldQuestions).toBeGreaterThanOrEqual(1);
+
+    expect(await fileState(orphan.fileId)).toBeNull();
+    expect(await stored(orphanKey)).toBe(false);
+    expect(await fileState(kept.fileId)).not.toBeNull();
+    const statuses = await sql<{ id: string; status: string }[]>`SELECT id, status FROM uploads WHERE id IN (${stale!.id}, ${fresh!.id})`;
+    expect(Object.fromEntries(statuses.map((u) => [u.id, u.status]))).toEqual({ [stale!.id]: 'expired', [fresh!.id]: 'uploading' });
+    expect(await stored(tmpKey)).toBe(false);
+    const left = await sql<{ text: string }[]>`SELECT text FROM questions WHERE bot_id = ${b} ORDER BY text`;
+    expect(left.map((q) => q.text)).toEqual(['recent question']);
   });
 });
