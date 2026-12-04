@@ -35,6 +35,10 @@ const P = {
   chev: '<path d="m9 18 6-6-6-6"/>',
   next: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  grow: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
+  shrink: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
   warn: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/>',
 } as const;
 

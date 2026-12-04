@@ -3,17 +3,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { Api, ApiError, type LeadMessage, type TranscriptMessage } from './api';
 import type { Boot } from './boot';
 import { TurnView } from './cards';
+import { dropChat, keepChat, readChats, type Chat } from './chats';
 import { Composer, PersonComposer, type VoiceUi } from './composer';
 import { followPage, followsPage, type PageLook } from './follow';
 import { Icon } from './icons';
 import { Launcher, Nudge } from './launcher';
+import { Drawer, Rail } from './rail';
 import { pageWords, rankSuggestions } from './relevance';
 import { speak } from './speak';
 import type { Lead, SavedAnswer, Speaking, Turn, TurnActions, View } from './state';
 import { local, session, visitorId } from './store';
 import { FIRST_LOOK, oneOf, readSiteFont, rootStyle, textOf, type Look } from './theme';
 import { answerText, copyOf, copyText, downloadBlob, looksLikeFollowUp, reducedMotion, safeHttpUrl, sourceLine, speechOf, uid } from './util';
-import { DeniedSheet, errorText, HandoffView, Menu, PersonView, SavedView, SourceView, VoiceSheet, Welcome, type LeadForm } from './views';
+import { DeniedSheet, Down, errorText, HandoffView, Menu, PersonView, Resume, SavedView, SourceView, VoiceSheet, Welcome, type LeadForm } from './views';
 import { startBrowserVoice, startServerVoice, voiceEngine, type VoiceErrorKind, type VoiceHandlers, type VoiceSession } from './voice';
 
 /** What window.Sutra calls into. */
@@ -43,17 +45,24 @@ function afterWait(since: number, fn: () => void): void {
   else fn();
 }
 
-const coarse = () => {
+const matches = (q: string) => {
   try {
-    return window.matchMedia('(pointer: coarse)').matches;
+    return window.matchMedia(q).matches;
   } catch {
     return false;
   }
 };
+const coarse = () => matches('(pointer: coarse)');
+// The full-page chat folds its rail into a drawer below NARROW, and opens a source beside the answer from ROOMY.
+const NARROW = '(max-width: 959px)';
+const ROOMY = '(min-width: 1200px)';
 
 export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const api = useMemo(() => new Api(boot, visitorId()), []);
   const embedded = boot.mode !== 'bubble';
+  const page = boot.mode === 'page';
+  const chatsKey = `chats:${boot.key}`;
+  const nowKey = `chat-now:${boot.key}`;
   const turnsKey = boot.mode === 'inline' ? null : `turns:${boot.key}`;
   const leadKey = `lead:${boot.key}`;
   // Set once the chat has been opened or the greeting bubble dismissed: the bubble then stays away for this tab session.
@@ -61,6 +70,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
 
   const [config, setConfig] = useState<WidgetConfig | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const [appearance, setAppearance] = useState<Appearance | null>(null);
   const [open, setOpen] = useState(() => embedded || boot.open || session.get(`open:${boot.key}`, false));
   const [closing, setClosing] = useState(false);
@@ -87,6 +97,16 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   // The conversation is scrolled (the header's edge shows), and far enough up to offer a way back to the latest answer.
   const [scrolled, setScrolled] = useState(false);
   const [away, setAway] = useState(false);
+  // The larger window (bubble mode, remembered on this device); `resized` replays the settle on each switch.
+  const [wide, setWide] = useState(() => !embedded && local.get<boolean>('wide', false) === true);
+  const [resized, setResized] = useState(0);
+  // The full-page chat: the open chat, the chats kept on this device, the drawer and the source pane.
+  const [chatId, setChatId] = useState(() => (page && session.get<string>(nowKey, '')) || uid());
+  const [chats, setChats] = useState<Chat[]>(() => (page ? readChats(local.get<unknown>(chatsKey, [])) : []));
+  const [narrow, setNarrow] = useState(() => matches(NARROW));
+  const [roomy, setRoomy] = useState(() => matches(ROOMY));
+  const [drawer, setDrawer] = useState(false);
+  const [pane, setPane] = useState<{ token: string; card: AnswerCard } | null>(null);
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -97,6 +117,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // The turn whose source chip opened a source, so closing the source puts focus back on that chip.
+  const opener = useRef<string | null>(null);
   const voiceRef = useRef<VoiceSession | null>(null);
   const stopSpeech = useRef<(() => void) | null>(null);
   const pending = useRef<string | null>(null);
@@ -156,8 +179,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
 
   // Every view change goes through here: listening stops with the chat it belongs to, so a finished phrase
   // can never pull the visitor out of a form, the team chat or a source.
+  // A source open beside the answer closes too: the view taking the conversation's place is now the one in front.
   const go = (v: View) => {
-    if (v.name !== 'chat') cancelVoice();
+    if (v.name !== 'chat') {
+      cancelVoice();
+      setPane(null);
+    }
     setView(v);
   };
 
@@ -174,7 +201,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         console.warn(`[Sutra] ${m}`);
       },
     );
-  }, []);
+  }, [reload]);
 
   // Follow mode (data-theme="follow", or the owner's setting on the owner's own website): wear the host page's colours,
   // and keep up as it changes theme. A layout effect, so the saved look never flashes before the page's.
@@ -272,6 +299,45 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     if (turnsKey) session.set(turnsKey, turns.filter((t) => t.status === 'done').slice(-20));
   }, [turns]);
 
+  // The full-page chat keeps each conversation on this device, newest first, so the rail can list it.
+  useEffect(() => {
+    if (!page) return;
+    session.set(nowKey, chatId);
+    setChats((list) => {
+      const next = keepChat(list, chatId, turns);
+      if (next !== list) local.set(chatsKey, next.length ? next : null);
+      return next;
+    });
+  }, [turns, chatId]);
+
+  // The full-page layout follows the window: the rail becomes a drawer when narrow, the source pane needs room.
+  useEffect(() => {
+    if (!page || typeof window.matchMedia !== 'function') return;
+    const a = window.matchMedia(NARROW);
+    const b = window.matchMedia(ROOMY);
+    const on = () => {
+      setNarrow(a.matches);
+      setRoomy(b.matches);
+    };
+    a.addEventListener('change', on);
+    b.addEventListener('change', on);
+    return () => {
+      a.removeEventListener('change', on);
+      b.removeEventListener('change', on);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!narrow) setDrawer(false);
+  }, [narrow]);
+
+  // Too narrow for the pane: the open source moves into the conversation's place, as in the bubble.
+  useEffect(() => {
+    if (roomy || !pane) return;
+    setPane(null);
+    go({ name: 'source', token: pane.token, card: pane.card });
+  }, [roomy]);
+
   // A question that failed for want of a connection is asked again by itself when the connection is back.
   useEffect(() => {
     const back = () => {
@@ -330,6 +396,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const openPanel = () => {
     setOpen(true);
     setClosing(false);
+    // The panel opens with its own motion, not the larger window's settle.
+    setResized(0);
     if (!embedded) session.set(`open:${boot.key}`, true);
   };
   const closePanel = () => {
@@ -578,8 +646,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     },
     open: (card: AnswerCard) => {
       stopSpeaking();
-      if (card.source.viewerToken) go({ name: 'source', token: card.source.viewerToken, card });
-      else {
+      if (card.source.viewerToken) {
+        const t = [...S.current.turns].reverse().find((x) => x.res?.cards.some((c) => c.id === card.id));
+        opener.current = t ? t.id : null;
+        if (page && roomy) setPane({ token: card.source.viewerToken, card });
+        else go({ name: 'source', token: card.source.viewerToken, card });
+      } else {
         const u = safeHttpUrl(card.source.url);
         if (u) window.open(u, '_blank', 'noopener');
       }
@@ -637,16 +709,80 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     }
   };
 
+  // A new chat: the same fresh start in every mode; the full-page chat keeps the last one in its rail.
   const restart = () => {
     setMenu(false);
+    setDrawer(false);
+    setPane(null);
     stopSpeaking();
+    go({ name: 'chat' });
     setTurns([]);
+    setChatId(uid());
     setCategory(null);
     setFollowOff(false);
-    setView({ name: 'chat' });
+    setDraft('');
     bodyRef.current?.scrollTo({ top: 0 });
-    announce('Started over.');
+    announce('New chat.');
     focusInput();
+  };
+
+  const openChat = (c: Chat) => {
+    setDrawer(false);
+    setPane(null);
+    stopSpeaking();
+    go({ name: 'chat' });
+    setChatId(c.id);
+    setTurns(c.turns);
+    setCategory(null);
+    setFollowOff(false);
+    setDraft('');
+    scrollTo.current = c.turns[c.turns.length - 1]?.id ?? null;
+    announce(`Opened: ${c.title}`);
+    requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
+  };
+
+  const saveChats = (next: Chat[]) => {
+    setChats(next);
+    local.set(chatsKey, next.length ? next : null);
+  };
+
+  const deleteChat = (c: Chat) => {
+    saveChats(dropChat(chats, c.id));
+    if (c.id === chatId) restart();
+    announce(`Deleted: ${c.title}`);
+  };
+
+  const clearChats = () => {
+    saveChats([]);
+    restart();
+    announce('Cleared all chats on this device.');
+  };
+
+  const closeDrawer = () => {
+    setDrawer(false);
+    requestAnimationFrame(() => toggleRef.current?.focus({ preventScroll: true }));
+  };
+
+  // Back from a source: to the chip that opened it, else the question box.
+  const toOpener = () => {
+    requestAnimationFrame(() => {
+      const chip = opener.current ? bodyRef.current?.querySelector<HTMLElement>(`#t-${opener.current} button.sc`) : null;
+      if (chip) chip.focus({ preventScroll: true });
+      else focusInput();
+    });
+  };
+
+  const closePane = () => {
+    setPane(null);
+    toOpener();
+  };
+
+  const toggleWide = () => {
+    setWide((w) => {
+      local.set('wide', !w);
+      return !w;
+    });
+    setResized((n) => n + 1);
   };
 
   const closeMenu = (refocus = true) => {
@@ -677,9 +813,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       return focusInput();
     }
     if (voice.phase === 'listening') return cancelVoice();
+    if (pane) return closePane();
     if (view.name !== 'chat') {
       setView({ name: 'chat' });
-      return focusInput();
+      return view.name === 'source' ? toOpener() : focusInput();
     }
     if (speaking) return stopSpeaking();
     closePanel();
@@ -702,6 +839,18 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const pattern = oneOf(PATTERNS, appearance?.pattern, 'weave');
   const band = appearance?.header === 'band';
   const nudgeText = textOf(appearance?.nudge).trim().slice(0, 90);
+  // The rail sits beside the conversation in the full-page chat, unless the window is narrow (then it is a drawer).
+  const railShown = page && !narrow;
+  const onScale = (d: number) => {
+    const next = Math.round(Math.min(1.3, Math.max(0.9, scale + d)) * 10) / 10;
+    setScale(next);
+    local.set('scale', next);
+    announce(`Text size ${Math.round(next * 100)} percent`);
+  };
+  const pickCategory = (c: CategoryRef | null) => {
+    setCategory(c);
+    announce(c ? `Searching only ${c.name}.` : 'Searching all documents.');
+  };
   const status =
     voice.phase === 'listening' ? 'Listening…' : voice.phase === 'busy' ? 'Turning speech into text…' : speaking ? 'Reading aloud…' : unread ? 'New reply from the team' : 'Answers from our documents';
 
@@ -716,19 +865,34 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   let content;
   if (!config) {
     content = failed ? (
-      <div class="note" role="alert">
-        <Icon name="info" size={16} />
-        <span>{failed}</span>
-      </div>
+      <Down
+        reason={failed}
+        onRetry={() => {
+          setFailed(null);
+          setReload((n) => n + 1);
+        }}
+      />
     ) : (
       <div aria-busy="true" aria-label="Loading">
+        <div class="sk sk-av" />
         <div class="sk" style={{ width: '70%', height: '22px' }} />
         <div class="sk" style={{ width: '50%' }} />
-        <div class="sk" style={{ height: '120px', marginTop: '22px' }} />
+        <div class="sk sk-row" style={{ marginTop: '22px' }} />
+        <div class="sk sk-row" />
+        <div class="sk sk-row" />
       </div>
     );
   } else if (view.name === 'source') {
-    content = <SourceView api={api} token={view.token} onBack={() => setView({ name: 'chat' })} />;
+    content = (
+      <SourceView
+        api={api}
+        token={view.token}
+        onBack={() => {
+          setView({ name: 'chat' });
+          toOpener();
+        }}
+      />
+    );
   } else if (view.name === 'handoff') {
     content = (
       <HandoffView
@@ -773,162 +937,238 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   } else {
     content = (
       <>
-        <Welcome
-          config={config}
-          chips={chips}
-          recent={recent}
-          category={category}
-          lead={lead}
-          unread={unread}
-          hasTurns={turns.length > 0}
-          onAsk={(q, via) => ask(q, via)}
-          onCategory={(c) => {
-            setCategory(c);
-            announce(c ? `Searching only ${c.name}.` : 'Searching all documents.');
-          }}
-          onQuick={onQuick}
-          onResume={() => go({ name: 'person' })}
-        />
+        {turns.length === 0 ? (
+          <Welcome
+            config={config}
+            name={name}
+            logo={logo}
+            hero={page}
+            rail={railShown}
+            chips={chips}
+            recent={recent}
+            category={category}
+            lead={lead}
+            unread={unread}
+            onAsk={(q, via) => ask(q, via)}
+            onCategory={pickCategory}
+            onQuick={onQuick}
+            onResume={() => go({ name: 'person' })}
+          />
+        ) : (
+          lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />
+        )}
         {turns.length > 0 && <div class="thread">{turns.map((t) => <TurnView key={t.id} turn={t} who={{ name, logo }} speaking={speaking} savedIds={savedIds} contact={contact} on={actions} />)}</div>}
       </>
     );
   }
 
+  const railProps = config && {
+    name,
+    logo,
+    chats,
+    chatId,
+    categories: config.categories,
+    category,
+    quick: config.quickButtons,
+    savedCount: saved.length,
+    contact,
+    scale,
+    credit: boot.credit ? `${boot.base}/` : null,
+    onNew: restart,
+    onOpen: openChat,
+    onDelete: deleteChat,
+    onClear: clearChats,
+    onCategory: (c: CategoryRef | null) => {
+      setDrawer(false);
+      pickCategory(c);
+    },
+    onQuick: (b: QuickButton) => {
+      setDrawer(false);
+      onQuick(b);
+    },
+    onSaved: () => {
+      setDrawer(false);
+      setPane(null);
+      go({ name: 'saved' });
+    },
+    onHandoff: () => {
+      setDrawer(false);
+      setPane(null);
+      startHandoff(null);
+    },
+    onScale: onScale,
+  };
+
   const panel = open && (
     <div
-      class={`panel pat-${pattern}${band ? ' band' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}${scrolled ? ' scrolled' : ''}`}
+      class={`panel pat-${pattern}${band ? ' band' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}${scrolled ? ' scrolled' : ''}${wide && !embedded ? ' wide' : ''}${resized ? ` rs${resized % 2}` : ''}${pane ? ' has-pane' : ''}`}
       id="sutra-panel"
       role={embedded ? 'region' : 'dialog'}
       aria-labelledby="sutra-title"
     >
-      <div class="hd">
-        <div class="avatar" aria-hidden="true">
-          {logo ? <img src={logo} alt="" /> : name.charAt(0).toUpperCase()}
+      {railShown && railProps && <Rail {...railProps} onClose={null} />}
+      <div class="main">
+        <div class="hd">
+          {page && narrow && config && (
+            <button
+              type="button"
+              class="ib"
+              ref={toggleRef}
+              aria-label="Show chats"
+              title="Chats"
+              aria-haspopup="dialog"
+              aria-expanded={drawer}
+              onClick={() => {
+                setMenu(false);
+                setDrawer(true);
+              }}
+            >
+              <Icon name="menu" size={20} />
+            </button>
+          )}
+          <div class="avatar" aria-hidden="true">
+            {logo ? <img src={logo} alt="" /> : name.charAt(0).toUpperCase()}
+          </div>
+          <div class="hd-text">
+            <h2 class="hd-title" id="sutra-title" tabIndex={-1} ref={titleRef}>
+              {name}
+            </h2>
+            <p class="hd-sub">{status}</p>
+          </div>
+          {!embedded && config && (
+            <button type="button" class="ib xpand" aria-label="Larger chat window" title={wide ? 'Smaller chat window' : 'Larger chat window'} aria-pressed={wide} onClick={toggleWide}>
+              <Icon name={wide ? 'shrink' : 'grow'} size={18} />
+            </button>
+          )}
+          {config && (
+            <button
+              type="button"
+              class="ib"
+              ref={menuBtnRef}
+              aria-label="More options"
+              title="More options"
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              onClick={() => (menu ? closeMenu(false) : setMenu(true))}
+            >
+              <Icon name="more" size={20} />
+            </button>
+          )}
+          {!embedded && (
+            <button type="button" class="ib" aria-label="Close chat" title="Close" onClick={closePanel}>
+              <Icon name="x" size={20} />
+            </button>
+          )}
         </div>
-        <div class="hd-text">
-          <h2 class="hd-title" id="sutra-title" tabIndex={-1} ref={titleRef}>
-            {name}
-          </h2>
-          <p class="hd-sub">{status}</p>
-        </div>
-        {config && (
-          <button
-            type="button"
-            class="ib"
-            ref={menuBtnRef}
-            aria-label="More options"
-            title="More options"
-            aria-haspopup="menu"
-            aria-expanded={menu}
-            onClick={() => (menu ? closeMenu(false) : setMenu(true))}
-          >
-            <Icon name="more" size={20} />
-          </button>
+        {menu && config && (
+          <Menu
+            menuRef={menuRef}
+            scale={scale}
+            onScale={onScale}
+            savedCount={saved.length}
+            canDownload={turns.some((t) => t.status === 'done')}
+            contact={contact}
+            hasTurns={turns.length > 0}
+            quick={config.quickButtons}
+            onQuick={(b) => {
+              setMenu(false);
+              onQuick(b);
+            }}
+            onSaved={() => {
+              setMenu(false);
+              go({ name: 'saved' });
+            }}
+            onDownload={() => void download()}
+            onHandoff={() => startHandoff(null)}
+            onRestart={restart}
+          />
         )}
-        {!embedded && (
-          <button type="button" class="ib" aria-label="Close chat" title="Close" onClick={closePanel}>
-            <Icon name="x" size={20} />
-          </button>
+        <div
+          class="body"
+          ref={bodyRef}
+          onScroll={(e) => {
+            const b = e.currentTarget as HTMLDivElement;
+            if (view.name === 'chat') chatScroll.current = b.scrollTop;
+            setScrolled(b.scrollTop > 4);
+            setAway(view.name === 'chat' && b.scrollHeight - b.scrollTop - b.clientHeight > b.clientHeight);
+          }}
+        >
+          {content}
+        </div>
+        {config && view.name !== 'handoff' && (view.name === 'person' && lead ? <PersonComposer onSend={sendPerson} /> : (
+          <Composer
+            api={api}
+            value={draft}
+            onValue={setDraft}
+            onSend={(text, via) => ask(text, via)}
+            onUserType={() => {
+              touched.current = true;
+            }}
+            placeholder={category ? `Ask about ${category.name}…` : 'Ask a question…'}
+            category={category}
+            onClearCategory={() => setCategory(null)}
+            categories={turns.length && !category && view.name === 'chat' ? config.categories : []}
+            onCategory={(c) => {
+              setCategory(c);
+              announce(`Searching only ${c.name}.`);
+            }}
+            follow={followChip}
+            onClearFollow={() => setFollowOff(true)}
+            voice={voice}
+            mic={{ available: !!config.voice.enabled && !!engine, title: micTitle }}
+            onMic={onMic}
+            inputRef={inputRef}
+            micRef={micRef}
+            levelRef={levelRef}
+            footer={`Answers come only from ${name}’s documents.`}
+            onJump={
+              away && view.name === 'chat' && turns.length
+                ? () => {
+                    const el = bodyRef.current?.querySelector<HTMLElement>(`#t-${turns[turns.length - 1]?.id}`);
+                    if (el) scrollIn(el);
+                    // The button goes once the latest answer is in view: keep focus in the widget.
+                    focusInput();
+                  }
+                : null
+            }
+          />
+        ))}
+        {sheet === 'voice' && engine && (
+          <VoiceSheet
+            engine={engine}
+            onCancel={() => {
+              setSheet(null);
+              focusInput();
+            }}
+            onStart={() => {
+              local.set('voiceOk', true);
+              void startVoice();
+            }}
+          />
+        )}
+        {sheet === 'denied' && (
+          <DeniedSheet
+            onClose={() => {
+              setSheet(null);
+              focusInput();
+            }}
+          />
+        )}
+        {toast && (
+          <div class="toast" key={toast.n} aria-hidden="true">
+            {toast.text}
+          </div>
         )}
       </div>
-      {menu && config && (
-        <Menu
-          menuRef={menuRef}
-          scale={scale}
-          onScale={(d) => {
-            const next = Math.round(Math.min(1.3, Math.max(0.9, scale + d)) * 10) / 10;
-            setScale(next);
-            local.set('scale', next);
-            announce(`Text size ${Math.round(next * 100)} percent`);
-          }}
-          savedCount={saved.length}
-          canDownload={turns.some((t) => t.status === 'done')}
-          contact={contact}
-          hasTurns={turns.length > 0}
-          onSaved={() => {
-            setMenu(false);
-            go({ name: 'saved' });
-          }}
-          onDownload={() => void download()}
-          onHandoff={() => startHandoff(null)}
-          onRestart={restart}
-        />
+      {pane && (
+        <aside class="pane" aria-label="Source">
+          <SourceView key={pane.token} api={api} token={pane.token} pane onBack={closePane} />
+        </aside>
       )}
-      <div
-        class="body"
-        ref={bodyRef}
-        onScroll={(e) => {
-          const b = e.currentTarget as HTMLDivElement;
-          if (view.name === 'chat') chatScroll.current = b.scrollTop;
-          setScrolled(b.scrollTop > 4);
-          setAway(view.name === 'chat' && b.scrollHeight - b.scrollTop - b.clientHeight > b.clientHeight);
-        }}
-      >
-        {content}
-      </div>
-      {config && view.name !== 'handoff' && (view.name === 'person' && lead ? <PersonComposer onSend={sendPerson} /> : (
-        <Composer
-          api={api}
-          value={draft}
-          onValue={setDraft}
-          onSend={(text, via) => ask(text, via)}
-          onUserType={() => {
-            touched.current = true;
-          }}
-          placeholder={category ? `Ask about ${category.name}…` : 'Ask a question…'}
-          category={category}
-          onClearCategory={() => setCategory(null)}
-          categories={turns.length && !category && view.name === 'chat' ? config.categories : []}
-          onCategory={(c) => {
-            setCategory(c);
-            announce(`Searching only ${c.name}.`);
-          }}
-          follow={followChip}
-          onClearFollow={() => setFollowOff(true)}
-          voice={voice}
-          mic={{ available: !!config.voice.enabled && !!engine, title: micTitle }}
-          onMic={onMic}
-          inputRef={inputRef}
-          micRef={micRef}
-          levelRef={levelRef}
-          footer={`Answers come only from ${name}’s documents.`}
-          onJump={
-            away && view.name === 'chat' && turns.length
-              ? () => {
-                  const el = bodyRef.current?.querySelector<HTMLElement>(`#t-${turns[turns.length - 1]?.id}`);
-                  if (el) scrollIn(el);
-                  // The button goes once the latest answer is in view: keep focus in the widget.
-                  focusInput();
-                }
-              : null
-          }
-        />
-      ))}
-      {sheet === 'voice' && engine && (
-        <VoiceSheet
-          engine={engine}
-          onCancel={() => {
-            setSheet(null);
-            focusInput();
-          }}
-          onStart={() => {
-            local.set('voiceOk', true);
-            void startVoice();
-          }}
-        />
-      )}
-      {sheet === 'denied' && (
-        <DeniedSheet
-          onClose={() => {
-            setSheet(null);
-            focusInput();
-          }}
-        />
-      )}
-      {toast && (
-        <div class="toast" key={toast.n} aria-hidden="true">
-          {toast.text}
-        </div>
+      {page && narrow && drawer && railProps && (
+        <Drawer onClose={closeDrawer}>
+          <Rail {...railProps} onClose={closeDrawer} />
+        </Drawer>
       )}
     </div>
   );

@@ -13,52 +13,75 @@ export function errorText(err: unknown): string {
 
 // ------------------------------------------------------------------------------------ welcome
 
+/** The way back to the team chat: in the welcome, and above the thread once a conversation has started. */
+export function Resume({ unread, onResume }: { unread: boolean; onResume(): void }) {
+  return (
+    <button type="button" class="resume" onClick={onResume}>
+      <span class="ci">
+        <Icon name="person" size={18} />
+      </span>
+      <span>
+        <b>{unread ? 'New reply from the team' : 'Your conversation with the team'}</b>
+        <span>{unread ? 'Tap to read it' : 'Continue where you left off'}</span>
+      </span>
+      {unread && <span class="badge inline-badge" aria-hidden="true" />}
+    </button>
+  );
+}
+
+/**
+ * The first screen, shown until the first question: the greeting, questions to start with, the collections, the
+ * quick links and earlier questions. In the full-page chat it is a centred hero, and the collections and quick links
+ * live in the rail beside it (unless the rail is folded into its drawer).
+ */
 export function Welcome(p: {
   config: WidgetConfig;
+  name: string;
+  logo: string | null;
+  hero: boolean;
+  rail: boolean;
   chips: string[];
   recent: string[];
   category: CategoryRef | null;
   lead: Lead | null;
   unread: boolean;
-  hasTurns: boolean;
   onAsk(q: string, via: 'suggestion' | 'button'): void;
   onCategory(c: CategoryRef | null): void;
   onQuick(b: QuickButton): void;
   onResume(): void;
 }) {
   const { config } = p;
-  const name = config.appearance.botName || config.name;
   return (
-    <div class="view welcome">
-      <p class="greet">{config.appearance.welcome || `Hello! Ask me anything about ${name}.`}</p>
-      <p class="greet-sub">Answers come only from {name}’s own documents, and each one shows where it came from.</p>
-      {p.lead && (
-        <button type="button" class="resume" onClick={p.onResume}>
-          <span class="ci">
-            <Icon name="person" size={18} />
-          </span>
-          <span>
-            <b>{p.unread ? 'New reply from the team' : 'Your conversation with the team'}</b>
-            <span>{p.unread ? 'Tap to read it' : 'Continue where you left off'}</span>
-          </span>
-          {p.unread && <span class="badge inline-badge" aria-hidden="true" />}
-        </button>
-      )}
-      {!p.hasTurns && p.chips.length > 0 && (
+    <div class={`view welcome${p.hero ? ' hero' : ''}`}>
+      <div class="wh">
+        <div class="avatar" aria-hidden="true">
+          {p.logo ? <img src={p.logo} alt="" /> : p.name.charAt(0).toUpperCase()}
+        </div>
+        <p class="greet">{config.appearance.welcome || `Hello! Ask me anything about ${p.name}.`}</p>
+        <p class="greet-sub">Every answer shows where it came from.</p>
+      </div>
+      {p.lead && <Resume unread={p.unread} onResume={p.onResume} />}
+      {p.chips.length > 0 && (
         <>
-          <p class="lbl" id="sutra-try">Try asking</p>
-          <div class="chips" role="group" aria-labelledby="sutra-try">
-            {p.chips.map((q) => (
-              <button key={q} type="button" class="chip" onClick={() => p.onAsk(q, 'suggestion')}>
-                {q}
+          <p class="lbl" id="sutra-try">
+            Try asking
+          </p>
+          <div class="starters" role="group" aria-labelledby="sutra-try">
+            {p.chips.map((q, i) => (
+              <button key={q} type="button" class="starter" style={`--i:${i}`} onClick={() => p.onAsk(q, 'suggestion')}>
+                <Icon name="ask" size={16} />
+                <span>{q}</span>
+                <Icon name="next" size={15} />
               </button>
             ))}
           </div>
         </>
       )}
-      {config.categories.length > 0 && (
+      {!p.rail && config.categories.length > 0 && (
         <>
-          <p class="lbl" id="sutra-cats">Search one collection</p>
+          <p class="lbl" id="sutra-cats">
+            Search one collection
+          </p>
           <div class="swatches" role="group" aria-labelledby="sutra-cats">
             {config.categories.map((c) => {
               const on = p.category?.id === c.id;
@@ -77,9 +100,11 @@ export function Welcome(p: {
           </div>
         </>
       )}
-      {config.quickButtons.length > 0 && (
+      {!p.rail && config.quickButtons.length > 0 && (
         <>
-          <p class="lbl" id="sutra-quick">Quick links</p>
+          <p class="lbl" id="sutra-quick">
+            Quick links
+          </p>
           <div class="qbs" role="group" aria-labelledby="sutra-quick">
             {config.quickButtons.map((b) => (
               <button key={b.id} type="button" class="qb" onClick={() => p.onQuick(b)}>
@@ -90,9 +115,11 @@ export function Welcome(p: {
           </div>
         </>
       )}
-      {!p.hasTurns && p.recent.length > 0 && (
+      {!p.rail && p.recent.length > 0 && (
         <>
-          <p class="lbl" id="sutra-recent">You asked before</p>
+          <p class="lbl" id="sutra-recent">
+            You asked before
+          </p>
           <ul class="recent" aria-labelledby="sutra-recent">
             {p.recent.map((q) => (
               <li key={q}>
@@ -105,6 +132,20 @@ export function Welcome(p: {
           </ul>
         </>
       )}
+    </div>
+  );
+}
+
+/** Page and inline modes when the assistant cannot load: a calm state with a way to try again. */
+export function Down({ reason, onRetry }: { reason: string; onRetry(): void }) {
+  return (
+    <div class="down" role="alert">
+      <Icon name="spool" size={30} />
+      <h3 class="intro">The assistant is not available just now</h3>
+      <p>{reason}</p>
+      <button type="button" class="btn pri" onClick={onRetry}>
+        Try again
+      </button>
     </div>
   );
 }
@@ -137,7 +178,7 @@ function MarkIn({ text, needle }: { text: string; needle: string | null }) {
 
 const KIND_NAME: Record<string, string> = { pdf: 'PDF', docx: 'Word document', txt: 'Text file', md: 'Document', html: 'Web page', csv: 'Spreadsheet', xlsx: 'Spreadsheet', url: 'Web page' };
 
-export function SourceView({ api, token, onBack }: { api: Api; token: string; onBack(): void }) {
+export function SourceView({ api, token, pane = false, onBack }: { api: Api; token: string; pane?: boolean; onBack(): void }) {
   const [data, setData] = useState<SourceData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -173,9 +214,15 @@ export function SourceView({ api, token, onBack }: { api: Api; token: string; on
   return (
     <div class="view sv">
       <div class="sv-top">
-        <button type="button" class="back" ref={back} onClick={onBack}>
-          <Icon name="back" size={16} /> Back to the answer
-        </button>
+        {pane ? (
+          <button type="button" class="ib sv-x" ref={back} aria-label="Close source" title="Close" onClick={onBack}>
+            <Icon name="x" size={20} />
+          </button>
+        ) : (
+          <button type="button" class="back" ref={back} onClick={onBack}>
+            <Icon name="back" size={16} /> Back to the answer
+          </button>
+        )}
         {data && doc && t && (
           <>
             <h3 class="sv-t" tabIndex={-1} ref={title}>
@@ -448,6 +495,9 @@ export function Menu(p: {
   canDownload: boolean;
   contact: boolean;
   hasTurns: boolean;
+  /** The owner's quick links: in the menu once the welcome that shows them has stepped aside. */
+  quick: QuickButton[];
+  onQuick(b: QuickButton): void;
   onSaved(): void;
   onDownload(): void;
   onHandoff(): void;
@@ -489,8 +539,20 @@ export function Menu(p: {
         </button>
       )}
       <button type="button" class="mi" role="menuitem" disabled={!p.hasTurns} onClick={p.onRestart}>
-        <Icon name="restart" size={17} /> Start over
+        <Icon name="plus" size={17} /> New chat
       </button>
+      {p.hasTurns && p.quick.length > 0 && (
+        <div class="mg" role="group" aria-labelledby="sutra-mq">
+          <p class="mh" id="sutra-mq">
+            Quick links
+          </p>
+          {p.quick.map((b) => (
+            <button key={b.id} type="button" class="mi" role="menuitem" onClick={() => p.onQuick(b)}>
+              <Icon name={b.action === 'link' ? 'link' : b.action === 'handoff' ? 'person' : 'ask'} size={17} /> {b.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

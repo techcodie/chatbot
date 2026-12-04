@@ -19,6 +19,8 @@ export interface Boot {
   voice: 'auto' | 'server' | 'browser';
   /** A question typed in and asked once on load (landing-page hero). */
   ask: string | null;
+  /** Show "Made with Sutra" in the full-page chat (data-credit="1", set by the hosted page). */
+  credit: boolean;
 }
 
 export function readBoot(): Boot | null {
@@ -48,5 +50,6 @@ export function readBoot(): Boot | null {
     open: s.dataset.open === '1',
     voice: v === 'server' || v === 'browser' ? v : 'auto',
     ask: s.dataset.ask?.trim().slice(0, 300) || null,
+    credit: s.dataset.credit === '1',
   };
 }
