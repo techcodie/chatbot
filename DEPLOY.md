@@ -192,7 +192,7 @@ curl -s https://chat.example.com/readyz                            # database, s
 
 - **`/readyz`.** It returns 503 when the database or storage cannot be reached. Its `degraded` list says in plain words what is not at full strength, for example "Meaning search is off" while the models are still loading.
 - **Log size.** The API and the worker log JSON lines. Each service keeps at most 5 log files of 20 MB.
-- **What logs leave out.** Sutra does not write document text, AI keys or other secrets to its logs.
+- **What logs leave out.** Sutra does not write document text, AI keys or other secrets to its logs. nginx's access log leaves out query strings (what visitors type) and the tokens in source and conversation links. Its error log can still name the address of a request that failed, for example while the API restarts.
 
 ## 11. Email
 
