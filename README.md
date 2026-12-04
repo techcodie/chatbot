@@ -4,6 +4,8 @@ Sutra is a chat assistant for a website that answers only from the owner's own d
 
 It was built for costume houses, tailors and wardrobe teams. A built-in library of six public-domain books on costume and fabric gives every new assistant something to answer from on day one.
 
+New to Sutra? [SETUP.md](SETUP.md) takes you step by step from a fresh computer to the chat on a live website, with no need to read the code.
+
 ## Run it
 
 You need Docker Desktop, Node 22 and pnpm 9.
