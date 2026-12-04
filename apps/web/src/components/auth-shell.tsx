@@ -18,7 +18,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
         </div>
       </div>
       <div className="relative hidden overflow-hidden border-l border-line bg-elev lg:flex lg:flex-col lg:justify-center lg:px-14">
-        <DressFormArt className="absolute -right-10 bottom-0 h-[70%] w-auto text-accent/25" />
+        <DressFormArt className="pointer-events-none absolute right-6 bottom-6 h-48 w-auto opacity-25" />
         <div className="relative max-w-md">
           <p className="eyebrow">Every answer has a source</p>
           <blockquote className="mt-4 font-display text-3xl font-medium leading-snug text-text">
