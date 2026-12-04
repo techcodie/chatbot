@@ -878,6 +878,11 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           placeholder={category ? `Ask about ${category.name}…` : 'Ask a question…'}
           category={category}
           onClearCategory={() => setCategory(null)}
+          categories={turns.length && !category ? config.categories : []}
+          onCategory={(c) => {
+            setCategory(c);
+            announce(`Searching only ${c.name}.`);
+          }}
           follow={followChip}
           onClearFollow={() => setFollowOff(true)}
           voice={voice}

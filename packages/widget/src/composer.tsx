@@ -11,6 +11,70 @@ export interface VoiceUi {
   n: number;
 }
 
+/**
+ * "All collections": the collections as a small listbox over the box, so they stay in reach once the welcome's
+ * swatches have scrolled away. Arrow keys, Home and End move, Enter picks, Escape closes; focus returns to the chip.
+ */
+function Picker({ items, onPick }: { items: CategoryRef[]; onPick(c: CategoryRef): void }) {
+  const [open, setOpen] = useState(false);
+  const [at, setAt] = useState(0);
+  const chip = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (open) list.current?.focus({ preventScroll: true });
+  }, [open]);
+  const close = (pick?: CategoryRef) => {
+    setOpen(false);
+    chip.current?.focus({ preventScroll: true });
+    if (pick) onPick(pick);
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const k = e.key;
+    if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Home' || k === 'End') {
+      e.preventDefault();
+      setAt((a) => (k === 'Home' ? 0 : k === 'End' ? items.length - 1 : (a + (k === 'ArrowDown' ? 1 : items.length - 1)) % items.length));
+    } else if (k === 'Enter' || k === ' ') {
+      e.preventDefault();
+      close(items[at]);
+    } else if (k === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    } else if (k === 'Tab') setOpen(false);
+  };
+  return (
+    <span class="pickw">
+      <button
+        type="button"
+        ref={chip}
+        class="ctxc pick"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        // While open, a press on the chip closes the list rather than blurring it and opening it again.
+        onMouseDown={(e) => open && e.preventDefault()}
+        onClick={() => {
+          setAt(0);
+          setOpen(!open);
+        }}
+      >
+        <Icon name="search" size={13} />
+        <span>All collections</span>
+        <Icon name="chev" size={13} />
+      </button>
+      {open && (
+        <ul class="pop" role="listbox" tabIndex={-1} ref={list} aria-label="Search one collection" aria-activedescendant={`sutra-c${at}`} onKeyDown={onKey} onBlur={() => setOpen(false)}>
+          {items.map((c, i) => (
+            <li key={c.id} id={`sutra-c${i}`} role="option" aria-selected={i === at} onMouseDown={(e) => e.preventDefault()} onClick={() => close(c)}>
+              <span class="dot" style={{ background: swatchBackground(c.swatch) }} aria-hidden="true" />
+              {c.name}
+            </li>
+          ))}
+        </ul>
+      )}
+    </span>
+  );
+}
+
 // A sine thread, two periods wider than the window so it can flow left without a seam.
 const WAVE = `M0 13q9-11 18 0${'t18 0'.repeat(8)}`;
 const WAVE2 = `M-9 13q9 7 18 0${'t18 0'.repeat(8)}`;
@@ -24,6 +88,9 @@ export function Composer(p: {
   placeholder: string;
   category: CategoryRef | null;
   onClearCategory(): void;
+  /** Collections offered by the picker chip (none while the welcome's swatches are on screen, or one is chosen). */
+  categories: CategoryRef[];
+  onCategory(c: CategoryRef): void;
   follow: string | null;
   onClearFollow(): void;
   voice: VoiceUi;
@@ -142,8 +209,9 @@ export function Composer(p: {
           ))}
         </ul>
       )}
-      {(p.category || p.follow) && (
+      {(p.category || p.follow || p.categories.length > 0) && (
         <div class="ctx">
+          {p.categories.length > 0 && !listening && <Picker items={p.categories} onPick={p.onCategory} />}
           {p.follow && (
             <span class="ctxc">
               <Icon name="follow" size={13} />

@@ -250,6 +250,15 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .ctxc{display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:var(--fs-sm);color:var(--muted);background:var(--surface);border:1px solid var(--accent-line);border-radius:var(--r-pill);padding:3px 4px 3px 10px;animation:pop var(--t2) var(--spring) both}
 .ctxc span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ctxc b{color:var(--text);font-weight:650}
+.ctx .pick{padding:3px 8px 3px 9px;font:500 var(--fs-sm)/1.5 var(--sans);color:var(--muted)}
+.pick .ic:last-child{transform:rotate(90deg);transition:transform var(--t2) var(--out)}
+.pick[aria-expanded="true"] .ic:last-child{transform:rotate(-90deg)}
+.pickw{position:relative}
+.pop{position:absolute;left:0;bottom:calc(100% + 6px);min-width:220px;max-width:300px;max-height:240px;overflow-y:auto;margin:0;padding:6px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-bub);box-shadow:var(--e2);z-index:6;animation:rise var(--t2) var(--out) both}
+.pop:focus{outline:0}
+.pop li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-sm);cursor:pointer;font-size:var(--fs-ui)}
+.pop li[aria-selected="true"],.pop li:hover{background:var(--hover)}
+.pop:focus-visible li[aria-selected="true"]{box-shadow:inset 0 0 0 2px var(--accent-strong)}
 .ctxc button{width:22px;height:22px;border-radius:50%;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0;flex:none}
 .ctxc button:hover{background:var(--hover);color:var(--text)}
 .field{display:flex;align-items:center;gap:4px;min-height:48px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-bub);padding:3px 4px 3px 16px;position:relative;box-shadow:var(--e1);transition:border-color var(--t1),box-shadow var(--t2)}
