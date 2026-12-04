@@ -76,6 +76,7 @@ interface CompleteOut {
   reusedFile: boolean;
   duplicate: boolean;
   restoredOriginal: boolean;
+  replaced: string | null;
   repeated: boolean;
 }
 
@@ -347,6 +348,30 @@ describe('resumable uploads', () => {
     expect((await call(a, 'POST', `/api/uploads/${up.uploadId}/parts`, { partNumbers: [2] })).statusCode).toBe(410);
     expect((await call(a, 'POST', `/api/uploads/${up.uploadId}/complete`, {})).statusCode).toBe(410);
     expect(await db().store.listMultipartUploads(`uploads/${a.workspaceId}/${up.uploadId}`)).toEqual([]);
+  });
+
+  it('sends a new version of a document in parts: it keeps the title and category, the old version goes to the trash, and reading knows what it replaces', async () => {
+    const a = await signup('replace');
+    const botId = await newBot(a, 'Replace bot');
+    const otherBot = await newBot(a, 'Other bot');
+    const cat = json<{ id: string }>(await call(a, 'POST', `/api/bots/${botId}/categories`, { name: 'Hire' })).id;
+    const v1 = await uploadInParts(a, botId, 'hire-terms.pdf', makePdf(prose(34, 4), 6 * MiB), { categoryId: cat });
+    await read(v1.fileId);
+    expect((await call(a, 'PATCH', `/api/documents/${v1.documentId}`, { title: 'Hire terms 2026' })).statusCode).toBe(200);
+
+    // Only a document of the same assistant can be replaced.
+    expect((await start(a, otherBot, 'hire-terms-v2.pdf', 6 * MiB, { replaceDocumentId: v1.documentId })).statusCode).toBe(400);
+
+    const v2 = await uploadInParts(a, botId, 'hire-terms-v2.pdf', makePdf(prose(34, 5), 6 * MiB), { replaceDocumentId: v1.documentId });
+    expect(v2.replaced).toBe(v1.documentId);
+    expect(v2.documentId).not.toBe(v1.documentId);
+    expect(queue.sent).toContain(v2.fileId);
+    const list = json<{ id: string; title: string; categoryId: string | null }[]>(await call(a, 'GET', `/api/bots/${botId}/documents`));
+    expect(list.map((d) => ({ id: d.id, title: d.title, categoryId: d.categoryId }))).toEqual([{ id: v2.documentId, title: 'Hire terms 2026', categoryId: cat }]);
+    const [f] = await db().sql<{ replaces: string | null }[]>`SELECT meta->>'replaces' AS replaces FROM files WHERE id = ${v2.fileId}`;
+    expect(f?.replaces).toBe(v1.fileId);
+    const [old] = await db().sql<{ trashed: boolean }[]>`SELECT deleted_at IS NOT NULL AS trashed FROM documents WHERE id = ${v1.documentId}`;
+    expect(old?.trashed).toBe(true);
   });
 
   it("keeps an upload private to its workspace: another workspace cannot list, sign, finish or cancel it", async () => {
