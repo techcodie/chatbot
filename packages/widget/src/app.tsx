@@ -1,15 +1,17 @@
-import type { AnswerCard, Appearance, AskVia, CategoryRef, QuickButton, WidgetConfig } from '@sutra/shared';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { LAUNCHER_STYLES, PATTERNS, type AnswerCard, type Appearance, type AskVia, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Api, ApiError, type LeadMessage, type TranscriptMessage } from './api';
 import type { Boot } from './boot';
 import { TurnView } from './cards';
 import { Composer, PersonComposer, type VoiceUi } from './composer';
+import { followPage, followsPage, type PageLook } from './follow';
 import { Icon } from './icons';
+import { Launcher, Nudge } from './launcher';
 import { pageWords, rankSuggestions } from './relevance';
 import { speak } from './speak';
 import type { Lead, SavedAnswer, Speaking, Turn, TurnActions, View } from './state';
 import { local, session, visitorId } from './store';
-import { themeVars } from './theme';
+import { FIRST_LOOK, oneOf, readSiteFont, rootStyle, textOf, type Look } from './theme';
 import { answerText, copyOf, copyText, downloadBlob, looksLikeFollowUp, reducedMotion, safeHttpUrl, sourceLine, speechOf, uid } from './util';
 import { DeniedSheet, errorText, HandoffView, Menu, PersonView, SavedView, SourceView, VoiceSheet, Welcome, type LeadForm } from './views';
 import { startBrowserVoice, startServerVoice, voiceEngine, type VoiceErrorKind, type VoiceHandlers, type VoiceSession } from './voice';
@@ -44,6 +46,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const embedded = boot.mode !== 'bubble';
   const turnsKey = boot.mode === 'inline' ? null : `turns:${boot.key}`;
   const leadKey = `lead:${boot.key}`;
+  // Set once the chat has been opened or the greeting bubble dismissed: the bubble then stays away for this tab session.
+  const nudgeKey = `nudge-off:${boot.key}`;
 
   const [config, setConfig] = useState<WidgetConfig | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -67,6 +71,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const [said, setSaid] = useState('');
   const [speaking, setSpeaking] = useState<Speaking | null>(null);
   const [voice, setVoice] = useState<VoiceUi>({ phase: 'idle', countdown: null, n: 0 });
+  const [pageLook, setPageLook] = useState<PageLook | null>(null);
+  const [siteFont] = useState(readSiteFont);
+  const [nudge, setNudge] = useState(false);
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -83,13 +90,15 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const touched = useRef(false);
   const scrollTo = useRef<string | null>(null);
   const chatScroll = useRef(0);
+  // The greeting bubble's "not again this session", kept here too: sessionStorage may be blocked.
+  const nudgeOff = useRef(false);
 
   // Callbacks created earlier (voice, timers, window.Sutra) read the latest state through this.
   const S = useRef({ turns, category, followOff, config, open, view, lead });
   S.current = { turns, category, followOff, config, open, view, lead };
 
   const lang = config?.voice.lang ?? 'en-IN';
-  const name = appearance?.botName || config?.name || 'Assistant';
+  const name = textOf(appearance?.botName) || config?.name || 'Assistant';
   const engine = config ? voiceEngine(boot.voice, config.sttFallback) : null;
 
   // ------------------------------------------------------------------ helpers
@@ -139,6 +148,11 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       },
     );
   }, []);
+
+  // Follow mode (data-theme="follow", or the owner's setting on the owner's own website): wear the host page's colours,
+  // and keep up as it changes theme. A layout effect, so the saved look never flashes before the page's.
+  const following = followsPage(boot.theme, appearance?.follow, boot.base, location.origin);
+  useLayoutEffect(() => (following ? followPage(setPageLook) : undefined), [following]);
 
   // ------------------------------------------------------------------ asking
   const speakTurn = (turn: Turn, index: number, auto = false) => {
@@ -308,6 +322,34 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   useEffect(() => {
     if (open && view.name === 'person') setUnread(false);
   }, [open, view.name]);
+
+  // ------------------------------------------------------------------ greeting bubble
+  const nudgeRetired = () => nudgeOff.current || session.get(nudgeKey, false);
+  const retireNudge = () => {
+    nudgeOff.current = true;
+    session.set(nudgeKey, true);
+    setNudge(false);
+  };
+
+  // In bubble mode only, 4 s after the config arrives, unless this tab has already opened the chat or dismissed the bubble.
+  useEffect(() => {
+    if (!textOf(config?.appearance.nudge).trim() || embedded || boot.preview || nudgeRetired()) return;
+    const t = setTimeout(() => {
+      if (!nudgeRetired()) setNudge(true);
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [config]);
+
+  // Opening the chat, by any route, retires the bubble for this tab session.
+  useEffect(() => {
+    if (open && !embedded) retireNudge();
+  }, [open]);
+
+  const dismissNudge = () => {
+    retireNudge();
+    // The dismiss button goes with the bubble: keep keyboard focus next to where it was.
+    launcherRef.current?.focus({ preventScroll: true });
+  };
 
   // window.Sutra
   useEffect(() => {
@@ -580,6 +622,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'Tab' && menu && menuRef.current && !e.composedPath().includes(menuRef.current)) setMenu(false);
     if (e.key !== 'Escape') return;
+    if (nudge && !open) return dismissNudge();
     if (menu) return closeMenu();
     if (sheet) {
       setSheet(null);
@@ -600,12 +643,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   };
 
   // ------------------------------------------------------------------ render
-  const vars = useMemo(() => {
-    const v = appearance ? themeVars(appearance, boot.theme) : themeVars({ preset: 'atelier-noir', accent: '#C9A24A' }, boot.theme);
-    return `${Object.entries(v)
-      .map(([k, x]) => `${k}:${x}`)
-      .join(';')};--s:${scale}`;
-  }, [appearance, scale]);
+  // The saved look, wearing the page's colours while following it.
+  const look = useMemo<Look>(() => {
+    const saved = appearance ?? FIRST_LOOK;
+    return following && pageLook ? { ...saved, ...pageLook } : saved;
+  }, [appearance, following, pageLook]);
+  const vars = useMemo(() => rootStyle(look, boot.theme, siteFont, scale), [look, scale]);
 
   const chips = useMemo(() => (config ? rankSuggestions(config.suggestions, config.faqHints, pageWords(), 4) : []), [config]);
   const lastAnswered = [...turns].reverse().find((t) => t.status === 'done' && t.res && t.res.confidence !== 'none');
@@ -613,6 +656,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const left = appearance?.position === 'left';
   const contact = !!config?.contact.enabled;
   const logo = safeHttpUrl(appearance?.logoUrl);
+  const pattern = oneOf(PATTERNS, appearance?.pattern, 'weave');
+  const band = appearance?.header === 'band';
+  const nudgeText = textOf(appearance?.nudge).trim().slice(0, 90);
   const status =
     voice.phase === 'listening' ? 'Listening…' : voice.phase === 'busy' ? 'Turning speech into text…' : speaking ? 'Reading aloud…' : unread ? 'New reply from the team' : 'Answers from our documents';
 
@@ -707,7 +753,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
 
   const panel = open && (
     <div
-      class={`panel${closing ? ' closing' : ''}${left ? ' left' : ''}`}
+      class={`panel pat-${pattern}${band ? ' band' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}`}
       id="sutra-panel"
       role={embedded ? 'region' : 'dialog'}
       aria-labelledby="sutra-title"
@@ -828,23 +874,19 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   return (
     <div class={`root ${boot.mode}${open ? ' is-open' : ''}`} style={vars} ref={rootRef} onKeyDown={onKey}>
       {!embedded && (
-        <button
-          type="button"
-          ref={launcherRef}
-          class={`launcher${left ? ' left' : ''}`}
-          aria-label={open ? 'Close chat' : `Open chat with ${name}`}
-          aria-expanded={open}
-          aria-controls="sutra-panel"
-          onClick={() => (open ? closePanel() : openPanel())}
-        >
-          <span class="glyph chat">
-            <Icon name="chat" size={26} />
-          </span>
-          <span class="glyph x">
-            <Icon name="x" size={24} />
-          </span>
-          {unread && !open && <span class="badge" aria-hidden="true" />}
-        </button>
+        <div class={`dock${left ? ' left' : ''}`}>
+          <Launcher
+            kind={oneOf(LAUNCHER_STYLES, appearance?.launcher, 'round')}
+            label={textOf(appearance?.launcherLabel).trim().slice(0, 24) || 'Ask us'}
+            name={name}
+            logo={logo}
+            open={open}
+            unread={unread}
+            launcherRef={launcherRef}
+            onClick={() => (open ? closePanel() : openPanel())}
+          />
+          {nudge && !open && nudgeText && <Nudge text={nudgeText} name={name} onOpen={openPanel} onDismiss={dismissNudge} />}
+        </div>
       )}
       {panel}
       <div class="sr" role="status" aria-live="polite">

@@ -1,85 +1,95 @@
-import { DEFAULT_PRESET, isThemePresetId, THEME_PRESETS, type Appearance, type ThemePreset } from '@sutra/shared';
+import { bandTokens, CORNER_RADII, CORNER_STYLES, FONT_CHOICES, isDarkTokens, SYSTEM_FONT, themeTokens, type Appearance } from '@sutra/shared';
 
-type RGB = [number, number, number];
+/** What the look depends on. All but the preset and accent may be missing before the config arrives or from older callers of window.Sutra. */
+export type Look = Pick<Appearance, 'preset' | 'accent'> & Partial<Pick<Appearance, 'palette' | 'corners' | 'font' | 'header'>>;
 
-function hex(h: string): RGB | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(h.trim());
-  if (!m) return null;
-  const n = parseInt(m[1]!, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+/** The look before the config arrives: the original fabric. */
+export const FIRST_LOOK: Look = { preset: 'atelier-noir', accent: '#C9A24A' };
+
+/** One of `list`, else the fallback: window.Sutra.setAppearance passes on whatever the page gives it. */
+export function oneOf<T extends string>(list: readonly T[], v: unknown, fallback: T): T {
+  return list.find((x) => x === v) ?? fallback;
 }
 
-function toHex([r, g, b]: RGB): string {
-  return `#${[r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
+/** Text for the widget to show, for the same reason: anything but a string counts as none. */
+export function textOf(v: unknown): string {
+  return typeof v === 'string' ? v : '';
 }
 
-function lum([r, g, b]: RGB): number {
-  const f = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+/** CSS custom properties for the saved look (a fabric or the website's own colours) plus the owner's accent. Every text colour meets WCAG AA. */
+export function themeVars(appearance: Look, override: string | null): Record<string, string> {
+  return themeTokens({ preset: appearance.preset, accent: appearance.accent, palette: appearance.palette ?? null }, override);
 }
 
-export function contrast(a: RGB, b: RGB): number {
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
-  return (x + 0.05) / (y + 0.05);
+export function isDark(appearance: Look, override: string | null): boolean {
+  return isDarkTokens(themeVars(appearance, override));
 }
 
-function mix(a: RGB, b: RGB, t: number): RGB {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+// ------------------------------------------------------------------ corners
+
+/** Panel, card, button, pill (chips) and launcher radii, from the table the dashboard preview draws with too. 'soft' is the original look. */
+export function shapeVars(corners: unknown): Record<string, string> {
+  const r = CORNER_RADII[oneOf(CORNER_STYLES, corners, 'soft')];
+  return { '--r-panel': r.panel, '--r-card': r.card, '--r-btn': r.btn, '--r-pill': r.pill, '--r-launch': r.launch };
 }
 
-function rgba([r, g, b]: RGB, a: number): string {
-  return `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
+// ------------------------------------------------------------------ fonts
+
+/** The device's own interface font; kept in shared, so the dashboard preview shows the same 'system' choice. */
+export { SYSTEM_FONT };
+
+/** Names for a kind of font rather than a font; quoted, they would stop working. */
+const KEYWORD = /^(serif|sans-serif|monospace|cursive|fantasy|math|emoji|fangsong|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|-apple-system|BlinkMacSystemFont)$/i;
+
+/**
+ * A font-family list from the host page, rewritten so it can only name fonts: each name loses its
+ * quotes, backslashes and control characters and is quoted again, so nothing in it can end the
+ * declaration it is written into. The system font follows unless the list already ends in a keyword.
+ */
+export function fontStack(css: string): string {
+  const names = css
+    .split(',')
+    .map((n) => n.replace(/["'\\\u0000-\u001f]/g, '').trim())
+    .filter(Boolean)
+    .slice(0, 8);
+  const last = names[names.length - 1];
+  if (!last) return SYSTEM_FONT;
+  const list = names.map((n) => (KEYWORD.test(n) ? n : `"${n}"`)).join(',');
+  return KEYWORD.test(last) ? list : `${list},${SYSTEM_FONT}`;
 }
 
-/** Moves `fg` towards black or white until it reads on `bg` at the given contrast. */
-function readable(fg: RGB, bg: RGB, target: number): RGB {
-  if (contrast(fg, bg) >= target) return fg;
-  const toward: RGB = lum(bg) > 0.4 ? [0, 0, 0] : [255, 255, 255];
-  for (let t = 0.05; t <= 1; t += 0.05) {
-    const c = mix(fg, toward, t);
-    if (contrast(c, bg) >= target) return c;
+/** The host page's own font, read once as the widget starts. Fonts the page loads with @font-face work inside the widget by name. */
+export function readSiteFont(): string {
+  try {
+    return fontStack(getComputedStyle(document.body).fontFamily);
+  } catch {
+    return SYSTEM_FONT;
   }
-  return toward;
 }
 
-/** CSS custom properties for a preset plus the owner's accent. Every text colour meets WCAG AA. */
-export function themeVars(appearance: Pick<Appearance, 'preset' | 'accent'>, override: string | null): Record<string, string> {
-  const id = override && isThemePresetId(override) ? override : isThemePresetId(appearance.preset) ? appearance.preset : DEFAULT_PRESET;
-  const p: ThemePreset = THEME_PRESETS[id];
-  const bg = hex(p.bg) ?? [23, 17, 28];
-  const surface = hex(p.surface) ?? bg;
-  const text = hex(p.text) ?? [244, 237, 225];
-  const accent = (override ? hex(p.accent) : hex(appearance.accent)) ?? hex(p.accent) ?? [201, 162, 74];
-  const dark = lum(bg) < 0.4;
-  const accentText: RGB = contrast([26, 18, 8], accent) >= contrast([255, 255, 255], accent) ? [26, 18, 8] : [255, 255, 255];
-  const strong = readable(accent, bg, 4.6);
-  const muted = readable(hex(p.muted) ?? mix(text, bg, 0.35), surface, 4.6);
-  return {
-    '--bg': toHex(bg),
-    '--surface': toHex(surface),
-    '--raise': toHex(mix(surface, text, dark ? 0.05 : 0.025)),
-    '--text': toHex(text),
-    '--muted': toHex(muted),
-    '--line': p.line,
-    '--hover': rgba(text, dark ? 0.07 : 0.05),
-    '--accent': toHex(accent),
-    '--accent-text': toHex(accentText),
-    '--accent-strong': toHex(strong),
-    '--accent-soft': rgba(accent, dark ? 0.14 : 0.1),
-    '--accent-line': rgba(accent, dark ? 0.45 : 0.42),
-    '--accent-line2': rgba(accent, 0.8),
-    '--marker': rgba(accent, dark ? 0.32 : 0.26),
-    '--spoken': rgba(accent, dark ? 0.42 : 0.32),
-    '--danger': dark ? '#FF9B8F' : '#B42318',
-    '--shadow': dark ? 'rgba(5,2,8,.6)' : 'rgba(40,25,10,.22)',
-    '--weave': rgba(text, dark ? 0.025 : 0.035),
-  };
+/** 'brand' keeps the stylesheet's Fraunces and Manrope stacks; 'site' and 'system' use one face for headings and text. */
+export function fontVars(font: unknown, siteFont: string): Record<string, string> {
+  const choice = oneOf(FONT_CHOICES, font, 'brand');
+  if (choice === 'brand') return {};
+  const stack = choice === 'site' ? siteFont : SYSTEM_FONT;
+  return { '--sans': stack, '--serif': stack };
 }
 
-export function isDark(appearance: Pick<Appearance, 'preset'>, override: string | null): boolean {
-  const id = override && isThemePresetId(override) ? override : isThemePresetId(appearance.preset) ? appearance.preset : DEFAULT_PRESET;
-  return THEME_PRESETS[id].mode === 'dark';
+// ------------------------------------------------------------------ header band
+
+/**
+ * The header band's colours: words in accent-text on the accent, its pattern as strong as the words
+ * allow (4.5:1 where two layers cross). Shared, so the dashboard preview draws the same band.
+ */
+export const bandVars = bandTokens;
+
+// ------------------------------------------------------------------ all together
+
+/** The root element's inline style: colours, corner radii, fonts, the header band's colours and the visitor's text size. */
+export function rootStyle(look: Look, override: string | null, siteFont: string, scale: number): string {
+  const colours = themeVars(look, override);
+  const vars = { ...colours, ...(look.header === 'band' ? bandVars(colours) : {}), ...shapeVars(look.corners), ...fontVars(look.font, siteFont), '--s': String(scale) };
+  return Object.entries(vars)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(';');
 }

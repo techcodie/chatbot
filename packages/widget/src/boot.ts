@@ -11,7 +11,7 @@ export interface Boot {
   target: string | null;
   /** Dashboard designer preview: no feedback or analytics calls. */
   preview: boolean;
-  /** Optional theme preset override (data-theme). */
+  /** Optional theme preset override (data-theme), or "follow" to wear the colours of the page the widget is on. */
   theme: string | null;
   /** Open on load (data-open="1"). */
   open: boolean;
