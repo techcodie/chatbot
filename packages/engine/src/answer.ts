@@ -669,7 +669,7 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
           pairs.push({ id: c.id, range: r, text: rowForReading(d.title, d.text) });
           continue;
         }
-        const h = process.env.SUTRA_WINDOW_HEADING === 'chunk' ? d.heading : headingAt(d.text, r[0] + 1, d.heading);
+        const h = headingAt(d.text, r[0] + 1, d.heading);
         pairs.push({ id: c.id, range: r, text: (h ? `${h}. ` : '') + stripLeadingHeadings(d.text.slice(r[0], r[1])) });
       }
     }
