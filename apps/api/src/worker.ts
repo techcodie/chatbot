@@ -1,6 +1,7 @@
 /**
- * The document reader. Runs as its own process at lower OS priority, with at most two files at a
- * time and fewer model threads, so visitors' answers stay fast while a big book is being read.
+ * The document reader. Runs as its own process at the lowest OS priority (and, on macOS, at background priority
+ * while visitors are being answered), with at most two files at a time and fewer model threads, so answers stay
+ * fast while a big book is being read.
  */
 import { setPriority } from 'node:os';
 import type PgBoss from 'pg-boss';
@@ -11,15 +12,18 @@ import { enqueueIngest, Q_HOUSEKEEPING, Q_INGEST, startBoss, type IngestJob } fr
 import { purgeDeleted } from './services/files';
 import { runHousekeeping } from './services/housekeeping';
 import { createOcr } from './services/ocr';
+import { yieldToAnswers } from './yield';
 
 try {
-  setPriority(10);
+  setPriority(19);
 } catch {
   // Not permitted on some systems; the job limit still protects answers.
 }
 
 const ctx = await createContext({ role: 'worker', models: ['embed'], threads: config.workerThreads, poolSize: 6 });
 const { sql, log } = ctx;
+// While visitors are being answered, the reader steps back further (src/yield.ts).
+await yieldToAnswers(sql, log);
 const boss = await startBoss('worker', log);
 const ocr = createOcr(log);
 

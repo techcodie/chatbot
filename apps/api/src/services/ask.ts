@@ -7,6 +7,7 @@ import { REPO_ROOT } from '../config';
 import { sign } from '../lib/security';
 import { summarizeAnswer, type AnswerSummary } from './ai-plugin';
 import { loadScope } from './scope';
+import { signalAnswering } from '../yield';
 
 /** Thresholds calibrated on the eval set (written by `pnpm eval --write-thresholds`), else defaults. */
 function loadThresholds(): Thresholds {
@@ -140,6 +141,7 @@ export async function ask(ctx: AskContext, call: AskCall): Promise<AskResponse> 
     // Busy mode: with several answers already being worked out, read fewer sentence windows so answers stay
     // quick instead of queueing behind each other (the models are the bottleneck).
     const busy = BUSY_WINDOWS > 0 && inFlight >= BUSY_AT;
+    signalAnswering(sql);
     inFlight++;
     try {
       result = await answerQuestion(ctx, loaded.scope, {

@@ -23,6 +23,8 @@ export const MODEL_IDS: Record<ModelJob, string> = {
 };
 
 export const EMBED_DIM = 384;
+/** Texts per model call when embedding (see `embed`). */
+const EMBED_GROUP = 8;
 /** bge v1.5 recommends this instruction for short queries against passages. */
 const QUERY_PREFIX = 'Represent this sentence for searching relevant passages: ';
 
@@ -135,11 +137,17 @@ export class ModelHub {
     if (!this.embedder) throw new Error('embedding model not loaded');
     if (!texts.length) return [];
     const input = kind === 'query' ? texts.map((t) => QUERY_PREFIX + t) : texts;
-    const out = await this.embedder(input, { pooling: 'cls', normalize: true });
-    const data = out.data as Float32Array;
-    const dim = out.dims[out.dims.length - 1] ?? EMBED_DIM;
-    const res: Float32Array[] = [];
-    for (let i = 0; i < texts.length; i++) res.push(data.slice(i * dim, (i + 1) * dim));
+    // Groups of 8 texts of similar length: attention memory grows with batch × length², so one batch of 32 long
+    // passages made the reader's memory peak at about 2.4 GB (RUN-REPORT, B2 item 9), and similar lengths pad less.
+    const order = input.map((_, i) => i).sort((a, b) => input[a]!.length - input[b]!.length);
+    const res: Float32Array[] = new Array(texts.length);
+    for (let g = 0; g < order.length; g += EMBED_GROUP) {
+      const idx = order.slice(g, g + EMBED_GROUP);
+      const out = await this.embedder(idx.map((i) => input[i]!), { pooling: 'cls', normalize: true });
+      const data = out.data as Float32Array;
+      const dim = out.dims[out.dims.length - 1] ?? EMBED_DIM;
+      idx.forEach((i, k) => (res[i] = data.slice(k * dim, (k + 1) * dim)));
+    }
     return res;
   }
 
