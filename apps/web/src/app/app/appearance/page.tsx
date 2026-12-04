@@ -1,9 +1,11 @@
 'use client';
 import { useQueryClient } from '@tanstack/react-query';
-import { THEME_PRESETS, type Appearance, type QuickButton, type ThemePresetId } from '@sutra/shared';
-import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { THEME_PRESETS, type Appearance, type Palette, type QuickButton, type ThemePresetId } from '@sutra/shared';
+import { ArrowDown, ArrowUp, Check, Globe, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { MatchWebsiteCard } from '@/components/dashboard/appearance-match';
 import { AppearancePreview } from '@/components/dashboard/appearance-preview';
+import { StyleCard } from '@/components/dashboard/appearance-style';
 import { PageHeader } from '@/components/dashboard/shell';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -34,6 +36,38 @@ function buttonProblem(b: QuickButton): string | null {
   return null;
 }
 
+/** The website's own colours ("Match my website"), if a look uses them. */
+type SiteColours = { palette: Palette; accent: string };
+
+function siteColours(a: Appearance): SiteColours | null {
+  return a.palette ? { palette: a.palette, accent: a.accent } : null;
+}
+
+/** One choice in the Fabric card: a strip of its background, surface and accent, its name and a line about it. */
+function FabricTile({ on, name, description, colours, icon, onPick }: { on: boolean; name: string; description: string; colours: [string, string, string]; icon?: ReactNode; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      onClick={onPick}
+      className={`relative rounded-xl border p-3 text-left transition-colors ${on ? 'stitched border-accent/50 bg-accent-soft' : 'border-line hover:border-line-strong'}`}
+    >
+      <span className="flex h-12 overflow-hidden rounded-lg border border-black/10" aria-hidden="true">
+        <span className="flex-[3]" style={{ background: colours[0] }} />
+        <span className="flex-[2]" style={{ background: colours[1] }} />
+        <span className="flex-1" style={{ background: colours[2] }} />
+      </span>
+      <span className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-text">
+        {icon}
+        {name}
+        {on && <Check size={14} className="text-accent-text" aria-hidden="true" />}
+      </span>
+      <span className="mt-0.5 block text-xs text-muted">{description}</span>
+    </button>
+  );
+}
+
 export default function AppearancePage() {
   const { bot } = useBot();
   const qc = useQueryClient();
@@ -42,11 +76,14 @@ export default function AppearancePage() {
   const [saved, setSaved] = useState<Draft>(() => fromBot(bot));
   const [saving, setSaving] = useState(false);
   const [newSuggestion, setNewSuggestion] = useState('');
+  // The website's colours as they were when a fabric replaced them, so the "Your website" tile can bring them back.
+  const [shelved, setShelved] = useState<SiteColours | null>(null);
 
   // Another tab or the switcher changed the bot: start from its settings.
   useEffect(() => {
     setDraft(fromBot(bot));
     setSaved(fromBot(bot));
+    setShelved(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bot.id]);
 
@@ -63,14 +100,29 @@ export default function AppearancePage() {
   const a = draft.appearance;
   const setA = (p: Partial<Appearance>) => setDraft((d) => ({ ...d, appearance: { ...d.appearance, ...p } }));
   const preset = THEME_PRESETS[a.preset];
+  // With the website's colours in use, the light or dark is theirs; otherwise the fabric's.
+  const mode = a.palette?.mode ?? preset.mode;
   const customAccent = a.accent.toLowerCase() !== preset.accent.toLowerCase();
+  const accentHint = a.palette ? 'From your website, or one you pick. Links are adjusted to stay readable.' : customAccent ? 'Custom colour. Links are adjusted to stay readable.' : `The ${preset.name} accent.`;
   const logoProblem = a.logoUrl && !/^https:\/\/\S+$/.test(a.logoUrl) ? 'Use an image address that starts with https://' : null;
   const problems = draft.quickButtons.map(buttonProblem);
-  const invalid = !a.botName.trim() || !!logoProblem || problems.some(Boolean) || !/^#[0-9a-f]{6}$/i.test(a.accent);
+  // The server keeps the old words when the pill's are empty, so an empty pill cannot be saved.
+  const pillProblem = a.launcher === 'pill' && !a.launcherLabel.trim();
+  const invalid = !a.botName.trim() || !!logoProblem || problems.some(Boolean) || !/^#[0-9a-f]{6}$/i.test(a.accent) || pillProblem;
 
+  // The "Your website" tile: the website's colours in use, else the ones a fabric replaced.
+  const site = siteColours(a) ?? shelved;
+
+  // A fabric brings its own colours, so the website's palette is set aside (the accent stays if the owner chose one).
   const pickPreset = (id: ThemePresetId) => {
     const p = THEME_PRESETS[id];
-    setA({ preset: id, mode: p.mode, accent: customAccent ? a.accent : p.accent });
+    if (a.palette) setShelved(siteColours(a));
+    setA({ preset: id, mode: p.mode, accent: customAccent ? a.accent : p.accent, palette: null });
+  };
+
+  const pickWebsite = () => {
+    if (a.palette || !shelved) return;
+    setA({ palette: shelved.palette, accent: shelved.accent, mode: shelved.palette.mode });
   };
 
   const save = async () => {
@@ -112,41 +164,33 @@ export default function AppearancePage() {
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <div className="flex min-w-0 flex-col gap-4">
+          <MatchWebsiteCard key={bot.id} botId={bot.id} domains={bot.allowedDomains} follow={a.follow} onFollow={(follow) => setA({ follow })} onApply={setA} />
+
           <Card className="p-5">
-            <CardHeader title="Fabric" description="Four tested themes. Every text colour stays readable on its background." />
+            <CardHeader title="Fabric" description="Tested themes named after fabrics. Every text colour stays readable on its background." />
             <div className="mt-4 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Theme">
-              {PRESETS.map((p) => {
-                const on = a.preset === p.id;
-                return (
-                  <button type="button"
-                    key={p.id}
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => pickPreset(p.id)}
-                    className={`relative rounded-xl border p-3 text-left transition-colors ${on ? 'stitched border-accent/50 bg-accent-soft' : 'border-line hover:border-line-strong'}`}
-                  >
-                    <span className="flex h-12 overflow-hidden rounded-lg border border-black/10" aria-hidden="true">
-                      <span className="flex-[3]" style={{ background: p.bg }} />
-                      <span className="flex-[2]" style={{ background: p.surface }} />
-                      <span className="flex-1" style={{ background: p.accent }} />
-                    </span>
-                    <span className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-text">
-                      {p.name}
-                      {on && <Check size={14} className="text-accent-text" aria-hidden="true" />}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-muted">{p.description}</span>
-                  </button>
-                );
-              })}
+              {site && (
+                <FabricTile
+                  on={!!a.palette}
+                  name="Your website"
+                  description="Your website’s own colours, with every text colour kept readable."
+                  colours={[site.palette.bg, site.palette.surface, site.accent]}
+                  icon={<Globe size={14} className="shrink-0 text-muted" aria-hidden="true" />}
+                  onPick={pickWebsite}
+                />
+              )}
+              {PRESETS.map((p) => (
+                <FabricTile key={p.id} on={!a.palette && a.preset === p.id} name={p.name} description={p.description} colours={[p.bg, p.surface, p.accent]} onPick={() => pickPreset(p.id)} />
+              ))}
             </div>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col items-start gap-1.5">
                 <span className="text-xs font-semibold text-muted">Mode</span>
                 <Segmented
                   label="Mode"
-                  value={a.mode}
+                  value={mode}
                   onChange={(m) => {
-                    if (preset.mode === m) return;
+                    if (mode === m) return;
                     const first = PRESETS.find((p) => p.mode === m);
                     if (first) pickPreset(first.id);
                   }}
@@ -155,14 +199,14 @@ export default function AppearancePage() {
                     { id: 'light', label: 'Light' },
                   ]}
                 />
-                <span className="text-2xs text-faint">Switches to a {a.mode === 'dark' ? 'light' : 'dark'} fabric.</span>
+                <span className="text-2xs text-faint">Switches to a {mode === 'dark' ? 'light' : 'dark'} fabric.</span>
               </div>
-              <Field label="Accent colour" hint={customAccent ? 'Custom colour. Links are adjusted to stay readable.' : `The ${preset.name} accent.`}>
+              <Field label="Accent colour" hint={accentHint}>
                 {(p) => (
                   <div className="flex items-center gap-2">
                     <input type="color" aria-label="Pick the accent colour" value={/^#[0-9a-f]{6}$/i.test(a.accent) ? a.accent : preset.accent} onChange={(e) => setA({ accent: e.target.value })} className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-line-strong bg-elev p-1" />
                     <Input {...p} value={a.accent} maxLength={7} onChange={(e) => setA({ accent: e.target.value.startsWith('#') ? e.target.value : `#${e.target.value}` })} className="font-mono" invalid={!/^#[0-9a-f]{6}$/i.test(a.accent)} />
-                    {customAccent && (
+                    {customAccent && !a.palette && (
                       <Button variant="quiet" size="sm" onClick={() => setA({ accent: preset.accent })}>
                         Reset
                       </Button>
@@ -172,6 +216,8 @@ export default function AppearancePage() {
               </Field>
             </div>
           </Card>
+
+          <StyleCard a={a} onChange={setA} />
 
           <Card className="p-5">
             <CardHeader title="Name and welcome" description="What visitors see at the top and first." />

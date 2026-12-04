@@ -102,10 +102,10 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
   );
 }
 
-/** Segmented control for small choices (theme, device). */
-export function Segmented<T extends string>({ options, value, onChange, label }: { options: { id: T; label: ReactNode; icon?: ReactNode }[]; value: T; onChange: (v: T) => void; label: string }) {
+/** Segmented control for small choices (theme, device). `describedBy` names the hint that explains the choice. */
+export function Segmented<T extends string>({ options, value, onChange, label, describedBy }: { options: { id: T; label: ReactNode; icon?: ReactNode }[]; value: T; onChange: (v: T) => void; label: string; describedBy?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-line-strong bg-elev p-0.5">
+    <div role="radiogroup" aria-label={label} aria-describedby={describedBy} className="inline-flex rounded-lg border border-line-strong bg-elev p-0.5">
       {options.map((o) => (
         <button type="button"
           key={o.id}

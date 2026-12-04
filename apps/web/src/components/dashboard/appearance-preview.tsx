@@ -1,188 +1,361 @@
 'use client';
-import { DEFAULT_PRESET, isThemePresetId, THEME_PRESETS, type Appearance, type QuickButton } from '@sutra/shared';
-import { ExternalLink, Headset, Mic, Monitor, SendHorizontal, Smartphone, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { bandTokens, CORNER_RADII, patternLayers, swatchBackground, SYSTEM_FONT, themeTokens, type Appearance, type Corners, type FontChoice, type Pattern, type QuickButton } from '@sutra/shared';
+import { ArrowUp, ArrowUpRight, Ellipsis, MessageSquare, Mic, Monitor, Smartphone, User, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Segmented } from '@/components/ui/overlay';
 
 /**
- * A faithful stand-in for the widget, drawn with the same colour rules the widget uses (preset + accent,
- * text colours pushed until they reach WCAG AA), so the owner sees changes on every keystroke before saving.
+ * A faithful stand-in for the widget, drawn with the widget's own rules from @sutra/shared: its colour
+ * tokens (a fabric or the website's palette, the accent, text pushed until it reaches WCAG AA), the
+ * header band's colours, the corner radii, the printed patterns and the font choice. The owner sees
+ * each change as it is made, before saving.
  */
 
-type RGB = [number, number, number];
+type Vars = Record<string, string>;
 
-function hex(h: string): RGB | null {
-  const m = /^#?([0-9a-f]{6})$/i.exec(h.trim());
-  if (!m) return null;
-  const n = parseInt(m[1]!, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-const toHex = ([r, g, b]: RGB) => `#${[r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('')}`;
-function lum([r, g, b]: RGB): number {
-  const f = (v: number) => {
-    const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
-}
-export function contrast(a: RGB, b: RGB): number {
-  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
-  return (x + 0.05) / (y + 0.05);
-}
-const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const rgba = ([r, g, b]: RGB, a: number) => `rgba(${Math.round(r)},${Math.round(g)},${Math.round(b)},${a})`;
-function readable(fg: RGB, bg: RGB, target: number): RGB {
-  if (contrast(fg, bg) >= target) return fg;
-  const toward: RGB = lum(bg) > 0.4 ? [0, 0, 0] : [255, 255, 255];
-  for (let t = 0.05; t <= 1; t += 0.05) {
-    const c = mix(fg, toward, t);
-    if (contrast(c, bg) >= target) return c;
-  }
-  return toward;
+/** The widget's custom properties renamed --w-*, so they cannot clash with the dashboard's own. */
+function renamed(vars: Vars): CSSProperties {
+  return Object.fromEntries(Object.entries(vars).map(([k, v]) => [k.replace(/^--/, '--w-'), v])) as CSSProperties;
 }
 
-export function widgetVars(a: Pick<Appearance, 'preset' | 'accent'>): CSSProperties {
-  const p = THEME_PRESETS[isThemePresetId(a.preset) ? a.preset : DEFAULT_PRESET];
-  const bg = hex(p.bg) ?? [23, 17, 28];
-  const surface = hex(p.surface) ?? bg;
-  const text = hex(p.text) ?? [244, 237, 225];
-  const accent = hex(a.accent) ?? hex(p.accent) ?? [201, 162, 74];
-  const dark = lum(bg) < 0.4;
-  const accentText: RGB = contrast([26, 18, 8], accent) >= contrast([255, 255, 255], accent) ? [26, 18, 8] : [255, 255, 255];
-  return {
-    '--w-bg': toHex(bg),
-    '--w-surface': toHex(surface),
-    '--w-text': toHex(text),
-    '--w-muted': toHex(readable(hex(p.muted) ?? mix(text, bg, 0.35), surface, 4.6)),
-    '--w-line': p.line,
-    '--w-accent': toHex(accent),
-    '--w-accent-text': toHex(accentText),
-    '--w-accent-strong': toHex(readable(accent, bg, 4.6)),
-    '--w-accent-soft': rgba(accent, dark ? 0.14 : 0.1),
-    '--w-accent-line': rgba(accent, dark ? 0.45 : 0.42),
-    '--w-marker': rgba(accent, dark ? 0.32 : 0.26),
-    '--w-shadow': dark ? 'rgba(5,2,8,.6)' : 'rgba(40,25,10,.22)',
-    '--w-weave': rgba(text, dark ? 0.025 : 0.035),
-  } as CSSProperties;
+/** The widget's colour tokens, as --w-*. */
+export function widgetVars(a: Pick<Appearance, 'preset' | 'accent' | 'palette'>): CSSProperties {
+  return renamed(themeTokens(a, null));
 }
 
-function Logo({ a }: { a: Appearance }) {
-  const ok = a.logoUrl && /^https:\/\/|^data:image\//.test(a.logoUrl);
-  if (ok) {
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={a.logoUrl!} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" style={{ boxShadow: '0 0 0 1px var(--w-line)' }} />;
-  }
+/** A pattern as background declarations in `ink`, from the same layers the widget prints. */
+export function patternStyle(pattern: Pattern, ink: string): CSSProperties {
+  const l = patternLayers(pattern, ink);
+  return { backgroundImage: l.image, backgroundSize: l.size, backgroundPosition: l.position };
+}
+
+/** The radii the widget sets for a corners option; bubbles are a little rounder than cards, as in its stylesheet. */
+function radiusVars(corners: Corners): Vars {
+  const r = CORNER_RADII[corners] ?? CORNER_RADII.soft;
+  return { '--r-panel': r.panel, '--r-card': r.card, '--r-btn': r.btn, '--r-pill': r.pill, '--r-launch': r.launch, '--r-bub': `calc(${r.card} + 2px)` };
+}
+
+/**
+ * Faces for headings and text. 'brand' is the dashboard's own Fraunces and Manrope and 'system' the
+ * device's font. A website's font cannot be loaded here, so for 'site' the dashboard's sans stands in
+ * (the caption says so), used for headings and text alike as the widget does.
+ */
+function fontVars(font: FontChoice): Vars {
+  if (font === 'system') return { '--serif': SYSTEM_FONT, '--sans': SYSTEM_FONT };
+  if (font === 'site') return { '--serif': 'var(--font-sans)', '--sans': 'var(--font-sans)' };
+  return { '--serif': 'var(--font-display)', '--sans': 'var(--font-sans)' };
+}
+
+/** Everything the mock draws with, worked out as the widget works it out. */
+function lookVars(a: Appearance): CSSProperties {
+  const colours = themeTokens(a, null);
+  return renamed({ ...colours, ...(a.header === 'band' ? bandTokens(colours) : {}), ...radiusVars(a.corners), ...fontVars(a.font) });
+}
+
+/** The widget shows http(s) logos only; anything else gets the first letter of the name. */
+function logoOf(a: Appearance): string | null {
+  const u = a.logoUrl?.trim();
+  return u && /^https?:\/\/\S+$/i.test(u) ? u : null;
+}
+
+function initialOf(a: Appearance): string {
+  return (a.botName.trim()[0] ?? 'S').toUpperCase();
+}
+
+/** The widget's own chat glyph (packages/widget/src/icons.tsx), so the button looks as visitors see it. */
+function ChatGlyph({ size }: { size: number }) {
   return (
-    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full font-display text-base font-semibold" style={{ background: 'var(--w-accent)', color: 'var(--w-accent-text)' }} aria-hidden="true">
-      {(a.botName.trim()[0] ?? 'S').toUpperCase()}
-    </span>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="block shrink-0">
+      <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
+      <path d="M8 12h.01M12 12h.01M16 12h.01" strokeWidth={2.6} />
+    </svg>
   );
 }
 
-/** The open chat panel. */
-export function WidgetMock({ appearance: a, quickButtons, suggestions, className = '', style }: { appearance: Appearance; quickButtons: QuickButton[]; suggestions: string[]; className?: string; style?: CSSProperties }) {
+// ------------------------------------------------------------------ the open panel
+
+/** The pinking-shears edge under the colour band: the widget's own mask. */
+const PINKED = 'conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50%/12px 100%';
+
+function MockHeader({ a, name }: { a: Appearance; name: string }) {
+  const band = a.header === 'band';
+  const logo = logoOf(a);
+  // The widget's button reset gives its icon buttons the text colour (accent-text on the band), so these inherit it too.
+  const button = 'flex h-9 w-9 shrink-0 items-center justify-center';
   return (
-    <div
-      className={`flex flex-col overflow-hidden ${className}`}
-      style={{
-        ...widgetVars(a),
-        background: 'var(--w-bg)',
-        backgroundImage: 'repeating-linear-gradient(0deg,var(--w-weave) 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,var(--w-weave) 0 1px,transparent 1px 4px)',
-        color: 'var(--w-text)',
-        border: '1px solid var(--w-line)',
-        fontSize: 14,
-        ...style,
-      }}
-    >
-      <div className="relative flex shrink-0 items-center gap-3 py-3.5 pl-4 pr-3">
-        <Logo a={a} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-display text-[17px] font-semibold leading-tight">{a.botName || 'Your assistant'}</p>
-          <p className="truncate text-[12px]" style={{ color: 'var(--w-muted)' }}>
-            Answers from our own documents
-          </p>
-        </div>
-        <span className="flex h-8 w-8 items-center justify-center rounded-full" aria-hidden="true">
-          <X size={17} />
-        </span>
-        <span aria-hidden="true" className="absolute bottom-0 left-4 right-4" style={{ borderBottom: '1.5px dashed var(--w-accent-line)' }} />
+    <div className="relative z-[2] flex shrink-0 items-center gap-3 pb-3.5 pl-[18px] pr-3 pt-[15px]" style={band ? { backgroundColor: 'var(--w-accent)', color: 'var(--w-accent-text)', ...patternStyle(a.pattern, 'var(--w-band-ink)') } : undefined}>
+      <span
+        aria-hidden="true"
+        className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden text-[19px] font-semibold leading-none"
+        style={{
+          borderRadius: 'calc(var(--w-r-btn) + 1px)',
+          background: band ? 'var(--w-accent-text)' : 'var(--w-accent)',
+          color: band ? 'var(--w-accent)' : 'var(--w-accent-text)',
+          fontFamily: 'var(--w-serif)',
+          boxShadow: 'inset 0 0 0 1px rgba(255,255,255,.18),0 6px 14px -8px var(--w-shadow)',
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {logo ? <img src={logo} alt="" className="h-full w-full object-cover" /> : initialOf(a)}
+        <span className="pointer-events-none absolute inset-[3px] border border-dashed border-current opacity-35" style={{ borderRadius: 'calc(var(--w-r-btn) - 2px)' }} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[17.5px] font-semibold leading-[1.2]" style={{ fontFamily: 'var(--w-serif)' }}>
+          {name}
+        </p>
+        <p className="truncate text-[12px]" style={{ color: band ? 'var(--w-band-sub)' : 'var(--w-muted)' }}>
+          Answers from our documents
+        </p>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-4">
-        {a.welcome && (
-          <p className="max-w-[88%] rounded-[15px] rounded-tl-[5px] px-3.5 py-2.5 text-[13.5px] leading-snug" style={{ background: 'var(--w-surface)', border: '1px solid var(--w-line)' }}>
-            {a.welcome}
-          </p>
-        )}
-        {quickButtons.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {quickButtons.map((b) => (
-              <span key={b.id} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold" style={{ background: 'var(--w-accent-soft)', color: 'var(--w-accent-strong)', border: '1px solid var(--w-accent-line)' }}>
-                {b.action === 'handoff' && <Headset size={13} aria-hidden="true" />}
-                {b.action === 'link' && <ExternalLink size={12} aria-hidden="true" />}
-                {b.label || 'Button'}
-              </span>
-            ))}
-          </div>
-        )}
-        {suggestions.length > 0 && (
-          <div>
-            <p className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.1em]" style={{ color: 'var(--w-muted)' }}>
-              Try asking
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {suggestions.slice(0, 3).map((s, i) => (
-                <span key={`${s}-${i}`} className="max-w-full truncate rounded-full px-3 py-1.5 text-[12.5px] font-medium" style={{ background: 'var(--w-surface)', border: '1px solid var(--w-line)' }}>
-                  {s}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-        <p className="ml-auto max-w-[80%] rounded-[15px] rounded-tr-[5px] px-3.5 py-2 text-[13.5px] font-medium" style={{ background: 'var(--w-accent)', color: 'var(--w-accent-text)' }}>
+      <span aria-hidden="true" className={button}>
+        <Ellipsis size={20} />
+      </span>
+      <span aria-hidden="true" className={button}>
+        <X size={20} />
+      </span>
+      {band ? (
+        <span aria-hidden="true" className="absolute inset-x-0 -bottom-[7px] h-2" style={{ background: 'var(--w-accent)', WebkitMask: PINKED, mask: PINKED }} />
+      ) : (
+        <span aria-hidden="true" className="absolute bottom-0 left-[18px] right-[18px]" style={{ borderBottom: '1.5px dashed var(--w-accent-line)' }} />
+      )}
+    </div>
+  );
+}
+
+/** A label above a group, as the widget draws it: small capitals with a dashed rule running on. */
+function GroupLabel({ children }: { children: ReactNode }) {
+  return (
+    <p className="mb-[11px] mt-5 flex items-center gap-2.5 text-[10.5px] font-bold uppercase leading-none tracking-[0.16em]" style={{ color: 'var(--w-muted)' }}>
+      {children}
+      <span aria-hidden="true" className="flex-1" style={{ borderTop: '1px dashed var(--w-line)' }} />
+    </p>
+  );
+}
+
+function QuickIcon({ action }: { action: QuickButton['action'] }) {
+  if (action === 'link') return <ArrowUpRight size={15} aria-hidden="true" className="shrink-0" />;
+  if (action === 'handoff') return <User size={15} aria-hidden="true" className="shrink-0" />;
+  return <MessageSquare size={15} aria-hidden="true" className="shrink-0" />;
+}
+
+/** One question and its answer card, so the bubbles, cards and the accent's text colours can be seen. */
+function ExampleTurn() {
+  return (
+    <div className="mb-5 mt-6">
+      <div className="mb-2.5 flex justify-end">
+        <p className="max-w-[85%] break-words px-3.5 py-[9px] text-[14px]" style={{ background: 'var(--w-accent-soft)', border: '1px solid var(--w-accent-line)', borderRadius: 'var(--w-r-bub) var(--w-r-bub) calc(var(--w-r-card) / 3) var(--w-r-bub)' }}>
           How should I store a velvet costume?
         </p>
-        <div className="relative rounded-[15px] px-3.5 pb-2.5 pt-3" style={{ background: 'var(--w-surface)', border: '1.5px dashed var(--w-accent-line)' }}>
-          <span className="absolute -top-2.5 right-3 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em]" style={{ background: 'var(--w-bg)', color: 'var(--w-muted)', border: '1px solid var(--w-line)' }}>
-            Preview example
-          </span>
-          <p className="text-[13.5px] leading-relaxed">
-            Store velvet costumes hanging, never folded,{' '}
-            <mark className="rounded-[3px] px-0.5" style={{ background: 'var(--w-marker)', color: 'inherit' }}>
-              and give them space so the pile is not crushed
-            </mark>
-            .
-          </p>
-          <p className="mt-2 text-[11.5px]" style={{ color: 'var(--w-muted)' }}>
-            Care Handbook › Caring for velvet · page 1 ·{' '}
-            <span className="font-semibold" style={{ color: 'var(--w-accent-strong)' }}>
-              Open source
-            </span>
-          </p>
-        </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2 px-3 pb-3 pt-1">
-        <div className="flex h-11 min-w-0 flex-1 items-center rounded-full px-4 text-[13.5px]" style={{ background: 'var(--w-surface)', border: '1px solid var(--w-line)', color: 'var(--w-muted)' }}>
-          <span className="truncate">Ask a question…</span>
+      <div className="relative px-[13.5px] pb-[7.5px] pt-[12.5px]" style={{ background: 'var(--w-surface)', border: '1.5px dashed var(--w-accent-line2)', borderRadius: 'var(--w-r-card)' }}>
+        <span className="absolute -top-2.5 right-3 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em]" style={{ background: 'var(--w-bg)', color: 'var(--w-muted)', border: '1px solid var(--w-line)' }}>
+          Preview example
+        </span>
+        <p className="mb-[9px] flex items-center gap-[7px] text-[10px] font-bold uppercase leading-none tracking-[0.16em]" style={{ color: 'var(--w-accent-strong)' }}>
+          <span aria-hidden="true" className="w-4" style={{ borderTop: '1.5px dashed currentColor' }} />
+          Answer
+        </p>
+        <p className="text-[14.5px] leading-[1.62]">
+          Store velvet costumes hanging, never folded,{' '}
+          <mark className="rounded-[3px]" style={{ background: 'var(--w-marker)', color: 'inherit' }}>
+            and give them space so the pile is not crushed
+          </mark>
+          .
+        </p>
+        <div className="mt-[11px] flex items-center gap-2 pt-[9px] text-[12px]" style={{ borderTop: '1px dashed var(--w-line)', color: 'var(--w-muted)' }}>
+          <span aria-hidden="true" className="h-3.5 w-3.5 shrink-0 rounded" style={{ background: swatchBackground('velvet'), boxShadow: 'inset 0 0 0 1px rgba(0,0,0,.18)' }} />
+          <span className="min-w-0 flex-1 truncate">
+            From{' '}
+            <b className="font-semibold" style={{ color: 'var(--w-text)' }}>
+              Care Handbook
+            </b>{' '}
+            · page 1
+          </span>
+          <span className="shrink-0 px-2.5 py-1.5 text-[12.5px] leading-none" style={{ border: '1px solid var(--w-accent-line)', color: 'var(--w-accent-strong)', borderRadius: 'calc(var(--w-r-btn) - 2px)', fontWeight: 650 }}>
+            Open source
+          </span>
         </div>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ border: '1px solid var(--w-line)', background: 'var(--w-surface)' }} aria-hidden="true">
-          <Mic size={17} />
-        </span>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ background: 'var(--w-accent)', color: 'var(--w-accent-text)' }} aria-hidden="true">
-          <SendHorizontal size={17} />
-        </span>
       </div>
     </div>
   );
 }
 
-function Launcher({ a }: { a: Appearance }) {
+function MockComposer({ name }: { name: string }) {
+  const square = 'flex h-10 w-10 shrink-0 items-center justify-center';
   return (
-    <span className="relative flex h-14 w-14 items-center justify-center rounded-full" style={{ ...widgetVars(a), background: 'var(--w-accent)', color: 'var(--w-accent-text)', boxShadow: '0 14px 34px -10px var(--w-shadow)' }} aria-hidden="true">
-      <span className="absolute inset-[5px] rounded-full border-[1.5px] border-dashed border-current opacity-35" />
-      <X size={22} />
+    <div className="shrink-0 px-3 pb-3 pt-2.5" style={{ background: 'linear-gradient(to bottom,transparent,var(--w-bg) 14px)' }}>
+      <div className="flex items-center gap-1.5 py-[5px] pl-[15px] pr-[5px]" style={{ background: 'var(--w-surface)', border: '1px solid var(--w-line)', borderRadius: 'var(--w-r-bub)' }}>
+        <span className="min-w-0 flex-1 truncate py-[9px] text-[14.5px] leading-[1.4]" style={{ color: 'var(--w-muted)' }}>
+          Ask a question…
+        </span>
+        {/* In the text colour, as the widget's button reset draws the mic. */}
+        <span aria-hidden="true" className={square} style={{ borderRadius: 'calc(var(--w-r-btn) + 1px)' }}>
+          <Mic size={18} />
+        </span>
+        <span aria-hidden="true" className={square} style={{ borderRadius: 'calc(var(--w-r-btn) + 1px)', background: 'var(--w-accent)', color: 'var(--w-accent-text)' }}>
+          <ArrowUp size={18} />
+        </span>
+      </div>
+      <p className="mt-2 text-center text-[10.5px] tracking-[0.02em]" style={{ color: 'var(--w-muted)' }}>
+        Answers only from {name}’s documents
+      </p>
+    </div>
+  );
+}
+
+/**
+ * The open chat panel: the welcome as a visitor first sees it, or with `answer` the chat after one
+ * question. The widget then hides the suggestions and scrolls the new answer into view, as far as it
+ * can; here, when the content is taller than the panel, its top is cut off instead, as if scrolled.
+ * Content that fits starts at the top either way.
+ */
+export function WidgetMock({ appearance: a, quickButtons, suggestions, answer = false, className = '', style }: { appearance: Appearance; quickButtons: QuickButton[]; suggestions: string[]; answer?: boolean; className?: string; style?: CSSProperties }) {
+  const name = a.botName.trim() || 'Your assistant';
+  const chips = answer ? [] : suggestions.slice(0, 4);
+  return (
+    <div
+      className={`flex flex-col overflow-hidden ${className}`}
+      style={{
+        ...lookVars(a),
+        backgroundColor: 'var(--w-bg)',
+        ...patternStyle(a.pattern, 'var(--w-weave)'),
+        color: 'var(--w-text)',
+        border: '1px solid var(--w-line)',
+        borderRadius: 'var(--w-r-panel)',
+        fontFamily: 'var(--w-sans)',
+        fontSize: 14.5,
+        lineHeight: 1.5,
+        ...style,
+      }}
+    >
+      <MockHeader a={a} name={name} />
+      <div className={`flex min-h-0 flex-1 flex-col overflow-hidden ${answer ? 'justify-end' : ''}`}>
+        <div className="min-h-full shrink-0 px-[18px] pb-2.5 pt-[18px]">
+          <p className="mb-1.5 mt-0.5 text-[23px] font-medium leading-[1.22] tracking-[-0.01em]" style={{ fontFamily: 'var(--w-serif)' }}>
+            {a.welcome.trim() || `Hello! Ask me anything about ${name}.`}
+          </p>
+          <p className="mb-1 text-[13px]" style={{ color: 'var(--w-muted)' }}>
+            Answers come only from {name}’s own documents, and each one shows where it came from.
+          </p>
+          {chips.length > 0 && (
+            <>
+              <GroupLabel>Try asking</GroupLabel>
+              <div className="flex flex-wrap gap-2">
+                {chips.map((s, i) => (
+                  <span key={`${s}-${i}`} className="max-w-full break-words px-3.5 py-2 text-[13px] leading-[1.35]" style={{ background: 'var(--w-surface)', border: '1px solid var(--w-line)', borderRadius: 'var(--w-r-pill)', fontWeight: 550 }}>
+                    {s}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+          {quickButtons.length > 0 && (
+            <>
+              <GroupLabel>Quick links</GroupLabel>
+              <div className="flex flex-wrap gap-2">
+                {quickButtons.map((b) => (
+                  <span
+                    key={b.id}
+                    className="inline-flex max-w-full items-center gap-[7px] px-[13px] py-2 text-[13px] leading-[1.2]"
+                    style={{ background: 'var(--w-accent-soft)', color: 'var(--w-accent-strong)', border: '1px solid var(--w-accent-line)', borderRadius: 'var(--w-r-btn)', fontWeight: 650 }}
+                  >
+                    <QuickIcon action={b.action} />
+                    <span className="min-w-0 break-words">{b.label || 'Button'}</span>
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+          {answer && <ExampleTurn />}
+        </div>
+      </div>
+      <MockComposer name={name} />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ the launcher and the greeting bubble
+
+const LAUNCHER_SHADOW = '0 14px 34px -10px var(--w-shadow),0 2px 6px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.25)';
+
+/** What the closed launcher shows: the chat glyph, or for 'avatar' the logo; like the widget, a logo that fails to load gives way to the first letter. */
+function LauncherFace({ a }: { a: Appearance }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const logo = logoOf(a);
+  if (a.launcher !== 'avatar') return <ChatGlyph size={a.launcher === 'pill' ? 22 : 26} />;
+  return (
+    <span className="flex h-full w-full items-center justify-center overflow-hidden" style={{ borderRadius: 'inherit' }}>
+      {logo && logo !== failed ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={logo} alt="" className="h-full w-full object-cover" onError={() => setFailed(logo)} />
+      ) : (
+        <b className="text-[26px] font-semibold leading-none" style={{ fontFamily: 'var(--w-serif)' }}>
+          {initialOf(a)}
+        </b>
+      )}
     </span>
   );
 }
+
+/** The chat button: round, a pill with words, or the logo with a small chat badge. Open, all three show the X (the pill shrinks to a circle). */
+function LauncherMock({ a, open }: { a: Appearance; open: boolean }) {
+  const pill = a.launcher === 'pill';
+  const words = pill && !open;
+  const shape = words ? 'h-[52px] grid-cols-[auto_auto] gap-x-2 pl-4 pr-5' : pill ? 'h-[52px] w-[52px]' : 'h-[60px] w-[60px]';
+  return (
+    <span aria-hidden="true" className={`relative grid shrink-0 place-items-center ${shape}`} style={{ borderRadius: 'var(--w-r-launch)', background: 'var(--w-accent)', color: 'var(--w-accent-text)', boxShadow: LAUNCHER_SHADOW }}>
+      {open ? <X size={24} /> : <LauncherFace a={a} />}
+      {words && (
+        <span className="whitespace-nowrap text-[15px] leading-none" style={{ fontWeight: 650 }}>
+          {a.launcherLabel.trim().slice(0, 24) || 'Ask us'}
+        </span>
+      )}
+      <span className="pointer-events-none absolute inset-[5px] border-[1.5px] border-dashed border-current opacity-35" style={{ borderRadius: 'calc(var(--w-r-launch) - 5px)' }} />
+      {a.launcher === 'avatar' && !open && (
+        <span className="absolute -bottom-[3px] -right-[3px] flex h-[22px] w-[22px] items-center justify-center rounded-full" style={{ background: 'var(--w-accent)', color: 'var(--w-accent-text)', boxShadow: '0 0 0 2px var(--w-surface)' }}>
+          <ChatGlyph size={13} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** The greeting bubble; its sharp corner points at the launcher. */
+function NudgeMock({ text, left, className = '' }: { text: string; left: boolean; className?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex max-w-[260px] items-start ${className}`}
+      style={{
+        background: 'var(--w-surface)',
+        color: 'var(--w-text)',
+        border: '1px solid var(--w-line)',
+        borderRadius: left ? 'var(--w-r-card) var(--w-r-card) var(--w-r-card) 5px' : 'var(--w-r-card) var(--w-r-card) 5px var(--w-r-card)',
+        boxShadow: '0 18px 44px -18px var(--w-shadow),0 4px 14px -8px var(--w-shadow)',
+      }}
+    >
+      <span className="min-w-0 flex-1 break-words pb-3 pl-3.5 pr-0.5 pt-[11px] text-[14px] font-medium leading-[1.45]">{text}</span>
+      <span className="mr-1.5 mt-1.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full" style={{ color: 'var(--w-muted)' }}>
+        <X size={16} />
+      </span>
+    </span>
+  );
+}
+
+/** The launcher, with the greeting bubble beside it while the chat is closed (above it on a phone), docked as the widget docks them. */
+function Dock({ a, open, phone }: { a: Appearance; open: boolean; phone: boolean }) {
+  const left = a.position === 'left';
+  const nudge = open ? '' : a.nudge.trim().slice(0, 90);
+  const flow = phone ? `flex-col-reverse ${left ? 'items-start' : 'items-end'}` : `items-end ${left ? 'flex-row' : 'flex-row-reverse'}`;
+  return (
+    <div className={`absolute bottom-5 flex gap-3 ${left ? 'left-5' : 'right-5'} ${flow}`} style={{ ...lookVars(a), color: 'var(--w-text)', fontFamily: 'var(--w-sans)', fontSize: 14.5, lineHeight: 1.5 }}>
+      <LauncherMock a={a} open={open} />
+      {nudge && <NudgeMock text={nudge} left={left} className={phone ? '' : 'mb-1'} />}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ the page around it
 
 /** A neutral page skeleton standing in for the owner's website. */
 function SiteSkeleton({ narrow }: { narrow: boolean }) {
@@ -224,7 +397,7 @@ function SiteSkeleton({ narrow }: { narrow: boolean }) {
 }
 
 /** Scales a fixed-size drawing to the width it is given. */
-function Scaled({ width, height, children }: { width: number; height: number; children: React.ReactNode }) {
+function Scaled({ width, height, children }: { width: number; height: number; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   useEffect(() => {
@@ -245,26 +418,84 @@ function Scaled({ width, height, children }: { width: number; height: number; ch
   );
 }
 
+/** What the preview shows: the chat as it opens, the chat after one question, or the page with the chat closed. */
+type View = 'welcome' | 'answer' | 'closed';
+
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'welcome', label: 'Welcome' },
+  { id: 'answer', label: 'An answer' },
+  { id: 'closed', label: 'Closed' },
+];
+
+/**
+ * Which view the preview shows. Each change switches to a view where it can be seen: the launcher's
+ * words and the greeting bubble show only while the chat is closed, the suggestions only before the
+ * first question, and the rest of the panel in either open view. Compared as drawn (trimmed), so a
+ * stray space, or the trimmed copy that comes back after saving, does not switch views.
+ */
+function useView(a: Appearance, quickButtons: QuickButton[], suggestions: string[]): [View, (v: View) => void] {
+  const [view, setView] = useState<View>('welcome');
+  const dock = [a.launcher, a.launcherLabel.trim(), a.nudge.trim()].join('\n');
+  const chips = suggestions.map((s) => s.trim()).join('\n');
+  const panel = [a.pattern, a.header, a.welcome.trim(), ...quickButtons.map((b) => `${b.action} ${b.label.trim()}`)].join('\n');
+  const last = useRef({ dock, chips, panel });
+  useEffect(() => {
+    const was = last.current;
+    last.current = { dock, chips, panel };
+    const changed = [was.dock !== dock, was.chips !== chips, was.panel !== panel];
+    // Several at once is a whole new look (another bot, or the changes discarded): the view stays.
+    if (changed.filter(Boolean).length !== 1) return;
+    if (changed[0]) setView('closed');
+    else if (changed[1]) setView('welcome');
+    else setView((v) => (v === 'closed' ? 'welcome' : v));
+  }, [dock, chips, panel]);
+  return [view, setView];
+}
+
+/** The lines under the preview: what it shows, and what it cannot show. */
+function captions(a: Appearance, view: View): string[] {
+  const lines = [
+    view === 'welcome'
+      ? 'What visitors see when they open the chat. On phones it fills the screen.'
+      : view === 'answer'
+        ? 'The chat after one question. The answer is an example; real answers come from your documents.'
+        : a.nudge.trim()
+          ? 'The greeting bubble pops up a few seconds after a visitor arrives, and stays until they open the chat or close the bubble.'
+          : 'Until visitors open the chat, they see only the chat button.',
+  ];
+  if (a.font === 'site') lines.push('On your website the chat uses your website’s font; the preview shows a stand-in.');
+  if (a.follow) lines.push('With “Follow each page’s colours” on, the chat takes the colours of the page it opens on; this is the look it falls back to.');
+  return lines;
+}
+
+const PANEL_SHADOW = '0 36px 90px -24px var(--w-shadow), 0 12px 30px -14px var(--w-shadow)';
+
 export function AppearancePreview({ appearance, quickButtons, suggestions }: { appearance: Appearance; quickButtons: QuickButton[]; suggestions: string[] }) {
   const [device, setDevice] = useState<'desktop' | 'phone'>('desktop');
+  const [view, setView] = useView(appearance, quickButtons, suggestions);
   // On a phone the phone preview is the readable one.
   useEffect(() => {
     if (window.matchMedia('(max-width: 640px)').matches) setDevice('phone');
   }, []);
   const left = appearance.position === 'left';
+  const open = view !== 'closed';
+  const answer = view === 'answer';
   return (
     <div>
-      <div className="mb-3 flex items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-muted">Live preview</p>
-        <Segmented
-          label="Preview device"
-          value={device}
-          onChange={setDevice}
-          options={[
-            { id: 'desktop', label: 'Desktop', icon: <Monitor size={13} aria-hidden="true" /> },
-            { id: 'phone', label: 'Phone', icon: <Smartphone size={13} aria-hidden="true" /> },
-          ]}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented label="What the preview shows" value={view} onChange={setView} options={VIEWS} />
+          <Segmented
+            label="Preview device"
+            value={device}
+            onChange={setDevice}
+            options={[
+              { id: 'desktop', label: 'Desktop', icon: <Monitor size={13} aria-hidden="true" /> },
+              { id: 'phone', label: 'Phone', icon: <Smartphone size={13} aria-hidden="true" /> },
+            ]}
+          />
+        </div>
       </div>
       {device === 'desktop' ? (
         <Scaled width={860} height={770}>
@@ -277,10 +508,8 @@ export function AppearancePreview({ appearance, quickButtons, suggestions }: { a
             </div>
             <div className="relative h-[calc(100%-36px)]">
               <SiteSkeleton narrow={false} />
-              <WidgetMock appearance={appearance} quickButtons={quickButtons} suggestions={suggestions} className={`absolute bottom-[92px] w-[360px] rounded-[22px] ${left ? 'left-5' : 'right-5'}`} style={{ height: 600, boxShadow: '0 36px 90px -24px var(--w-shadow), 0 12px 30px -14px var(--w-shadow)' }} />
-              <div className={`absolute bottom-5 ${left ? 'left-5' : 'right-5'}`}>
-                <Launcher a={appearance} />
-              </div>
+              {open && <WidgetMock appearance={appearance} quickButtons={quickButtons} suggestions={suggestions} answer={answer} className={`absolute bottom-[92px] w-[380px] ${left ? 'left-5' : 'right-5'}`} style={{ height: 600, boxShadow: PANEL_SHADOW }} />}
+              <Dock a={appearance} open={open} phone={false} />
             </div>
           </div>
         </Scaled>
@@ -288,13 +517,26 @@ export function AppearancePreview({ appearance, quickButtons, suggestions }: { a
         <Scaled width={390} height={760}>
           <div className="relative h-full w-full overflow-hidden rounded-[44px] border-[10px] border-[#1b1420] bg-[#1b1420] shadow-[var(--shadow-soft)]">
             <span aria-hidden="true" className="absolute left-1/2 top-2 z-10 h-6 w-28 -translate-x-1/2 rounded-full bg-[#1b1420]" />
-            <div className="relative h-full overflow-hidden rounded-[34px]">
-              <WidgetMock appearance={appearance} quickButtons={quickButtons} suggestions={suggestions} className="absolute inset-0 border-0 pt-7" />
+            <div className="relative flex h-full flex-col overflow-hidden rounded-[34px] bg-white">
+              <div className="flex h-[60px] shrink-0 items-end justify-center border-b border-black/10 bg-[#ece6dc] pb-1.5" aria-hidden="true">
+                <span className="h-5 w-40 rounded-md bg-white/70 text-center text-[11px] leading-5 text-[#6b6070]">your-website.in</span>
+              </div>
+              <div className="relative min-h-0 flex-1">
+                {/* On a phone the open chat fills the screen, square-cornered, and the launcher steps aside. */}
+                {open ? (
+                  <WidgetMock appearance={appearance} quickButtons={quickButtons} suggestions={suggestions} answer={answer} className="absolute inset-0" style={{ border: 0, borderRadius: 0 }} />
+                ) : (
+                  <>
+                    <SiteSkeleton narrow />
+                    <Dock a={appearance} open={false} phone />
+                  </>
+                )}
+              </div>
             </div>
           </div>
         </Scaled>
       )}
-      <p className="mt-3 text-xs text-faint">On phones the chat opens full screen. The answer card above is an example; real answers come from your documents.</p>
+      <p className="mt-3 text-xs text-faint">{captions(appearance, view).join(' ')}</p>
     </div>
   );
 }
