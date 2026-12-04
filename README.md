@@ -9,14 +9,14 @@ It was built for costume houses, tailors and wardrobe teams. A built-in library 
 You need Docker Desktop, Node 22 and pnpm 9.
 
 ```bash
-pnpm install
 pnpm sutra up        # production build; `pnpm sutra dev` for hot reload
 ```
 
-The first run does the following:
+The first run does the following (4.5 minutes from a fresh clone on this Mac, 3 of them installing packages; RUN-REPORT E21):
 
 - writes a `.env` with fresh random secrets
 - starts Postgres, MinIO and Mailpit in Docker
+- installs the packages, then builds the widget and the web app
 - downloads the models (about 200 MB, once; `du -sh .models` gives 201 MB with Whisper and the OCR language data)
 - reads the library and the sample shop's documents
 - prints these addresses:
