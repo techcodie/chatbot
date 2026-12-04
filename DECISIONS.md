@@ -10,6 +10,9 @@ One line per decision: the choice, why, and what was rejected.
 - **No bind mounts in Docker**, only named volumes: avoids macOS folder-permission prompts for `~/Desktop` while nobody is awake.
 - **Pinned majors whose APIs could be verified tonight** rather than brand-new majors: TypeScript 5.9, Preact 10, postgres.js 3, pdfjs-dist 5, transformers.js 3, Playwright 1.62 (its Chromium build is already cached on this Mac, saving a download on a nearly full disk).
 
+- **Docker services on the default bridge network** (`network_mode: bridge`): Docker on this Mac has no free address pools for a new network. Rejected: pruning other projects' networks (not ours to touch).
+- **API runs TypeScript through `tsx`** in development and in the one-command start, rather than a bundled build: transformers.js and pdf.js load files dynamically and bundle poorly. Rejected: esbuild bundle of the API.
+
 ## Storage
 - **Text is stored once, as ordered chunks.** Chunks tile each document's text without overlap; the "extracted text" is the concatenation of a file's chunks (lz4-compressed column). Rejected: a second full-text column (would store every word twice).
 - **The chunks table is the embedding cache.** Before embedding, look up existing chunks with the same `text_hash` (same workspace or the library) and reuse their vector. Rejected: a separate cache table (stores each vector twice).
@@ -19,5 +22,7 @@ One line per decision: the choice, why, and what was rejected.
 
 ## Engine
 - **Typo tolerance with pg_trgm runs on each bot's vocabulary table**, not on chunk text: a trigram index over all chunk text would be several times the text size. Unknown query words are corrected to the closest word that really occurs in the bot's documents, so names in the documents are never "corrected" away.
-- **Docker services on the default bridge network** (`network_mode: bridge`): Docker on this Mac has no free address pools for a new network. Rejected: pruning other projects' networks (not ours to touch).
-- **API runs TypeScript through `tsx`** in development and in the one-command start, rather than a bundled build: transformers.js and pdf.js load files dynamically and bundle poorly. Rejected: esbuild bundle of the API.
+- **Re-rank sentence windows, not whole chunks.** The cross-encoder reads the top 12 merged candidates three-to-five sentences at a time (45–90-word windows, one sentence of overlap); a chunk's score is its best window, and that window is the excerpt shown. Measured on the eval: whole-chunk re-ranking of the top 30 lowered recall@5 from 77.3% to 74.2% and took ~300 ms; windows of the top 12 raise it to 90.9% (MRR 0.603 → 0.836) in ~450 ms for the whole answer. Rejected: the brief's "re-rank the top ~30 passages" as written (measured worse), and windows of the top 16 (no gain over 12, +30% time).
+- **Confidence thresholds come from the eval** (`eval/thresholds.json`, written by `pnpm eval --write-thresholds`). Wrong answers cost twice a correct one in the calibration; an honest "could not find" costs a quarter. A 2-fold cross-validated score is reported next to the in-sample one so the calibration's optimism is visible.
+- **Extractive QA highlights; it does not decide.** Calibration set the QA-score floor to 0: downgrading "sure" answers on a low QA score made results worse. The QA span is still shown as the highlighted words inside the excerpt.
+- **Chunks are 150–350 words without overlap** and never cross a level-1 heading; small sections under a sub-heading are merged up to the minimum, so a stain-removal entry can share a chunk with its neighbour. Sentence-window re-ranking makes that harmless for answers.
