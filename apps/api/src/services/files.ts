@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises';
 import type { Sql } from '@sutra/db';
 import { detectKind, ExtractError, LIMITS } from '@sutra/engine/extract/index';
 import type { DocKind } from '@sutra/shared';
-import { originalKey, sha256File, storeOriginalFromFile, type ObjectStore } from '@sutra/storage';
+import { GZIP_KINDS, originalKey, sha256File, storeOriginalFromFile, type ObjectStore } from '@sutra/storage';
 import { bumpBotsForFile, CACHE_CHANNEL } from '../ingest/pipeline';
 
 export class QuotaError extends Error {
@@ -61,6 +61,36 @@ function prettyBytes(n: number): string {
   return `${Math.max(1, Math.round(n / 1024))} KB`;
 }
 
+/** Throws the friendly "library is full" error when `bytes` more would go past the workspace quota. */
+export async function assertRoom(sql: Sql, workspaceId: string, bytes: number): Promise<void> {
+  const usage = await workspaceUsage(sql, workspaceId);
+  if (usage.quota > 0 && usage.total + bytes > usage.quota) {
+    throw new QuotaError(
+      `Your library is full: ${prettyBytes(usage.total)} of ${prettyBytes(usage.quota)} used. Remove a document, or use "Save space" on large PDFs to keep only their text.`,
+    );
+  }
+}
+
+/**
+ * Puts an original into the content-addressed store. When the same bytes are already staged in
+ * object storage (a resumable upload) and are kept as they are, storage copies them server-side;
+ * text formats are gzipped from the local copy.
+ */
+async function storeOriginal(
+  store: ObjectStore,
+  key: string,
+  localPath: string,
+  detected: { kind: DocKind; mime: string },
+  size: number,
+  stagedKey: string | null | undefined,
+): Promise<{ storedBytes: number; gzipped: boolean }> {
+  if (stagedKey && !GZIP_KINDS.has(detected.kind)) {
+    await store.copy(stagedKey, key, { contentType: detected.mime });
+    return { storedBytes: size, gzipped: false };
+  }
+  return storeOriginalFromFile(store, key, localPath, detected.kind, detected.mime);
+}
+
 export interface AddResult {
   documentId: string;
   fileId: string;
@@ -68,6 +98,8 @@ export interface AddResult {
   reusedFile: boolean;
   /** This bot already had this exact document. */
   duplicate: boolean;
+  /** The file had been made text only ("Save space"); these bytes brought its original back. */
+  restoredOriginal: boolean;
   kind: DocKind;
   status: string;
 }
@@ -90,36 +122,47 @@ export async function addDocumentFromPath(
     kind?: DocKind;
     replacesFileId?: string | null;
     meta?: Record<string, unknown>;
+    /** SHA-256 already computed while the bytes streamed in, so the file is not read twice. */
+    sha256?: Buffer;
+    /** The same bytes already sit in object storage under this key (a resumable upload). */
+    stagedKey?: string | null;
   },
 ): Promise<AddResult> {
   const size = (await stat(args.localPath)).size;
   if (size > LIMITS.maxFileBytes) throw new ExtractError('too large', 'This file is larger than 200 MB, the limit per file.');
   const detected = args.kind ? { kind: args.kind, mime: args.kind === 'url' ? 'application/x-ndjson' : 'application/octet-stream' } : await detectKind(args.localPath, args.filename);
-  const sha = await sha256File(args.localPath);
+  const sha = args.sha256 ?? (await sha256File(args.localPath));
   const hex = sha.toString('hex');
+  const key = originalKey(args.workspaceId, hex);
 
-  let [file] = await sql<{ id: string; status: string }[]>`SELECT id, status FROM files WHERE workspace_id = ${args.workspaceId} AND sha256 = ${sha}`;
+  let [file] = await sql<{ id: string; status: string; storage_key: string | null }[]>`
+    SELECT id, status, storage_key FROM files WHERE workspace_id = ${args.workspaceId} AND sha256 = ${sha}`;
   let reusedFile = !!file;
+  let restoredOriginal = false;
   if (file) {
+    if (!file.storage_key) {
+      // Only the text was kept ("Save space") and the owner has given us the same bytes again: keep them.
+      await assertRoom(sql, args.workspaceId, size);
+      const stored = await storeOriginal(store, key, args.localPath, detected, size, args.stagedKey);
+      const back = await sql`
+        UPDATE files SET storage_key = ${key}, stored_bytes = ${stored.storedBytes}, gzipped = ${stored.gzipped},
+          meta = meta - 'textOnly', updated_at = now()
+        WHERE id = ${file.id} AND storage_key IS NULL RETURNING id`;
+      restoredOriginal = back.length > 0;
+    }
     const [dup] = await sql<{ id: string }[]>`
       SELECT id FROM documents WHERE bot_id = ${args.botId} AND file_id = ${file.id} AND deleted_at IS NULL LIMIT 1`;
-    if (dup) return { documentId: dup.id, fileId: file.id, reusedFile: true, duplicate: true, kind: detected.kind, status: file.status };
+    if (dup) return { documentId: dup.id, fileId: file.id, reusedFile: true, duplicate: true, restoredOriginal, kind: detected.kind, status: file.status };
   } else {
-    const usage = await workspaceUsage(sql, args.workspaceId);
-    if (usage.quota > 0 && usage.total + size > usage.quota) {
-      throw new QuotaError(
-        `Your library is full: ${prettyBytes(usage.total)} of ${prettyBytes(usage.quota)} used. Remove a document, or use "Save space" on large PDFs to keep only their text.`,
-      );
-    }
-    const key = originalKey(args.workspaceId, hex);
-    const stored = await storeOriginalFromFile(store, key, args.localPath, detected.kind, detected.mime);
+    await assertRoom(sql, args.workspaceId, size);
+    const stored = await storeOriginal(store, key, args.localPath, detected, size, args.stagedKey);
     const meta = { ...(args.meta ?? {}), ...(args.replacesFileId ? { replaces: args.replacesFileId } : {}) };
-    const inserted = await sql<{ id: string; status: string }[]>`
+    const inserted = await sql<{ id: string; status: string; storage_key: string | null }[]>`
       INSERT INTO files (workspace_id, sha256, kind, mime, size_bytes, storage_key, stored_bytes, gzipped, source_url, meta)
       VALUES (${args.workspaceId}, ${sha}, ${detected.kind}, ${detected.mime}, ${size}, ${key}, ${stored.storedBytes}, ${stored.gzipped},
               ${args.sourceUrl ?? null}, ${sql.json(meta as never)})
       ON CONFLICT (workspace_id, sha256) DO UPDATE SET updated_at = now()
-      RETURNING id, status`;
+      RETURNING id, status, storage_key`;
     file = inserted[0]!;
     reusedFile = false;
   }
@@ -128,7 +171,7 @@ export async function addDocumentFromPath(
     VALUES (${args.workspaceId}, ${args.botId}, ${args.categoryId}, ${file.id}, ${args.title.slice(0, 200)}, ${args.filename.slice(0, 255)}, ${args.sourceUrl ?? null})
     RETURNING id`;
   if (file.status === 'ready') await bumpBotsForFile(sql, file.id);
-  return { documentId: doc!.id, fileId: file.id, reusedFile, duplicate: false, kind: detected.kind, status: file.status };
+  return { documentId: doc!.id, fileId: file.id, reusedFile, duplicate: false, restoredOriginal, kind: detected.kind, status: file.status };
 }
 
 /** Removes a stored file and everything derived from it, once no document references it. */
@@ -184,4 +227,106 @@ export async function purgeDeleted(sql: Sql, store: ObjectStore, olderThanSecond
     SELECT id FROM documents WHERE deleted_at IS NOT NULL AND deleted_at < now() - make_interval(secs => ${olderThanSeconds})`;
   for (const r of rows) await purgeDocument(sql, store, r.id);
   return rows.length;
+}
+
+// ---------------------------------------------------------------------------------------------
+// "Save space": keep the text, delete the original file.
+
+export interface SaveSpaceInfo {
+  documentId: string;
+  fileId: string;
+  title: string;
+  kind: DocKind;
+  /** What deleting the original frees: its stored bytes, counted once however many documents share it. */
+  freedBytes: number;
+  /** The original's size as uploaded, and the size of the text that stays. */
+  sizeBytes: number;
+  textBytes: number;
+  chunks: number;
+  hasOriginal: boolean;
+  /** Why the original cannot be removed now, or null when it can. */
+  blocked: string | null;
+  /** Other documents of this workspace that use the same stored file: they become text only too. */
+  shared: { id: string; title: string; botName: string; inTrash: boolean }[];
+}
+
+/** What "Save space" would do for one document of this workspace (null when it is not found). */
+export async function saveSpaceInfo(sql: Sql, workspaceId: string, documentId: string): Promise<SaveSpaceInfo | null> {
+  const [d] = await sql<
+    {
+      id: string;
+      title: string;
+      is_library: boolean;
+      file_id: string;
+      file_ws: string | null;
+      kind: DocKind;
+      status: string;
+      storage_key: string | null;
+      stored_bytes: number;
+      size_bytes: number;
+      text_bytes: number;
+      chunk_count: number;
+    }[]
+  >`
+    SELECT d.id, d.title, d.is_library, d.file_id, f.workspace_id AS file_ws, f.kind, f.status, f.storage_key, f.stored_bytes,
+           f.size_bytes, f.text_bytes, f.chunk_count
+    FROM documents d JOIN files f ON f.id = d.file_id
+    WHERE d.id = ${documentId} AND d.workspace_id = ${workspaceId} AND d.deleted_at IS NULL`;
+  if (!d) return null;
+  const library = d.is_library || d.file_ws === null;
+  const shared = library
+    ? []
+    : await sql<{ id: string; title: string; bot_name: string; in_trash: boolean }[]>`
+        SELECT o.id, o.title, b.name AS bot_name, o.deleted_at IS NOT NULL AS in_trash
+        FROM documents o JOIN bots b ON b.id = o.bot_id
+        WHERE o.file_id = ${d.file_id} AND o.workspace_id = ${workspaceId} AND o.id <> ${d.id}
+        ORDER BY o.deleted_at NULLS FIRST, o.created_at`;
+  const blocked = library
+    ? 'Library books are stored once for every workspace and do not count towards your storage, so their files stay.'
+    : !d.storage_key
+      ? 'Only the text of this document is kept already.'
+      : d.status !== 'ready'
+        ? 'Wait until this document has been read: its text is not complete yet.'
+        : null;
+  return {
+    documentId: d.id,
+    fileId: d.file_id,
+    title: d.title,
+    kind: d.kind,
+    freedBytes: d.storage_key ? d.stored_bytes : 0,
+    sizeBytes: d.size_bytes,
+    textBytes: d.text_bytes,
+    chunks: d.chunk_count,
+    hasOriginal: !!d.storage_key,
+    blocked,
+    shared: shared.map((s) => ({ id: s.id, title: s.title, botName: s.bot_name, inTrash: s.in_trash })),
+  };
+}
+
+export type SaveSpaceResult = { ok: true; freedBytes: number; fileId: string; documentIds: string[] } | { ok: false; reason: string };
+
+/**
+ * Deletes a document's original and keeps its text, passages and vectors. Originals are stored
+ * once per workspace, so every document using the same file becomes text only and the bytes are
+ * freed once. Library books are refused. Answers do not change; the source viewer shows the text.
+ * Re-reading needs the original, so a text-only document changes only by uploading it again.
+ */
+export async function saveSpace(sql: Sql, store: ObjectStore, workspaceId: string, documentId: string): Promise<SaveSpaceResult | null> {
+  const info = await saveSpaceInfo(sql, workspaceId, documentId);
+  if (!info) return null;
+  if (info.blocked) return { ok: false, reason: info.blocked };
+  const [row] = await sql<{ key: string; freed: number }[]>`
+    WITH old AS (
+      SELECT id, storage_key, stored_bytes FROM files
+      WHERE id = ${info.fileId} AND workspace_id = ${workspaceId} AND status = 'ready' AND storage_key IS NOT NULL
+      FOR UPDATE
+    )
+    UPDATE files f SET storage_key = NULL, stored_bytes = 0, updated_at = now(),
+      meta = f.meta || jsonb_build_object('textOnly', jsonb_build_object('at', now(), 'freedBytes', old.stored_bytes))
+    FROM old WHERE f.id = old.id
+    RETURNING old.storage_key AS key, old.stored_bytes AS freed`;
+  if (!row) return { ok: false, reason: 'Only the text of this document is kept already.' };
+  // No file row points at the object any more, so if storage is briefly unreachable housekeeping deletes it later.
+  await store.delete(row.key).catch(() => undefined);
+  return { ok: true, freedBytes: row.freed, fileId: info.fileId, documentIds: [info.documentId, ...info.shared.map((s) => s.id)] };
 }

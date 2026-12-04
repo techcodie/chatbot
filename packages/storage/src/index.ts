@@ -18,8 +18,8 @@ import {
 import { Upload } from '@aws-sdk/lib-storage';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { PassThrough, Readable } from 'node:stream';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { PassThrough, Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 
@@ -58,10 +58,15 @@ export interface ObjectStore {
   get(key: string, range?: { start: number; end?: number }): Promise<GetResult>;
   head(key: string): Promise<{ size: number; contentType: string | undefined } | null>;
   delete(key: string): Promise<void>;
-  copy(fromKey: string, toKey: string): Promise<void>;
+  /** Server-side copy (no bytes pass through us). `contentType` replaces the source's metadata. */
+  copy(fromKey: string, toKey: string, opts?: { contentType?: string }): Promise<void>;
   list(prefix: string): AsyncGenerator<{ key: string; size: number; lastModified: Date | undefined }>;
   createMultipart(key: string, contentType: string): Promise<string>;
-  presignPart(key: string, uploadId: string, partNumber: number, expiresInSec?: number): Promise<string>;
+  /**
+   * A URL a browser can PUT one part to, signed with the public endpoint. With `contentLength` the
+   * size is part of the signature, so storage refuses a part of any other size.
+   */
+  presignPart(key: string, uploadId: string, partNumber: number, expiresInSec?: number, contentLength?: number): Promise<string>;
   listParts(key: string, uploadId: string): Promise<PartInfo[]>;
   completeMultipart(key: string, uploadId: string, parts: { partNumber: number; etag: string }[]): Promise<void>;
   abortMultipart(key: string, uploadId: string): Promise<void>;
@@ -188,8 +193,15 @@ export function createS3Store(cfg: StorageConfig): ObjectStore {
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
     },
-    async copy(fromKey, toKey) {
-      await client.send(new CopyObjectCommand({ Bucket, Key: toKey, CopySource: `${Bucket}/${encodeURIComponent(fromKey).replace(/%2F/g, '/')}` }));
+    async copy(fromKey, toKey, opts = {}) {
+      await client.send(
+        new CopyObjectCommand({
+          Bucket,
+          Key: toKey,
+          CopySource: `${Bucket}/${encodeURIComponent(fromKey).replace(/%2F/g, '/')}`,
+          ...(opts.contentType ? { MetadataDirective: 'REPLACE' as const, ContentType: opts.contentType } : {}),
+        }),
+      );
     },
     async *list(prefix) {
       let token: string | undefined;
@@ -206,8 +218,8 @@ export function createS3Store(cfg: StorageConfig): ObjectStore {
       if (!res.UploadId) throw new Error('no upload id');
       return res.UploadId;
     },
-    async presignPart(key, uploadId, partNumber, expiresInSec = 3600) {
-      return getSignedUrl(signer, new UploadPartCommand({ Bucket, Key: key, UploadId: uploadId, PartNumber: partNumber }), {
+    async presignPart(key, uploadId, partNumber, expiresInSec = 3600, contentLength) {
+      return getSignedUrl(signer, new UploadPartCommand({ Bucket, Key: key, UploadId: uploadId, PartNumber: partNumber, ContentLength: contentLength }), {
         expiresIn: expiresInSec,
       });
     },
@@ -296,6 +308,25 @@ export async function sha256File(path: string): Promise<Buffer> {
     for await (const chunk of src) h.update(chunk);
   });
   return h.digest();
+}
+
+/**
+ * Streams an object into a local file and hashes it on the way (one pass, never all in memory).
+ * Used when a browser uploaded the bytes straight to storage and we need their SHA-256 and type.
+ */
+export async function downloadWithSha256(store: ObjectStore, key: string, localPath: string): Promise<{ sha256: Buffer; bytes: number }> {
+  const { body } = await store.get(key);
+  const h = createHash('sha256');
+  let bytes = 0;
+  const tap = new Transform({
+    transform(chunk: Buffer, _enc, cb) {
+      h.update(chunk);
+      bytes += chunk.length;
+      cb(null, chunk);
+    },
+  });
+  await pipeline(body, tap, createWriteStream(localPath));
+  return { sha256: h.digest(), bytes };
 }
 
 /** Reads an object fully into memory. Only for small objects (thumbnails, tests). */
