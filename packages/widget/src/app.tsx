@@ -13,7 +13,7 @@ import { pageWords, rankSuggestions } from './relevance';
 import { speak } from './speak';
 import type { Lead, SavedAnswer, Speaking, Turn, TurnActions, View } from './state';
 import { local, session, visitorId } from './store';
-import { FIRST_LOOK, oneOf, readSiteFont, rootStyle, textOf, type Look } from './theme';
+import { FIRST_LOOK, followLook, oneOf, readHeadingFont, readSiteFont, rootStyle, textOf, type Look } from './theme';
 import { answerText, copyOf, copyText, downloadBlob, looksLikeFollowUp, reducedMotion, safeHttpUrl, sourceLine, speechOf, uid } from './util';
 import { DeniedSheet, Down, errorText, HandoffView, Menu, PersonView, Resume, SavedView, SourceView, VoiceSheet, Welcome, type LeadForm } from './views';
 import { startBrowserVoice, startServerVoice, voiceEngine, type VoiceErrorKind, type VoiceHandlers, type VoiceSession } from './voice';
@@ -96,6 +96,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const [voice, setVoice] = useState<VoiceUi>({ phase: 'idle', countdown: null, n: 0 });
   const [pageLook, setPageLook] = useState<PageLook | null>(null);
   const [siteFont] = useState(readSiteFont);
+  const [headFont] = useState(readHeadingFont);
   const [nudge, setNudge] = useState(false);
   // The conversation is scrolled (the header's edge shows), and far enough up to offer a way back to the latest answer.
   const [scrolled, setScrolled] = useState(false);
@@ -919,12 +920,13 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   };
 
   // ------------------------------------------------------------------ render
-  // The saved look, wearing the page's colours while following it.
+  // The saved look, wearing the page's colours and type while following it.
+  const followed = following && !!pageLook;
   const look = useMemo<Look>(() => {
     const saved = appearance ?? FIRST_LOOK;
-    return following && pageLook ? { ...saved, ...pageLook } : saved;
-  }, [appearance, following, pageLook]);
-  const vars = useMemo(() => rootStyle(look, boot.theme, siteFont, scale), [look, scale]);
+    return followed ? followLook(saved, pageLook) : saved;
+  }, [appearance, followed, pageLook]);
+  const vars = useMemo(() => rootStyle(look, boot.theme, siteFont, scale, headFont), [look, scale]);
 
   const chips = useMemo(() => (config ? rankSuggestions(config.suggestions, config.faqHints, pageWords(), 4) : []), [config]);
   const lastAnswered = [...turns].reverse().find((t) => t.status === 'done' && t.res && t.res.confidence !== 'none');
@@ -932,7 +934,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const left = appearance?.position === 'left';
   const contact = !!config?.contact.enabled;
   const logo = safeHttpUrl(appearance?.logoUrl);
-  const pattern = oneOf(PATTERNS, appearance?.pattern, 'weave');
+  // Following the page, the chat takes its flat ground too: a fabric texture would be another brand's.
+  const pattern = followed ? 'none' : oneOf(PATTERNS, appearance?.pattern, 'weave');
   const band = appearance?.header === 'band';
   const nudgeText = textOf(appearance?.nudge).trim().slice(0, 90);
   // The rail sits beside the conversation in the full-page chat, unless the window is narrow (then it is a drawer).
@@ -1293,7 +1296,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   );
 
   return (
-    <div class={`root ${boot.mode}${open ? ' is-open' : ''}`} style={vars} ref={rootRef} onKeyDown={onKey}>
+    <div class={`root ${boot.mode}${open ? ' is-open' : ''}${followed ? ' follow' : ''}`} style={vars} ref={rootRef} onKeyDown={onKey}>
       {!embedded && (
         <div class={`dock${left ? ' left' : ''}`}>
           <Launcher
