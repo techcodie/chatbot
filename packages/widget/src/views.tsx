@@ -329,14 +329,25 @@ export function PersonView({ lead, messages, onBack, onNew }: { lead: Lead; mess
         <span>Thanks, {lead.name.split(' ')[0]}. Replies appear here as soon as someone answers, and we will also contact you directly.</span>
       </div>
       {messages.length === 0 && <p class="empty">Your message has been sent.</p>}
-      {messages.map((m) => (
-        <div key={m.id} class={`pm ${m.sender === 'owner' ? 'o' : 'v'}`}>
-          <div class="b">{m.body}</div>
-          <span class="who">
-            {m.sender === 'owner' ? 'The team' : 'You'} · {timeAgo(new Date(m.created_at).getTime())}
-          </span>
-        </div>
-      ))}
+      {messages.map((m) =>
+        m.sender === 'owner' ? (
+          <div key={m.id} class="pm o">
+            <p class="by">
+              <span class="av">
+                <Icon name="person" size={13} />
+              </span>
+              The team
+            </p>
+            <div class="b">{m.body}</div>
+            <span class="who">{timeAgo(new Date(m.created_at).getTime())}</span>
+          </div>
+        ) : (
+          <div key={m.id} class="pm v">
+            <div class="b">{m.body}</div>
+            <span class="who">You · {timeAgo(new Date(m.created_at).getTime())}</span>
+          </div>
+        ),
+      )}
       <button type="button" class="lnk" onClick={onNew}>
         Start a new request
       </button>
