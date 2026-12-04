@@ -22,7 +22,7 @@ test('onboarding: sign up, name the assistant, add a document, watch it read, as
 
   // Step 3: watch it being read.
   await expect(page.getByRole('heading', { name: 'Read and ready' })).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText(/passages, ready to answer/)).toBeVisible();
+  await expect(page.getByText(/\d+ passages?, ready to answer/)).toBeVisible();
 
   // Step 4: ask in the live preview (the real widget, inline).
   await expect(page.getByRole('heading', { name: /Ask it, typed or spoken/ })).toBeVisible({ timeout: 10_000 });
