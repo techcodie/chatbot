@@ -143,3 +143,21 @@ export interface SearchResults {
 }
 
 export type ProgressEvent = UploadProgressEvent;
+
+/** "Save space" for one document (apps/api/src/routes/uploads.ts): what deleting its original frees. */
+export interface SaveSpacePreview {
+  documentId: string;
+  fileId: string;
+  title: string;
+  kind: string;
+  /** Bytes the original takes in storage, freed once however many documents share the file. */
+  freedBytes: number;
+  sizeBytes: number;
+  textBytes: number;
+  chunks: number;
+  hasOriginal: boolean;
+  blocked: { code: 'library' | 'text_only' | 'not_ready'; message: string } | null;
+  /** Other documents in this workspace that use the same stored file; they become text only too. */
+  shared: { id: string; title: string; botName: string; inTrash: boolean }[];
+  usage: { total: number; quota: number };
+}

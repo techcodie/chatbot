@@ -1,6 +1,6 @@
 'use client';
 import { swatchBackground } from '@sutra/shared';
-import { AlertTriangle, BookMarked, Check, Globe, Link2, Pencil, RefreshCw, ScanText, Trash2 } from 'lucide-react';
+import { AlertTriangle, BookMarked, Check, FileText, Globe, Link2, Pencil, RefreshCw, ScanText, Shrink, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/card';
 import { Select } from '@/components/ui/field';
@@ -35,6 +35,7 @@ export function DocCard({
   onMove,
   onRename,
   onDelete,
+  onSaveSpace,
   onDragStart,
 }: {
   doc: Doc;
@@ -45,6 +46,8 @@ export function DocCard({
   onMove: (categoryId: string | null) => void;
   onRename: (title: string) => void;
   onDelete: () => void;
+  /** "Save space": keep the text, delete the original (own documents that have been read). */
+  onSaveSpace?: () => void;
   onDragStart: (e: React.DragEvent) => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -62,6 +65,9 @@ export function DocCard({
   const pct = page && total ? Math.min(100, (page / total) * 100) : null;
   const saved = doc.sizeBytes > 0 && doc.storedBytes > 0 && doc.storedBytes < doc.sizeBytes * 0.9 ? Math.round((1 - doc.storedBytes / doc.sizeBytes) * 100) : 0;
   const changed = live?.changed ?? doc.changed;
+  // The original was deleted to save space: the text, passages and thumbnail stay.
+  const textOnly = !doc.hasOriginal && !doc.isLibrary;
+  const canSaveSpace = !!onSaveSpace && !doc.isLibrary && doc.hasOriginal && status === 'ready';
 
   return (
     <article
@@ -133,8 +139,8 @@ export function DocCard({
         )}
         <p className="text-2xs text-faint">
           {KIND_LABEL[doc.kind] ?? doc.kind}
-          {doc.pageCount ? ` · ${doc.pageCount.toLocaleString('en-IN')} page${doc.pageCount === 1 ? '' : 's'}` : ''} · {formatBytes(doc.sizeBytes)}
-          {doc.chunks ? ` · ${doc.chunks.toLocaleString('en-IN')} passages` : ''}
+          {doc.pageCount ? ` · ${doc.pageCount.toLocaleString('en-IN')} page${doc.pageCount === 1 ? '' : 's'}` : ''} · {textOnly ? `${formatBytes(doc.textBytes)} of text` : formatBytes(doc.sizeBytes)}
+          {doc.chunks ? ` · ${doc.chunks.toLocaleString('en-IN')} passage${doc.chunks === 1 ? '' : 's'}` : ''}
         </p>
 
         {busy && (
@@ -150,6 +156,11 @@ export function DocCard({
         )}
         {status === 'ready' && (
           <div className="flex flex-wrap gap-1">
+            {textOnly && (
+              <Badge tone="accent">
+                <FileText size={11} aria-hidden="true" /> Text only
+              </Badge>
+            )}
             {saved > 0 && <Badge tone="success">Stored {saved}% smaller</Badge>}
             {doc.sharedWith > 0 && (
               <Badge>
@@ -168,6 +179,7 @@ export function DocCard({
             )}
           </div>
         )}
+        {status === 'ready' && textOnly && <p className="text-2xs leading-snug text-muted">Original deleted to save space. It cannot be read again; to change it, upload the file again.</p>}
 
         <div className="mt-auto flex items-center gap-1 pt-2">
           <label htmlFor={`c-${doc.id}`} className="sr-only">
@@ -184,6 +196,11 @@ export function DocCard({
           <button type="button" onClick={() => setEditing(true)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text" aria-label={`Rename ${doc.title}`} title="Rename">
             <Pencil size={14} />
           </button>
+          {canSaveSpace && (
+            <button type="button" onClick={onSaveSpace} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-accent-soft hover:text-accent-text" aria-label={`Save space: keep only the text of ${doc.title}`} title="Save space: keep the text, delete the original">
+              <Shrink size={14} />
+            </button>
+          )}
           <button type="button" onClick={onDelete} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger" aria-label={`Delete ${doc.title}`} title="Delete">
             <Trash2 size={14} />
           </button>

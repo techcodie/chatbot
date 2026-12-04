@@ -260,6 +260,12 @@ export default function SourcePage() {
           )}
           <section aria-label="The passage in context" className={isPdf ? '' : 'mx-auto w-full max-w-3xl'}>
             <p className="eyebrow mb-3">The passage, in context</p>
+            {data.document.kind === 'pdf' && !isPdf && (
+              <p className="mb-3 flex items-start gap-2 text-xs text-muted">
+                <FileText size={14} className="mt-px shrink-0 text-faint" aria-hidden="true" />
+                Only the text of this PDF is kept, so the passage is shown here as text.
+              </p>
+            )}
             <div className="flex flex-col gap-3">
               {data.sections.map((s) => (
                 <article key={s.chunkId} className={`rounded-xl border p-4 text-sm leading-6 ${s.target ? 'stitched border-accent/50 bg-surface text-text' : 'border-line text-muted'}`}>

@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, CircleAlert, Globe, Search, UploadCloud, X } from 'lucide-react';
+import { CheckCircle2, CircleAlert, CirclePause, Globe, Search, UploadCloud, WifiOff, X } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DocCard } from '@/components/dashboard/doc-card';
@@ -14,8 +14,8 @@ import { ThreadProgress } from '@/components/ui/stitch';
 import { useToast } from '@/components/ui/toast';
 import { api, del, formatBytes, patch, post } from '@/lib/api';
 import { keys, useBot } from '@/lib/bot-context';
-import type { Category, Doc, ProgressEvent } from '@/lib/types';
-import { ACCEPT, MAX_BYTES, uploadFile } from '@/lib/upload';
+import type { Category, Doc, ProgressEvent, SaveSpacePreview } from '@/lib/types';
+import { ACCEPT, discardUpload, listOpenUploads, MAX_BYTES, uploadFile, type OpenUpload, type UploadPhase } from '@/lib/upload';
 
 interface UploadItem {
   key: string;
@@ -23,9 +23,18 @@ interface UploadItem {
   size: number;
   sent: number;
   state: 'uploading' | 'reading' | 'done' | 'error';
+  /** Large files: paused while offline, retrying a part, or being checked by the server. */
+  phase?: UploadPhase;
+  resumed?: boolean;
   message?: string;
   fileId?: string;
 }
+
+const PHASE_TEXT: Record<Exclude<UploadPhase, 'uploading'>, string> = {
+  paused: 'Paused, waiting for the connection',
+  retrying: 'The connection dropped. Trying again…',
+  finishing: 'All uploaded. Checking the file…',
+};
 
 type Filter = 'all' | 'none' | string;
 
@@ -55,7 +64,7 @@ export default function DocumentsPage() {
         const p = data as ProgressEvent;
         setLive((m) => ({ ...m, [p.fileId]: p }));
         if (p.status === 'ready' || p.status === 'failed') {
-          setUploads((u) => u.map((x) => (x.fileId === p.fileId ? { ...x, state: p.status === 'ready' ? 'done' : 'error', message: p.status === 'ready' ? `Ready: ${p.chunks ?? 0} passages` : p.message } : x)));
+          setUploads((u) => u.map((x) => (x.fileId === p.fileId ? { ...x, state: p.status === 'ready' ? 'done' : 'error', message: p.status === 'ready' ? `Ready: ${p.chunks ?? 0} passage${p.chunks === 1 ? '' : 's'}` : p.message } : x)));
         }
       }),
     [onEvent],
@@ -72,22 +81,78 @@ export default function DocumentsPage() {
         continue;
       }
       setUploads((u) => [{ key, name: file.name, size: file.size, sent: 0, state: 'uploading' }, ...u]);
+      const update = (patchItem: Partial<UploadItem>) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, ...patchItem } : x)));
       try {
-        const res = await uploadFile(bot.id, file, { categoryId: category, onProgress: (sent) => setUploads((u) => u.map((x) => (x.key === key ? { ...x, sent } : x))) });
+        const res = await uploadFile(bot.id, file, {
+          categoryId: category,
+          onProgress: (sent) => update({ sent }),
+          onPhase: (phase, detail) => update(detail === 'resumed' ? { phase, resumed: true } : { phase }),
+        });
         const d = res.document;
         const ready = d?.status === 'ready';
-        setUploads((u) =>
-          u.map((x) =>
-            x.key === key
-              ? { ...x, sent: file.size, fileId: d?.fileId, state: ready ? 'done' : 'reading', message: res.duplicate ? 'Already in this assistant' : res.reusedFile ? 'Same file already stored: reused, nothing read twice' : ready ? 'Ready' : 'Uploaded, reading now' }
-              : x,
-          ),
-        );
+        update({
+          sent: file.size,
+          fileId: d?.fileId,
+          phase: undefined,
+          state: ready ? 'done' : 'reading',
+          message: res.restoredOriginal
+            ? 'Original file restored: the text was kept, nothing read twice'
+            : res.duplicate
+              ? 'Already in this assistant'
+              : res.reusedFile
+                ? 'Same file already stored: reused, nothing read twice'
+                : ready
+                  ? 'Ready'
+                  : 'Uploaded, reading now',
+        });
         void qc.invalidateQueries({ queryKey: keys.docs(bot.id) });
         void qc.invalidateQueries({ queryKey: keys.storage });
       } catch (e) {
-        setUploads((u) => u.map((x) => (x.key === key ? { ...x, state: 'error', message: (e as Error).message } : x)));
+        update({ state: 'error', phase: undefined, message: (e as Error).message });
+      } finally {
+        void qc.invalidateQueries({ queryKey: ['uploads', bot.id] });
       }
+    }
+  };
+
+  // Uploads that stopped in an earlier visit (or another browser): the same file, chosen again, continues them.
+  const openUploads = useQuery({ queryKey: ['uploads', bot.id], queryFn: () => listOpenUploads(bot.id) });
+  const resumeInput = useRef<HTMLInputElement>(null);
+  const [resumeFor, setResumeFor] = useState<OpenUpload | null>(null);
+  const stalled = (openUploads.data ?? []).filter((o) => !uploads.some((u) => u.state === 'uploading' && u.name === o.filename && u.size === o.size));
+  const discard = async (o: OpenUpload) => {
+    try {
+      await discardUpload(o.uploadId);
+      toast.success('Upload discarded', o.filename);
+    } catch (e) {
+      toast.error('Could not discard the upload', (e as Error).message);
+    }
+    void qc.invalidateQueries({ queryKey: ['uploads', bot.id] });
+  };
+
+  // "Save space": keep the text, delete the original. The numbers in the dialog come from the API.
+  const [saving, setSaving] = useState<Doc | null>(null);
+  const savePreview = useQuery({
+    queryKey: ['save-space', saving?.id],
+    queryFn: () => api<SaveSpacePreview>(`/api/documents/${saving!.id}/save-space`),
+    enabled: !!saving,
+    staleTime: 0,
+  });
+  const [savingBusy, setSavingBusy] = useState(false);
+  const saveSpace = async () => {
+    if (!saving) return;
+    setSavingBusy(true);
+    try {
+      const r = await post<{ freedBytes: number; documentIds: string[] }>(`/api/documents/${saving.id}/save-space`);
+      toast.success(`Freed ${formatBytes(r.freedBytes)}`, r.documentIds.length > 1 ? `“${saving.title}” and ${r.documentIds.length - 1} other document${r.documentIds.length > 2 ? 's' : ''} now keep only their text.` : `“${saving.title}” now keeps only its text.`);
+      setSaving(null);
+      void qc.invalidateQueries({ queryKey: ['docs'] });
+      void qc.invalidateQueries({ queryKey: keys.storage });
+      void qc.invalidateQueries({ queryKey: ['overview', bot.id] });
+    } catch (e) {
+      toast.error('Could not save space', (e as Error).message);
+    } finally {
+      setSavingBusy(false);
     }
   };
 
@@ -179,6 +244,7 @@ export default function DocumentsPage() {
           onMove={(c) => move(d, c)}
           onRename={(t) => rename(d, t)}
           onDelete={() => remove(d)}
+          onSaveSpace={() => setSaving(d)}
           onDragStart={onDragDoc(d)}
         />
       ))}
@@ -237,17 +303,20 @@ export default function DocumentsPage() {
         }
       />
 
-      {uploads.length > 0 && (
+      {(uploads.length > 0 || stalled.length > 0) && (
         <section aria-label="Uploads" className="panel mb-6 divide-y divide-line">
           <div className="flex items-center justify-between px-4 py-2.5">
             <p className="text-xs font-semibold text-muted">Uploads</p>
-            <button type="button" className="text-2xs font-semibold text-faint hover:text-text" onClick={() => setUploads((u) => u.filter((x) => x.state === 'uploading' || x.state === 'reading'))}>
-              Clear finished
-            </button>
+            {uploads.some((x) => x.state === 'done' || x.state === 'error') && (
+              <button type="button" className="text-2xs font-semibold text-faint hover:text-text" onClick={() => setUploads((u) => u.filter((x) => x.state === 'uploading' || x.state === 'reading'))}>
+                Clear finished
+              </button>
+            )}
           </div>
           {uploads.map((u) => {
             const lp = u.fileId ? live[u.fileId] : undefined;
             const pct = u.state === 'uploading' ? (u.size ? (u.sent / u.size) * 100 : null) : lp?.page && lp.totalPages ? (lp.page / lp.totalPages) * 100 : null;
+            const waiting = u.state === 'uploading' && (u.phase === 'paused' || u.phase === 'retrying');
             return (
               <div key={u.key} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
@@ -256,12 +325,21 @@ export default function DocumentsPage() {
                     <p className="shrink-0 text-2xs tabular-nums text-faint">{formatBytes(u.size)}</p>
                   </div>
                   {(u.state === 'uploading' || u.state === 'reading') && (
-                    <div className="mt-2">
-                      <ThreadProgress value={pct} label={`${u.state === 'uploading' ? 'Uploading' : 'Reading'} ${u.name}`} />
+                    <div className={`mt-2 transition-opacity ${waiting ? 'opacity-50' : ''}`}>
+                      <ThreadProgress value={u.phase === 'finishing' ? null : pct} label={`${u.state === 'uploading' ? 'Uploading' : 'Reading'} ${u.name}`} />
                     </div>
                   )}
-                  <p className={`mt-1 text-2xs ${u.state === 'error' ? 'text-danger' : 'text-muted'}`}>
-                    {u.state === 'uploading' ? `Uploading… ${Math.round(pct ?? 0)}%` : u.state === 'reading' ? (lp?.message ?? u.message) : u.message}
+                  <p className={`mt-1 flex items-center gap-1.5 text-2xs ${u.state === 'error' ? 'text-danger' : waiting ? 'text-warning' : 'text-muted'}`} aria-live="polite">
+                    {u.state === 'uploading' && u.phase === 'paused' && <WifiOff size={12} aria-hidden="true" className="shrink-0" />}
+                    <span>
+                      {u.state === 'uploading'
+                        ? u.phase && u.phase !== 'uploading'
+                          ? `${PHASE_TEXT[u.phase]}${u.phase === 'paused' ? ` · ${Math.round(pct ?? 0)}% kept` : u.phase === 'retrying' ? ` · ${Math.round(pct ?? 0)}% sent` : ''}`
+                          : `${u.resumed ? 'Resumed where it stopped. ' : ''}Uploading… ${Math.round(pct ?? 0)}%`
+                        : u.state === 'reading'
+                          ? (lp?.message ?? u.message)
+                          : u.message}
+                    </span>
                   </p>
                 </div>
                 {u.state === 'done' && <CheckCircle2 size={18} className="shrink-0 text-success" aria-label="Done" />}
@@ -269,6 +347,62 @@ export default function DocumentsPage() {
               </div>
             );
           })}
+          {stalled.map((o) => {
+            const pct = o.size ? ((o.uploadedBytes ?? 0) / o.size) * 100 : 0;
+            return (
+              <div key={o.uploadId} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="truncate text-sm font-medium text-text">{o.filename}</p>
+                    <p className="shrink-0 text-2xs tabular-nums text-faint">{formatBytes(o.size)}</p>
+                  </div>
+                  <div className="mt-2 opacity-50">
+                    <ThreadProgress value={pct} label={`${o.filename}, ${Math.round(pct)}% uploaded`} />
+                  </div>
+                  <p className="mt-1 flex items-center gap-1.5 text-2xs text-muted">
+                    <CirclePause size={12} aria-hidden="true" className="shrink-0" />
+                    <span>
+                      Stopped at {Math.round(pct)}% ({formatBytes(o.uploadedBytes ?? 0)} kept). Choose the same file to continue from there.
+                    </span>
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setResumeFor(o);
+                      resumeInput.current?.click();
+                    }}
+                  >
+                    Choose file
+                  </Button>
+                  <Button size="sm" variant="quiet" onClick={() => void discard(o)} aria-label={`Discard the upload of ${o.filename}`}>
+                    Discard
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+          <input
+            ref={resumeInput}
+            type="file"
+            accept={ACCEPT}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f || !resumeFor) return;
+              if (f.name !== resumeFor.filename || f.size !== resumeFor.size) {
+                toast.error('That is a different file', `To continue, choose “${resumeFor.filename}” (${formatBytes(resumeFor.size)}).`);
+                return;
+              }
+              setResumeFor(null);
+              void startUploads([f]);
+            }}
+          />
         </section>
       )}
 
@@ -365,7 +499,91 @@ export default function DocumentsPage() {
       )}
 
       <UrlModal open={urlOpen} onClose={() => setUrlOpen(false)} categories={cats.data ?? []} />
+      <SaveSpaceModal doc={saving} preview={savePreview.data ?? null} error={savePreview.error as Error | null} busy={savingBusy} onClose={() => !savingBusy && setSaving(null)} onConfirm={() => void saveSpace()} />
     </div>
+  );
+}
+
+/** The confirmation for "Save space": what is freed, what stays, and who else shares the file. */
+function SaveSpaceModal({ doc, preview, error, busy, onClose, onConfirm }: { doc: Doc | null; preview: SaveSpacePreview | null; error: Error | null; busy: boolean; onClose: () => void; onConfirm: () => void }) {
+  const p = preview && doc && preview.documentId === doc.id ? preview : null;
+  const after = p ? Math.max(0, p.usage.total - p.freedBytes) : 0;
+  const isPdf = doc?.kind === 'pdf';
+  return (
+    <Modal
+      open={!!doc}
+      onClose={onClose}
+      title="Save space"
+      description={doc ? <>Keep the text of “{doc.title}” and delete its original file.</> : undefined}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="danger" loading={busy} disabled={!p || !!p.blocked} onClick={onConfirm}>
+            {p && !p.blocked ? `Delete the original, free ${formatBytes(p.freedBytes)}` : 'Delete the original'}
+          </Button>
+        </>
+      }
+    >
+      {error ? (
+        <p className="text-sm text-danger" role="alert">
+          {error.message}
+        </p>
+      ) : !p ? (
+        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Working out the space this frees">
+          <Skeleton className="h-16" />
+          <Skeleton className="h-24" />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4 text-sm">
+          {p.blocked ? (
+            <p className="flex items-start gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5 text-text" role="status">
+              <CircleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" /> {p.blocked.message}
+            </p>
+          ) : (
+            <>
+              <div className="stitched rounded-xl border border-accent/40 bg-accent-soft px-4 py-3">
+                <p className="text-2xs font-bold uppercase tracking-[0.14em] text-accent-text">Frees</p>
+                <p className="font-display text-3xl font-semibold tabular-nums text-text">{formatBytes(p.freedBytes)}</p>
+                <p className="mt-1 text-xs text-muted">
+                  Storage used goes from {formatBytes(p.usage.total)} to {formatBytes(after)}
+                  {p.usage.quota > 0 ? ` of ${formatBytes(p.usage.quota)}` : ''}.
+                </p>
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-text">What stays</p>
+                <ul className="list-disc space-y-1 pl-5 text-muted marker:text-faint">
+                  <li>
+                    The text ({formatBytes(p.textBytes)}, {p.chunks.toLocaleString('en-IN')} passage{p.chunks === 1 ? '' : 's'}), so answers do not change.
+                  </li>
+                  <li>{isPdf ? 'Sources open as text with the passage highlighted, instead of the PDF page.' : 'Sources open as text with the passage highlighted.'}</li>
+                </ul>
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-semibold text-text">What you give up</p>
+                <p className="text-muted">The original file. A text-only document cannot be read again: to change it, upload the file again.</p>
+              </div>
+              {p.shared.length > 0 && (
+                <div className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2.5">
+                  <p className="text-xs font-semibold text-text">
+                    This file is stored once and also used by {p.shared.length === 1 ? 'another document' : `${p.shared.length} other documents`}. {p.shared.length === 1 ? 'It becomes' : 'They become'} text only too:
+                  </p>
+                  <ul className="mt-1.5 space-y-0.5 text-xs text-muted">
+                    {p.shared.map((s) => (
+                      <li key={s.id} className="truncate">
+                        “{s.title}” in {s.botName}
+                        {s.inTrash ? ' (in the trash)' : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 }
 
