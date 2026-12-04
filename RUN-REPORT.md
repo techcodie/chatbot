@@ -1,7 +1,7 @@
 # Run report
 
 - **Start:** Fri Dec 4 09:26:41 IST 2026 (`date` output)
-- **End:** _not yet_
+- **End:** Fri Dec 4 17:06:32 IST 2026 (`date` output)
 
 ## Checklist
 
@@ -62,7 +62,7 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 - [x] Read aloud with word highlighting; hands-free auto read when spoken (owner can turn off): `speak.ts` follows word boundaries; `demo-shots/widget-1440-dark-read-aloud.png`
 - [x] Answer actions: copy, read aloud, 👍/👎, Open source; branding (name, logo, accent, welcome, position)
 - [x] demo-site/index.html with the 3-line snippet: e2e demo-shop tests (E6)
-- [x] Dashboard onboarding wizard (< 3 min): the e2e test runs the whole flow (sign up → name → document → reading → ask in the preview → copy the snippet) in 4.0 s (E6)
+- [x] Dashboard onboarding wizard (< 3 min): the e2e test runs the whole flow (sign up → name → document → reading → ask in the preview → copy the snippet) in 7.4 s, just after the reader restarted (E6)
 - [x] Dashboard pages: Overview, Documents, Categories, FAQs, Unanswered, Appearance, Install, API keys, Settings (plus Inbox, Playground, Welcome)
 - [x] Overview: answer-rate ring, questions over time, top questions, storage meter (real data, friendly empty states)
 - [x] Header search across documents, FAQs, past questions: one search over all three
@@ -483,16 +483,16 @@ $ node scripts/axe.mjs
 Total serious/critical: 0
 ```
 
-**E6. End-to-end tests (16:35)**
+**E6. End-to-end tests (17:05, API and reader just restarted on the final code)**
 
 ```
 $ pnpm e2e
 Running 4 tests using 1 worker
-  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (1.7s)
-  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (566ms)
-  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (4.0s)
-  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (4.4s)
-  4 passed (12.4s)
+  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (2.9s)
+  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (1.5s)
+  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (7.4s)
+  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (4.7s)
+  4 passed (19.6s)
 ```
 
 **E7. Services, first commit, API docs page, no explicit any, type check (16:37)**
