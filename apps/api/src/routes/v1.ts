@@ -4,6 +4,7 @@ import type { Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
 import { cleanDisplay, normalizeQuestion } from '@sutra/engine';
 import type { AskRequest } from '@sutra/shared';
+import { config } from '../config';
 import type { AppContext } from '../context';
 import { limits } from '../lib/ratelimit';
 import { originAllowed, sha256Buf, verify } from '../lib/security';
@@ -21,6 +22,26 @@ const pkCache = new Map<string, { bot: BotRow; at: number }>();
 
 export function forgetPublishableKey(pk: string): void {
   pkCache.delete(pk);
+}
+
+/**
+ * The site a browser request came from. Browsers send Origin on cross-origin calls, but not on
+ * same-origin GETs (our own landing page, share page and dashboard preview), so fall back to the
+ * Referer's origin, then to our own site when the browser marks the request same-origin.
+ */
+export function requestOrigin(req: FastifyRequest): string | undefined {
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin && origin !== 'null') return origin;
+  const ref = req.headers.referer;
+  if (typeof ref === 'string' && ref) {
+    try {
+      return new URL(ref).origin;
+    } catch {
+      // not a URL
+    }
+  }
+  if (req.headers['sec-fetch-site'] === 'same-origin') return config.publicUrl;
+  return undefined;
 }
 
 /**
@@ -51,7 +72,7 @@ export async function resolvePublicBot(ctx: AppContext, req: FastifyRequest, bot
     entry = { bot, at: Date.now() };
     pkCache.set(pk, entry);
   }
-  if (!originAllowed(req.headers.origin, entry.bot.allowed_domains)) {
+  if (!originAllowed(requestOrigin(req), entry.bot.allowed_domains)) {
     throw new HttpError(403, 'This website is not on the allowed list for this assistant. Add it under Install → Allowed websites.', 'origin_not_allowed');
   }
   return { bot: entry.bot, via: 'pk' };
@@ -143,14 +164,19 @@ export async function v1Routes(app: FastifyInstance, ctx: AppContext): Promise<v
         const wait = limits.askPerKey.take(`pk:${bot.id}`) || limits.askPerIp.take(`ip:${req.ip}`);
         if (wait) throw new HttpError(429, `You are asking very quickly. Try again in ${wait} seconds.`, 'rate_limited');
       }
-      const conversationId = via === 'pk' ? await conversationFor(ctx, req, bot.id) : null;
+      // The dashboard's designer preview asks real questions but must not count as visitor traffic.
+      const preview = via === 'pk' && req.headers['x-sutra-channel'] === 'preview';
+      const conversationId = via === 'pk' && !preview ? await conversationFor(ctx, req, bot.id) : null;
       const categoryId = body.categoryId && isUuid(body.categoryId) ? body.categoryId : null;
+      // Schema coercion can turn a null category into "": keep only real ids.
+      const prev = body.previous;
+      const previous = prev?.question ? { question: prev.question, categoryId: prev.categoryId && isUuid(prev.categoryId) ? prev.categoryId : null } : null;
       return ask(ctx, {
         botId: bot.id,
-        req: { ...body, categoryId, trace: false },
+        req: { ...body, categoryId, previous, trace: false },
         channel: via === 'pk' ? (req.headers['x-sutra-channel'] === 'share' ? 'share' : 'widget') : 'api',
         conversationId,
-        log: true,
+        log: !preview,
       });
     },
   );
