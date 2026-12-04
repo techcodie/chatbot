@@ -209,7 +209,7 @@ function TopGaps({ onWrite }: { onWrite: (gap: Gap) => void }) {
           </Button>
         </div>
       ) : !gaps.length ? (
-        <div className="mt-4 border-t border-line">
+        <div className="mt-4 border-t border-line px-4">
           <EmptyState art="spool" title="No gaps this week" compact>
             Every question visitors asked in the last 7 days found an answer, or you have handled it already.
           </EmptyState>
