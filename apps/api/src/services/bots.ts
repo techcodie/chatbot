@@ -1,5 +1,5 @@
 import type { Sql } from '@sutra/db';
-import { contentWords } from '@sutra/engine';
+import { contentWords, headingQuestion } from '@sutra/engine';
 import {
   DEFAULT_PRESET,
   isThemePresetId,
@@ -83,14 +83,6 @@ export async function createBot(sql: Sql, workspaceId: string, name: string, all
   throw new Error('could not allocate a slug');
 }
 
-function headingToQuestion(h: string): string | null {
-  const last = h.split(' › ').pop()?.replace(/[.:]+$/, '').trim() ?? '';
-  if (last.length < 4 || last.length > 48) return null;
-  if (/\d|^(chapter|part|book|section|contents|index|preface|introduction|footnotes?|appendix)\b/i.test(last)) return null;
-  if (/^(in|on|at|of|for|from|with|by|the)\b/i.test(last)) return null;
-  return `Tell me about ${last.toLowerCase()}`;
-}
-
 /** Suggested questions: the owner's own, else recent FAQs, else questions built from headings. */
 export async function autoSuggestions(sql: Sql, botId: string, own: string[], limit = 4): Promise<string[]> {
   const out = [...own.filter(Boolean)].slice(0, limit);
@@ -106,7 +98,7 @@ export async function autoSuggestions(sql: Sql, botId: string, own: string[], li
     ORDER BY c.file_id, md5(c.heading || ${botId}::text)
     LIMIT 24`;
   for (const h of heads) {
-    const q = headingToQuestion(h.heading);
+    const q = headingQuestion(h.heading);
     if (q && out.length < limit && !out.includes(q)) out.push(q);
   }
   return out;

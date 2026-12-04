@@ -2,6 +2,7 @@ import { toVector, type Sql } from '@sutra/db';
 import type { AskTrace, CardKind, Confidence, ContactData, DocKind, TableData, TracePassage, TraceStep } from '@sutra/shared';
 import { detectCard, detectContact } from './cards';
 import { resolveFollowUp } from './followup';
+import { headingQuestion } from './suggest';
 import type { ModelHub, SpanResult } from './models';
 import { expandTerms, type SynonymMap } from './synonyms';
 import { clip, cleanDisplay, contentWords, countWords, normalizeQuestion, rephrase, sentenceSpans, words } from './text';
@@ -419,13 +420,6 @@ export function excerptAround(text: string, span: [number, number] | null, query
   return { excerpt, highlight, range: [start, end] };
 }
 
-function headingQuestion(h: string): string | null {
-  const last = h.split(' › ').pop()?.replace(/[.:]+$/, '').trim() ?? '';
-  if (last.length < 3 || last.length > 60) return null;
-  if (/^(chapter|part|book|section)\s+[\divxlc]+$/i.test(last) || /^footnotes?$/i.test(last) || /^(contents|index|preface|introduction)$/i.test(last)) return null;
-  return `Tell me about ${last.charAt(0).toLowerCase() === last.charAt(0) ? last : last.replace(/^(The|A|An)\s+/, (m) => m.toLowerCase())}`;
-}
-
 const now = () => performance.now();
 
 /** The whole question-to-answer pipeline. */
@@ -779,14 +773,20 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
     };
   });
 
-  // 7. Three follow-up suggestions: similar FAQ titles, then headings near the answer.
+  // 7. Three follow-up suggestions: similar FAQ titles, then the headings of other passages the re-ranker found
+  // relevant (at least "partly sure"), leaving out any that would only ask the question again.
   const suggestions: string[] = [];
   for (const f of faqRows) if (suggestions.length < 3 && (f.sim ?? 0) > 0.6) suggestions.push(f.question);
+  const askedStems = new Set(contentWords(searchText).map(stemWord));
   for (const c of top.slice(confidence === 'none' ? 0 : 1)) {
     const d = details.get(c.id);
     if (!d?.heading || suggestions.length >= 3) continue;
-    const q = headingQuestion(d.heading);
-    if (q && !suggestions.includes(q)) suggestions.push(q);
+    if (c.rerank !== null && c.rerank < th.rerankPartial) continue;
+    const q = headingQuestion(d.heading, d.text);
+    if (!q || suggestions.some((x) => x.toLowerCase() === q.toLowerCase())) continue;
+    const topicWords = contentWords(q.replace(/^(?:tell me about|how do i)\s+/i, '')).map(stemWord);
+    if (!topicWords.length || topicWords.filter((w) => askedStems.has(w)).length / topicWords.length >= 0.5) continue;
+    suggestions.push(q);
   }
 
   timings.total = now() - t0;
