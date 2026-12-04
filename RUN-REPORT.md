@@ -62,7 +62,7 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 - [x] Read aloud with word highlighting; hands-free auto read when spoken (owner can turn off): `speak.ts` follows word boundaries; `demo-shots/widget-1440-dark-read-aloud.png`
 - [x] Answer actions: copy, read aloud, 👍/👎, Open source; branding (name, logo, accent, welcome, position)
 - [x] demo-site/index.html with the 3-line snippet: e2e demo-shop tests (E6)
-- [x] Dashboard onboarding wizard (< 3 min): the e2e test runs the whole flow (sign up → name → document → reading → ask in the preview → copy the snippet) in 3.2 s (E6)
+- [x] Dashboard onboarding wizard (< 3 min): the e2e test runs the whole flow (sign up → name → document → reading → ask in the preview → copy the snippet) in 4.0 s (E6)
 - [x] Dashboard pages: Overview, Documents, Categories, FAQs, Unanswered, Appearance, Install, API keys, Settings (plus Inbox, Playground, Welcome)
 - [x] Overview: answer-rate ring, questions over time, top questions, storage meter (real data, friendly empty states)
 - [x] Header search across documents, FAQs, past questions: one search over all three
@@ -111,7 +111,8 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 - [~] 3 Deployment kit (Dockerfile, docker-compose.prod.yml, nginx, nightly backups, DEPLOY.md): every file is written and checked without running it: the compose file is valid, `nginx -t` passes, shellcheck finds nothing in the six scripts and hadolint passes the Dockerfile (E18). The image itself was not built on this machine (8 GB of RAM, 12.7 GB of swap in use); backups and restore were tried in throwaway containers while the kit was written, not re-run for this report
 
 ### Final pass
-- [ ] Quality gates (table below), visual self-check of every screen, self-review, README/DEMO/RUN-REPORT finished
+- [x] Quality gates (table below), visual self-check of every screen (E19), self-review (section below, E20), README/DEMO/RUN-REPORT finished
+- [x] One documented command from a fresh clone: `pnpm sutra up` ran in 4 min 34 s, 3 min of it installing packages. On that new stack, DEMO.md was walked step by step and the e2e tests passed (E21)
 
 ## Quality gates
 
@@ -125,7 +126,7 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 | Widget size gz | < 60 KB | 34.7 KB | E2 |
 | Lighthouse landing | ≥ 90 perf + a11y | desktop 100 / a11y 100; phone median 98 of 4 runs (74 on the first load after the server started, then 100, 96, 100), a11y 100 in every run | E4 |
 | axe widget + dashboard | 0 serious/critical | 0 in 44 scans (22 pages and widget states, dark and light) | E5 |
-| Tenant isolation + storage tests | pass | 155 of 155 tests pass, among them 6 tenant-isolation and 8 storage tests | E1 |
+| Tenant isolation + storage tests | pass | 156 of 156 tests pass, among them 6 tenant-isolation and 8 storage tests | E1 |
 
 ## Eval results
 
@@ -157,6 +158,7 @@ A second reader went through the code for bugs, security holes and wasted storag
 | 6 | Housekeeping aborted multipart uploads that had started more than a day earlier, even while an open upload was still using them | It leaves those that an open upload owns (`112a18c`) | same |
 | 7 | The answer cache key left out the earlier question's category, so a follow-up without its own category could get the answer remembered for another category | The key holds it (`4158895`) | API test: without the fix it got the other category's answer (E20) |
 | 8 | Ten or more uploads finished at once could hold every API database connection and wait on each other for good, after which every route hung | Upload locks hold at most a third of the pool (`4d2e3ee`) | upload test with 10 finishes on an 8-connection pool: passes in 335 ms; without the fix the run hung, with no result after 90 s (E20) |
+| 9 | Found by the fresh-start walk (E21): the type-ahead offered follow-ups ("and the sherwani?") as questions of their own | Follow-ups are stored with the question they follow and left out of the type-ahead (`aca122a`) | API test, which offered the follow-up without the fix |
 
 The reviewer could not confirm these five. I checked each:
 
@@ -197,78 +199,79 @@ The reviewer could not confirm these five. I checked each:
 
 Command output, pasted as printed.
 
-**E1. Unit and API tests (16:18)**
+**E1. Unit and API tests (16:35)**
 
 ```
 $ npx vitest run --reporter=verbose
-✓ apps/api/test/uploads.test.ts > resumable uploads > sends a large file straight to storage in parts, resumes from the parts already there, and finishes it into a queued document 889ms
-✓ apps/api/test/uploads.test.ts > resumable uploads > gzips text sent in parts, like any text upload 182ms
-✓ apps/api/test/uploads.test.ts > resumable uploads > checks size and type when an upload starts, and the real type by its first bytes when it finishes 132ms
-✓ apps/api/test/uploads.test.ts > resumable uploads > cancels an upload and forgets its parts 82ms
-✓ apps/api/test/uploads.test.ts > resumable uploads > finishes more uploads at once than the database pool has connections 408ms
-✓ apps/api/test/uploads.test.ts > resumable uploads > sends a new version of a document in parts: it keeps the title and category, the old version goes to the trash, and reading knows what it replaces 559ms
-✓ apps/api/test/uploads.test.ts > resumable uploads > keeps an upload private to its workspace: another workspace cannot list, sign, finish or cancel it 218ms
-✓ apps/api/test/uploads.test.ts > save space > shows what it frees, deletes the original, keeps the text, and the source viewer shows the text 552ms
-✓ apps/api/test/uploads.test.ts > save space > frees a file shared by two documents once, makes both text only, and refuses library books 154ms
-✓ apps/api/test/api.test.ts > accounts and sessions > signs up, reads the session, signs out, and signs in again 85ms
-✓ apps/api/test/api.test.ts > accounts and sessions > refuses a second account with the same email, a bad email and a short password 14ms
+✓ apps/api/test/api.test.ts > accounts and sessions > signs up, reads the session, signs out, and signs in again 83ms
+✓ apps/api/test/api.test.ts > accounts and sessions > refuses a second account with the same email, a bad email and a short password 16ms
 ✓ apps/api/test/api.test.ts > accounts and sessions > asks signed-out requests to sign in 1ms
-✓ apps/api/test/api.test.ts > CSRF protection > requires the custom header on sign-up, sign-in and every dashboard write 22ms
+✓ apps/api/test/api.test.ts > CSRF protection > requires the custom header on sign-up, sign-in and every dashboard write 29ms
 ✓ apps/api/test/api.test.ts > bots and settings > creates, lists, reads and renames a bot, keeping only valid allowed websites 17ms
-✓ apps/api/test/api.test.ts > bots and settings > validates settings: keeps valid values and ignores or cleans the rest 17ms
-✓ apps/api/test/api.test.ts > documents > uploads a file, reads it, lists it with its thumbnail, and refuses unreadable files 126ms
-✓ apps/api/test/api.test.ts > documents > renames, deletes with undo, and restores a document 69ms
-✓ apps/api/test/api.test.ts > FAQs > creates, edits, deletes and restores (undo) an FAQ, and answers with it 38ms
-✓ apps/api/test/api.test.ts > secret keys and the REST API > shows a secret key once, stores only its hash, and stops accepting it once revoked 30ms
-✓ apps/api/test/api.test.ts > secret keys and the REST API > uploads, reads, lists, answers from and deletes documents with a secret key 80ms
-✓ apps/api/test/api.test.ts > public answers with a publishable key > answers from an allowed website and refuses other websites, missing keys and unknown keys 24ms
-✓ apps/api/test/api.test.ts > public answers with a publishable key > answers a follow-up from the earlier question's category, not from a remembered answer for another category 30ms
-✓ apps/api/test/api.test.ts > public answers with a publishable key > stops accepting a publishable key as soon as it is rotated 20ms
-✓ apps/api/test/api.test.ts > public answers with a publishable key > limits how fast one visitor address can ask 40ms
+✓ apps/api/test/api.test.ts > bots and settings > validates settings: keeps valid values and ignores or cleans the rest 16ms
+✓ apps/api/test/api.test.ts > documents > uploads a file, reads it, lists it with its thumbnail, and refuses unreadable files 327ms
+✓ apps/api/test/api.test.ts > documents > renames, deletes with undo, and restores a document 75ms
+✓ apps/api/test/api.test.ts > FAQs > creates, edits, deletes and restores (undo) an FAQ, and answers with it 39ms
+✓ apps/api/test/api.test.ts > secret keys and the REST API > shows a secret key once, stores only its hash, and stops accepting it once revoked 25ms
+✓ apps/api/test/api.test.ts > secret keys and the REST API > uploads, reads, lists, answers from and deletes documents with a secret key 78ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > answers from an allowed website and refuses other websites, missing keys and unknown keys 23ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > answers a follow-up from the earlier question's category, not from a remembered answer for another category 28ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > suggests FAQs and questions answered well while typing, but not follow-ups, which make no sense on their own 18ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > stops accepting a publishable key as soon as it is rotated 18ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > limits how fast one visitor address can ask 39ms
 ✓ apps/api/test/api.test.ts > when the models are unavailable > answers an FAQ on keywords alone 17ms
-✓ apps/api/test/api.test.ts > when the models are unavailable > still answers from documents on keywords alone 48ms
-✓ apps/api/test/api.test.ts > when the models are unavailable > matches an FAQ saved while the model was down, once the model is back 29ms
-✓ apps/api/test/api.test.ts > tenant isolation > does not let A read B's bot, documents, categories, FAQs, questions, leads or thumbnails 58ms
-✓ apps/api/test/api.test.ts > tenant isolation > does not let A change or delete anything of B's 28ms
+✓ apps/api/test/api.test.ts > when the models are unavailable > still answers from documents on keywords alone 45ms
+✓ apps/api/test/api.test.ts > when the models are unavailable > matches an FAQ saved while the model was down, once the model is back 19ms
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A read B's bot, documents, categories, FAQs, questions, leads or thumbnails 79ms
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A change or delete anything of B's 35ms
 ✓ apps/api/test/api.test.ts > tenant isolation > does not let A's secret key reach B's bot, documents, categories or FAQs 12ms
-✓ apps/api/test/api.test.ts > tenant isolation > never shows B's FAQ or document content in A's answers 52ms
-✓ apps/api/test/api.test.ts > tenant isolation > does not let A file an FAQ under B's category 1ms
-✓ apps/api/test/storage.test.ts > content-addressed storage > stores the same bytes once per workspace, however many bots and documents use them 26ms
-✓ apps/api/test/storage.test.ts > content-addressed storage > keeps workspaces apart: the same bytes in another workspace get their own file 17ms
-✓ apps/api/test/storage.test.ts > deleting documents > keeps the stored file while any document uses it, and removes it with its thumbnail and passages after the last purge 95ms
-✓ apps/api/test/storage.test.ts > deleting documents > does not purge a document deleted moments ago (the undo window) 11ms
-✓ apps/api/test/storage.test.ts > resumable reading > continues an interrupted read from its checkpoint: no duplicate passages, same result as an uninterrupted read 309ms
-✓ apps/api/test/storage.test.ts > replacing a document > re-embeds only the passages that changed 95ms
-✓ apps/api/test/storage.test.ts > replacing a document while the old version is in the trash > keeps the old version until the new one has been read, even past the undo window 79ms
-✓ apps/api/test/storage.test.ts > housekeeping > removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period 48ms
-✓ apps/api/test/ocr.test.ts > OCR time limits > does not stop the worker while a page is being read, however long since the last one 518ms
-✓ apps/api/test/ocr.test.ts > OCR time limits > gives up on a start that never finishes, and the next page starts a new worker 106ms
+✓ apps/api/test/api.test.ts > tenant isolation > never shows B's FAQ or document content in A's answers 163ms
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A file an FAQ under B's category 2ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > sends a large file straight to storage in parts, resumes from the parts already there, and finishes it into a queued document 931ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > gzips text sent in parts, like any text upload 260ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > checks size and type when an upload starts, and the real type by its first bytes when it finishes 133ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > cancels an upload and forgets its parts 71ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > finishes more uploads at once than the database pool has connections 241ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > sends a new version of a document in parts: it keeps the title and category, the old version goes to the trash, and reading knows what it replaces 674ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > keeps an upload private to its workspace: another workspace cannot list, sign, finish or cancel it 219ms
+✓ apps/api/test/uploads.test.ts > save space > shows what it frees, deletes the original, keeps the text, and the source viewer shows the text 643ms
+✓ apps/api/test/uploads.test.ts > save space > frees a file shared by two documents once, makes both text only, and refuses library books 188ms
+✓ apps/api/test/ocr.test.ts > OCR time limits > does not stop the worker while a page is being read, however long since the last one 522ms
+✓ apps/api/test/ocr.test.ts > OCR time limits > gives up on a start that never finishes, and the next page starts a new worker 107ms
 ✓ apps/api/test/ocr.test.ts > OCR time limits > skips a page that never finishes and replaces the worker 117ms
 ✓ apps/api/test/ocr.test.ts > OCR time limits > closes promptly even while a start is stuck 152ms
+✓ apps/api/test/storage.test.ts > content-addressed storage > stores the same bytes once per workspace, however many bots and documents use them 26ms
+✓ apps/api/test/storage.test.ts > content-addressed storage > keeps workspaces apart: the same bytes in another workspace get their own file 17ms
+✓ apps/api/test/storage.test.ts > deleting documents > keeps the stored file while any document uses it, and removes it with its thumbnail and passages after the last purge 96ms
+✓ apps/api/test/storage.test.ts > deleting documents > does not purge a document deleted moments ago (the undo window) 10ms
+✓ apps/api/test/storage.test.ts > resumable reading > continues an interrupted read from its checkpoint: no duplicate passages, same result as an uninterrupted read 237ms
+✓ apps/api/test/storage.test.ts > replacing a document > re-embeds only the passages that changed 77ms
+✓ apps/api/test/storage.test.ts > replacing a document while the old version is in the trash > keeps the old version until the new one has been read, even past the undo window 75ms
+✓ apps/api/test/storage.test.ts > housekeeping > removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period 60ms
 ✓ apps/api/test/gaps.test.ts > grouping > compares wordings without greetings, "please" or text-speak 1ms
 ✓ apps/api/test/gaps.test.ts > grouping > joins a group only when close to every member, so neighbours do not chain 0ms
 ✓ apps/api/test/gaps.test.ts > grouping > offers close wordings from outside a group, closest first 0ms
-✓ apps/api/test/gaps.test.ts > knowledge gaps > groups similar wordings by meaning and keeps different ones apart 5ms
-✓ apps/api/test/gaps.test.ts > knowledge gaps > groups by wording alone while the model is not ready 16ms
-✓ apps/api/test/gaps.test.ts > knowledge gaps > leaves out the owner's playground questions, answered ones, handled ones and older ones 25ms
-✓ apps/api/test/gaps.test.ts > knowledge gaps > writes one FAQ for a whole group, marks every question in it handled, and undo reopens them 19ms
-✓ apps/api/test/gaps.test.ts > knowledge gaps > marks only the wordings the owner kept 6ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > groups similar wordings by meaning and keeps different ones apart 4ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > groups by wording alone while the model is not ready 11ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > leaves out the owner's playground questions, answered ones, handled ones and older ones 24ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > writes one FAQ for a whole group, marks every question in it handled, and undo reopens them 24ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > marks only the wordings the owner kept 5ms
 ✓ apps/api/test/gaps.test.ts > knowledge gaps > checks what it is given 4ms
-✓ apps/api/test/gaps.test.ts > tenant isolation > never shows or changes another workspace's gaps 49ms
+✓ apps/api/test/gaps.test.ts > tenant isolation > never shows or changes another workspace's gaps 50ms
 ✓ apps/api/test/ai-plugin.test.ts > switched off > never calls the service 1ms
 ✓ apps/api/test/ai-plugin.test.ts > switched off > the answer path stays unchanged when the server switch is off (the default) 1ms
 ✓ apps/api/test/ai-plugin.test.ts > switched off > stays off when switched on without an address or a model 0ms
-✓ apps/api/test/ai-plugin.test.ts > switched on > rewrites the passages into a short answer that cites them 13ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > rewrites the passages into a short answer that cites them 12ms
 ✓ apps/api/test/ai-plugin.test.ts > switched on > sends no key to a service that needs none (Ollama) 2ms
-✓ apps/api/test/ai-plugin.test.ts > switched on > falls back when the service is slower than the time limit 305ms
-✓ apps/api/test/ai-plugin.test.ts > switched on > on 429 rests that key and uses the next one, now and on later questions 11ms
-✓ apps/api/test/ai-plugin.test.ts > switched on > when every key is refused or rate-limited, falls back without further calls 3ms
-✓ apps/api/test/ai-plugin.test.ts > switched on > skips keys past their rotate-by date and warns by label only 2ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > falls back when the service is slower than the time limit 309ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > on 429 rests that key and uses the next one, now and on later questions 10ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > when every key is refused or rate-limited, falls back without further calls 4ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > skips keys past their rotate-by date and warns by label only 3ms
 ✓ apps/api/test/ai-plugin.test.ts > switched on > with only expired keys, never calls the service 0ms
 ✓ apps/api/test/ai-plugin.test.ts > switched on > falls back on citations of passages that were not sent, and on other unusable replies 4ms
-✓ apps/api/test/ai-plugin.test.ts > switched on > pauses for a minute after three server errors in a row, so answers stay quick 1ms
-✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > keeps plain text and normalises citations 1ms
-✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > reads the key pool without ever echoing a key 1ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > pauses for a minute after three server errors in a row, so answers stay quick 2ms
+✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > keeps plain text and normalises citations 0ms
+✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > reads the key pool without ever echoing a key 0ms
 ✓ packages/engine/test/chunker.test.ts > Chunker > keeps every chunk between the minimum and maximum word counts on ordinary prose (except the last) 32ms
 ✓ packages/engine/test/chunker.test.ts > Chunker > never loses or duplicates text: the chunks joined give back every word in order 29ms
 ✓ packages/engine/test/chunker.test.ts > Chunker > tiles the document text: offsets point at each chunk inside the joined text 3ms
@@ -284,7 +287,7 @@ $ npx vitest run --reporter=verbose
 ✓ packages/engine/test/extract.test.ts > detectKind > reads the type from the first bytes, not from the extension 1ms
 ✓ packages/engine/test/extract.test.ts > detectKind > tells Word from Excel inside the zip container 2ms
 ✓ packages/engine/test/extract.test.ts > detectKind > refuses other zip archives with a friendly message 1ms
-✓ packages/engine/test/extract.test.ts > detectKind > recognises CSV, Markdown, HTML and plain text 2ms
+✓ packages/engine/test/extract.test.ts > detectKind > recognises CSV, Markdown, HTML and plain text 1ms
 ✓ packages/engine/test/extract.test.ts > detectKind > rejects images, legacy Office files and executables even when named like documents 1ms
 ✓ packages/engine/test/extract.test.ts > detectKind > rejects other binary data and empty files 0ms
 ✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks loopback, private, link-local, CGNAT, multicast and reserved IPv4 0ms
@@ -303,7 +306,7 @@ $ npx vitest run --reporter=verbose
 ✓ packages/engine/test/text.test.ts > hashing and helpers > hashes text the same way regardless of whitespace 0ms
 ✓ packages/engine/test/text.test.ts > hashing and helpers > counts vocabulary terms for spelling correction 0ms
 ✓ packages/engine/test/text.test.ts > hashing and helpers > clips at a word boundary with an ellipsis 0ms
-✓ packages/engine/test/text.test.ts > synonyms > parses the owner’s groups from lines with ~ , or = 1ms
+✓ packages/engine/test/text.test.ts > synonyms > parses the owner’s groups from lines with ~ , or = 0ms
 ✓ packages/engine/test/text.test.ts > synonyms > expands query words with their equivalents, built-in and owner-defined 0ms
 ✓ packages/engine/test/text.test.ts > synonyms > does not add a word that is already in the query 0ms
 ✓ packages/engine/test/text.test.ts > resolveFollowUp > "What about silk?" borrows the previous question’s terms and category 1ms
@@ -357,9 +360,9 @@ $ npx vitest run --reporter=verbose
 ✓ packages/engine/test/suggest.test.ts > headingQuestion > skips headings that name a part of a book, citations and captions 0ms
 ✓ packages/engine/test/suggest.test.ts > headingQuestion > lower-cases everything but acronyms without a passage 0ms
 Test Files  12 passed (12)
-Tests  155 passed (155)
-Start at  16:18:25
-Duration  12.30s (transform 294ms, setup 0ms, collect 3.59s, tests 7.39s, environment 1ms, prepare 325ms)
+Tests  156 passed (156)
+Start at  16:35:17
+Duration  12.53s (transform 304ms, setup 0ms, collect 3.66s, tests 7.60s, environment 1ms, prepare 308ms)
 ```
 
 **E2. Widget size (15:37)**
@@ -465,16 +468,16 @@ $ node scripts/axe.mjs
 Total serious/critical: 0
 ```
 
-**E6. End-to-end tests (16:20)**
+**E6. End-to-end tests (16:35)**
 
 ```
 $ pnpm e2e
 Running 4 tests using 1 worker
-  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (4.4s)
-  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (803ms)
-  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (3.2s)
-  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (3.9s)
-  4 passed (14.1s)
+  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (1.7s)
+  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (566ms)
+  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (4.0s)
+  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (4.4s)
+  4 passed (12.4s)
 ```
 
 **E7. Services, first commit, API docs page, no explicit any, type check (15:50)**
@@ -779,7 +782,7 @@ $ grep -B1 -A2 '^!' (the only pages with problems reported)
 
 **E20. Self-review checks (16:09–16:17)**
 
-Each new test once without its fix (`git stash`), then with it; local paths and the host name are cut to `…`.
+Each new test was run with and without its fix (`git stash`), in the order shown. Local paths and the host name are cut to `…`.
 
 ```
 # Finding 7, answer cache key: without the fix
@@ -842,4 +845,111 @@ failed|Reading this file was cut short several times. It may be damaged or too l
 failed|5
 $ (the test document deleted)
 deleted: HTTP 200
+```
+
+**E21. One command from a fresh clone, then DEMO.md step by step (16:25–16:34)**
+
+A new clone has no `.env`, no `node_modules` and no models. The original stack was stopped first, because both use ports 4800–4814. The only change to the documented command is a Docker project name of its own, so that the clone gets new containers and empty volumes instead of the original ones (`docker-compose.yml` names the project `sutra`). Afterwards the fresh stack was removed (`pnpm sutra down`, then `docker compose -p sutrafresh down -v`), and the original one restarted.
+
+```
+$ git clone <this repository> .tmp/fresh && cd .tmp/fresh
+$ date; COMPOSE_PROJECT_NAME=sutrafresh pnpm sutra up; date
+16:25:07
+› Created .env with fresh random secrets (values are never printed).
+› Starting Postgres, MinIO and Mailpit (Docker)…
+ Volume sutrafresh_miniodata Created
+ Volume sutrafresh_pgdata Created
+ Container sutrafresh-mailpit-1 Healthy
+ Container sutrafresh-postgres-1 Healthy
+ Container sutrafresh-minio-1 Healthy
+› Installing packages (first run)…
+Done in 2m 59.5s using pnpm v9.15.9
+› Building the widget…
+widget.js: 103.1 KB minified, 34.7 KB gzipped (budget 60.0 KB)
+› Preparing the database, the built-in library and the sample workspace…
+  migration applied: 001_init.sql
+  migration applied: 002_resumable_uploads.sql
+  migration applied: 003_halfvec.sql
+Seeded. Sample workspace: "Costume Atelier (sample)", sign in as demo@sutra.local / atelier-demo or use "Try the demo". Files queued for reading: 9.
+› Starting Sutra…
+  started worker (log .tmp/logs/worker.log)
+  started api (log .tmp/logs/api.log)
+  started demo-site (log .tmp/logs/demo-site.log)
+› Building the web app (about a minute)…
+✓ Compiled successfully in 3.2s
+✓ Generating static pages using 7 workers (18/18) in 553ms
+  started web (log .tmp/logs/web.log)
+Sutra is running.
+exit 0
+16:29:41
+$ pnpm sutra status          # 16:30:55: models downloaded, the 9 sample and library files read
+● API 200 models: embed ready, rerank ready, qa ready, stt loading; queue: 0 waiting, 0 reading
+● Web 200
+● Demo site 200
+$ node scripts/demo-check.mjs           # DEMO.md: the addresses, section 1 (visitor) and section 2 (owner), through the API
+# Pages
+200  http://localhost:4802/
+200  http://localhost:4800/
+200  http://localhost:4800/login?demo=1
+200  http://localhost:4800/signup
+200  http://localhost:4800/b/costume-atelier
+308  http://localhost:4800/docs/
+200  http://localhost:4801/widget.js
+200  http://localhost:4814/
+
+# 1. Ask as a visitor
+200  "How do I book a fitting?" -> partial, first card: steps, source: Shop Guide
+200  "Price of a silk dupatta" -> sure, first card: table, source: Price List
+200  "What is zari?" -> partial, first card: definition, source: Shop Guide
+200  "What is your phone number?" -> partial, first card: contact, source: Shop Guide
+200  "How much is the bridal lehenga rent?" -> sure, first card: table, source: Price List
+200  "and the sherwani?" -> sure, first card: table, source: Price List, following up on "How much is the bridal lehenga rent?"
+200  "Who won the cricket world cup in 2011?" -> none, first card: -, offers a person
+200  type-ahead "velv" -> {"items":[],"didYouMean":"velvet"} suggestions
+
+# 2. The owner (one-click demo sign-in)
+200  demo sign-in
+assistant: Costume Atelier
+200  documents: 9
+  documents ready: 9 of 9
+200  categories: 4
+200  FAQs: 6
+200  overview
+  overview keys: days, series, totals, top, documents, leads, storage
+200  top gaps
+200  "Why this answer?" trace steps: cache, faq, keyword, vector, fusion, focus, pinpoint
+$ node scripts/demo-check-handoff.mjs   # open a source; talk to a person; the owner's reply in the visitor's chat
+200  source viewer: "Shop Guide"
+200  source page /source/<token>
+200  talk to a person: leadId, token
+inbox: the request is there
+200  owner replies
+200  the visitor's chat shows: visitor: "Do you hire costumes for a school play?" | owner: "Yes, from age six up. Come in any day."
+$ pnpm e2e                   # 16:32: widget on the demo shop, price table, sign-up wizard (DEMO section 3), voice
+Running 4 tests using 1 worker
+  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (1.7s)
+  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (273ms)
+  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (3.3s)
+  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (4.4s)
+  4 passed (11.6s)
+```
+
+The walk found two problems:
+- The type-ahead offered a follow-up ("and the sherwani?", asked a step earlier) as a question of its own. It now leaves follow-ups out (`aca122a`, with a test that failed without the fix).
+- DEMO.md's type-ahead step described typing "velv", which on a fresh start offers only "Did you mean velvet?". The step now describes what its screenshot shows, which a fresh start gives too (`2deaec0`).
+
+`/docs/` answers 308: it redirects to `/docs`, which returns 200.
+
+```
+# The type-ahead test with its fix, then without it (git stash)
+$ npx vitest run apps/api/test/api.test.ts -t "not follow-ups"
+ ✓ apps/api/test/api.test.ts (24 tests | 23 skipped) 366ms
+      Tests  1 passed | 23 skipped (24)
+$ npx vitest run apps/api/test/api.test.ts -t "not follow-ups"
+   × public answers with a publishable key > suggests FAQs and questions answered well while typing, but not follow-ups, which make no sense on their own 81ms
+- Expected
++ Received
+    "What is the deposit for a sherwani?",
++   "And the sherwani?",
+      Tests  1 failed | 23 skipped (24)
 ```

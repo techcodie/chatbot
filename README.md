@@ -90,6 +90,8 @@ Measurements, all against a running stack (outputs pasted in RUN-REPORT.md):
 node scripts/load.mjs --concurrency 10          # /v1/ask latency with 10 visitors (start the API with SUTRA_ANSWER_CACHE=off SUTRA_RATE_LIMITS=off)
 node scripts/heavy-load.mjs                     # the same while a 500-page PDF is read; pages a minute, storage per page
 node scripts/ocr-check.mjs                      # a scanned PDF read by OCR, with its live progress
+node scripts/demo-check.mjs                     # DEMO.md through the API: the pages, the visitor's questions, the owner's views
+node scripts/demo-check-handoff.mjs             # open a source, talk to a person, the owner's reply (leaves one request in the sample Inbox)
 node scripts/axe.mjs                            # accessibility of every page and the widget, dark and light
 cd apps/api && node ../../node_modules/tsx/dist/cli.mjs src/cli/vector-recall.ts   # vector search against an exact scan
 ```
