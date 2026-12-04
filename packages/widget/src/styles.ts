@@ -95,7 +95,8 @@ export const CSS = `
 .resume span{color:var(--muted);font-size:12.5px}
 
 /* conversation */
-.turn{margin:0 0 20px;scroll-margin-top:12px}
+.thread{margin-top:24px}
+.turn{margin:0 0 20px}
 .q{display:flex;flex-direction:column;align-items:flex-end;margin:0 0 10px}
 .qb-b{max-width:85%;background:var(--accent-soft);border:1px solid var(--accent-line);padding:9px 14px;border-radius:17px 17px 5px 17px;font-size:calc(14px*var(--s,1));overflow-wrap:anywhere}
 .qmeta{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);margin-top:5px}
