@@ -93,8 +93,13 @@ const Card = Type.Object({
     page: Type.Union([Type.Integer(), Type.Null()]),
     kind: Type.String(),
     url: Type.Union([Type.String(), Type.Null()]),
-    viewerToken: Type.Union([Type.String(), Type.Null()]),
+    viewerToken: Type.Union([Type.String(), Type.Null()], { description: 'Opens the passage in the source viewer: GET /v1/source/{viewerToken}' }),
+    category: Type.Optional(Type.Union([Type.Object({ id: Type.String(), name: Type.String(), swatch: Type.String() }), Type.Null()])),
   }),
+  steps: Type.Optional(Type.Array(Type.String(), { description: 'Steps card: the steps in order.' })),
+  table: Type.Optional(Type.Unknown({ description: 'Table card: { columns, rows }.' })),
+  definition: Type.Optional(Type.Unknown({ description: 'Definition card: { term, meaning }.' })),
+  contact: Type.Optional(Type.Unknown({ description: 'Contact card: phones, emails, addresses.' })),
 });
 
 const AskReply = Type.Object({

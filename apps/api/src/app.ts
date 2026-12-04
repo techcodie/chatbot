@@ -17,7 +17,9 @@ import { readSession } from './lib/auth';
 import { randomToken } from './lib/security';
 import { authRoutes } from './routes/auth';
 import { dashboardRoutes } from './routes/dashboard';
+import { extraRoutes } from './routes/extras';
 import { healthRoutes } from './routes/health';
+import { leadRoutes } from './routes/leads';
 import { restRoutes } from './routes/rest';
 import { HttpError } from './routes/util';
 import { v1Routes } from './routes/v1';
@@ -149,6 +151,8 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
   await v1Routes(app, ctx);
   await restRoutes(app, ctx, boss);
   await dashboardRoutes(app, ctx, boss, hub);
+  await leadRoutes(app, ctx, hub);
+  await extraRoutes(app, ctx);
   for (const register of extra) await register(app);
   return app;
 }

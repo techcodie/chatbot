@@ -229,6 +229,22 @@ export class ModelHub {
     return results;
   }
 
+  /** Releases every model session. Call before the process exits: onnxruntime aborts if sessions are still alive. */
+  async dispose(): Promise<void> {
+    const all: { dispose?: () => Promise<unknown> }[] = [
+      this.embedder as unknown as { dispose?: () => Promise<unknown> },
+      this.reranker?.model as unknown as { dispose?: () => Promise<unknown> },
+      this.qaPair?.model as unknown as { dispose?: () => Promise<unknown> },
+      this.stt as unknown as { dispose?: () => Promise<unknown> },
+    ];
+    for (const m of all) await m?.dispose?.().catch(() => undefined);
+    this.embedder = null;
+    this.reranker = null;
+    this.qaPair = null;
+    this.stt = null;
+    for (const job of this.status.keys()) this.set(job, { state: 'off' });
+  }
+
   async transcribe(audio: Float32Array): Promise<string> {
     if (!this.stt) throw new Error('speech model not loaded');
     const out = await this.stt(audio, { chunk_length_s: 30 });

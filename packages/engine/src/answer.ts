@@ -1,6 +1,6 @@
 import { toVector, type Sql } from '@sutra/db';
 import type { AskTrace, CardKind, Confidence, ContactData, DocKind, TableData, TracePassage, TraceStep } from '@sutra/shared';
-import { detectCard } from './cards';
+import { detectCard, detectContact } from './cards';
 import { resolveFollowUp } from './followup';
 import type { ModelHub, SpanResult } from './models';
 import { expandTerms, type SynonymMap } from './synonyms';
@@ -152,6 +152,25 @@ function tsTerm(w: string): string | null {
 }
 
 /** Builds an OR query over the question's words, each with its synonyms. */
+/**
+ * Drops question words that are far more common in the bot's documents than the question's rarest
+ * word (an IDF-like rule using the vocabulary table). Never drops everything.
+ */
+export async function pruneCommonTerms(sql: Sql, fileIds: string[], terms: string[]): Promise<string[]> {
+  if (terms.length < 2 || !fileIds.length) return terms;
+  const rows = await sql<{ term: string; f: number }[]>`
+    SELECT term, sum(freq)::int AS f FROM file_terms WHERE file_id = ANY(${fileIds}::uuid[]) AND term = ANY(${terms}::text[]) GROUP BY term`;
+  const freq = new Map(rows.map((r) => [r.term, r.f]));
+  const known = terms.map((t) => freq.get(t) ?? 0).filter((f) => f > 0);
+  if (known.length < 2) return terms;
+  const rarest = Math.min(...known);
+  const kept = terms.filter((t) => {
+    const f = freq.get(t) ?? 0;
+    return f === 0 || f <= 150 || f <= rarest * 15;
+  });
+  return kept.length ? kept : terms;
+}
+
 export function buildTsQuery(terms: string[], syn: Map<string, string[]>): string {
   const groups: string[] = [];
   for (const t of terms) {
@@ -206,6 +225,63 @@ export function levenshtein(a: string, b: string): number {
 }
 
 /** Picks 1-3 sentences around the answer span; returns the excerpt and the span inside it. */
+const INTENT_BOOST = 4;
+const PRICE_RE = /(₹|\bRs\.?\s?\d|\bINR\b|\bprice\b|\brental per day\b)/i;
+
+/** The lines of a passage that carry phone numbers, emails or addresses, with the heading above them. */
+export function contactBlock(text: string): [number, number] | null {
+  const lines: [number, number][] = [];
+  let pos = 0;
+  for (const line of text.split('\n')) {
+    const start = pos;
+    pos += line.length + 1;
+    if (line.trim() && detectContact(line) && line.length < 200) lines.push([start, start + line.length]);
+  }
+  if (!lines.length) return null;
+  // The contiguous run around the first contact line.
+  let [a, b] = lines[0]!;
+  for (const [s, e] of lines.slice(1)) if (s - b <= 2 && e > b) b = e;
+  // Include a following address line ("Address: …") even when the pattern misses it.
+  const after = text.slice(b + 1).split('\n')[0] ?? '';
+  if (/^\s*(address|visit us|location)\b/i.test(after)) b = b + 1 + after.length;
+  return [a, b];
+}
+
+/** A coarse, rule-based reading of what kind of answer the question wants. */
+export function questionIntent(q: string): 'contact' | 'price' | null {
+  const s = q.toLowerCase();
+  if (/\b(phone|telephone|call you|contact|e-?mail|address|reach you|whatsapp|where are you|located|location)\b/.test(s)) return 'contact';
+  if (/\b(price|prices|cost|costs|how much|rate|rates|charge|charges|fee|fees)\b/.test(s)) return 'price';
+  return null;
+}
+
+/** The section heading in force at `offset` inside a chunk (a chunk can span several short sections). */
+export function headingAt(text: string, offset: number, chunkHeading: string | null): string | null {
+  let found: string | null = null;
+  const re = /(^|\n\n)([^\n]{2,80})(?=\n\n)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) && m.index < offset) {
+    const line = m[2]!.trim();
+    if (/[.!?:;,]$/.test(line) || /\d/.test(line) || line.split(/\s+/).length > 9 || !/^[A-Z]/.test(line)) continue;
+    found = line;
+  }
+  if (!found) return chunkHeading;
+  const parts = (chunkHeading ?? '').split(' › ').filter(Boolean);
+  if (parts[parts.length - 1] === found) return chunkHeading;
+  return parts.length ? `${parts[0]} › ${found}` : found;
+}
+
+/** Drops heading lines at the start of an excerpt: the card shows the heading separately. */
+function stripLeadingHeadings(excerpt: string): string {
+  let out = excerpt;
+  for (let i = 0; i < 3; i++) {
+    const m = /^([^\n]{2,80})\n+(?=\S)/.exec(out);
+    if (!m || /[.!?:;,]$/.test(m[1]!.trim()) || m[1]!.trim().split(/\s+/).length > 9) break;
+    out = out.slice(m[0].length);
+  }
+  return out;
+}
+
 /**
  * Overlapping windows of whole sentences, about 45-90 words each, used to re-read a passage closely.
  * Windows of three or more sentences share their last sentence with the next window.
@@ -232,7 +308,7 @@ export function sentenceWindows(text: string, minWords = 45, maxWords = 90): [nu
 
 /** The excerpt is the focused window itself; the pinpointed words inside it are highlighted. */
 export function excerptFromWindow(text: string, range: [number, number], span: [number, number] | null): { excerpt: string; highlight: [number, number] | null; range: [number, number] } {
-  const excerpt = cleanDisplay(text.slice(range[0], range[1]));
+  const excerpt = stripLeadingHeadings(cleanDisplay(text.slice(range[0], range[1])));
   let highlight: [number, number] | null = null;
   if (span && span[0] >= range[0] && span[1] <= range[1]) highlight = locate(excerpt, cleanDisplay(text.slice(span[0], span[1])));
   return { excerpt, highlight, range };
@@ -393,9 +469,15 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
 
   // 3. Retrieve with both methods.
   const kwIds: { id: number; rank: number }[] = [];
+  let dropped: string[] = [];
   if (stages.keyword) {
     const tk = now();
-    const tsq = buildTsQuery(fixedTerms, syn);
+    // Keyword ranking has no notion of rare and common words, so a word that is everywhere in these
+    // documents ("costume" in a costume library) would drown the words that matter ("candle wax").
+    // Off by default: on the eval it lifted keyword recall@5 (50% → 61%) but lowered final accuracy (see DECISIONS.md).
+    const kept = process.env.SUTRA_PRUNE === '1' ? await pruneCommonTerms(sql, files, fixedTerms) : fixedTerms;
+    dropped = fixedTerms.filter((t) => !kept.includes(t));
+    const tsq = buildTsQuery(kept, syn);
     if (tsq) {
       const rows = await sql<{ id: number; rank: number }[]>`
         SELECT c.id, ts_rank_cd(c.tsv, q, 1) AS rank
@@ -405,7 +487,8 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
       kwIds.push(...rows);
     }
     timings.keyword = now() - tk;
-    steps.push({ name: 'keyword', fired: kwIds.length > 0, ms: timings.keyword, detail: kwIds.length ? `${kwIds.length} passages share words with the question` : 'No passage shares words with the question' });
+    const note = dropped.length ? ` (looked past very common words: ${dropped.join(', ')})` : '';
+    steps.push({ name: 'keyword', fired: kwIds.length > 0, ms: timings.keyword, detail: (kwIds.length ? `${kwIds.length} passages share words with the question` : 'No passage shares words with the question') + note });
   }
   const vecIds: { id: number; dist: number }[] = [];
   if (stages.vector && qvec) {
@@ -467,8 +550,14 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
     const pairs: { id: number; range: [number, number]; text: string }[] = [];
     for (const c of leaders) {
       const d = details.get(c.id);
-      if (!d || d.chunk_kind === 'row') continue;
-      for (const r of sentenceWindows(d.text)) pairs.push({ id: c.id, range: r, text: (d.heading ? `${d.heading}. ` : '') + d.text.slice(r[0], r[1]) });
+      if (!d) continue;
+      // A spreadsheet row is read whole; prose is read a few sentences at a time.
+      const ranges: [number, number][] = d.chunk_kind === 'row' ? [[0, d.text.length]] : sentenceWindows(d.text);
+      for (const r of ranges) {
+        // Each window carries the section heading in force where it starts ("Candle Wax"), not the chunk's first heading.
+        const h = d.chunk_kind === 'row' || process.env.SUTRA_WINDOW_HEADING === 'chunk' ? d.heading : headingAt(d.text, r[0] + 1, d.heading);
+        pairs.push({ id: c.id, range: r, text: (h ? `${h}. ` : '') + stripLeadingHeadings(d.text.slice(r[0], r[1])) });
+      }
     }
     if (pairs.length) {
       const scores = await models.rerank(searchText, pairs.map((p) => p.text), 160);
@@ -477,9 +566,24 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
         const cur = windows.get(p.id);
         if (!cur || sc > cur.score) windows.set(p.id, { range: p.range, score: sc });
       });
+      const intent = questionIntent(searchText);
       for (const c of leaders) {
         const w = windows.get(c.id);
         if (w && w.score > (c.rerank ?? -99)) c.rerank = w.score;
+        // Rules, not AI: a contact question prefers passages with contact details, a price question prefers prices.
+        const d = details.get(c.id);
+        if (d && c.rerank !== null && intent) {
+          const text = w && d.chunk_kind !== 'row' ? d.text.slice(w.range[0], w.range[1]) : d.text;
+          if (intent === 'contact') {
+            const block = d.chunk_kind === 'row' ? null : contactBlock(d.text);
+            if (block) {
+              // The contact details themselves are the answer: show them, and say so with at least "partly sure".
+              windows.set(c.id, { range: block, score: c.rerank });
+              c.rerank = Math.max(c.rerank + INTENT_BOOST, th.rerankPartial + INTENT_BOOST);
+            } else if (detectContact(text)) c.rerank += INTENT_BOOST;
+          }
+          if (intent === 'price' && PRICE_RE.test(text)) c.rerank += d.chunk_kind === 'row' ? INTENT_BOOST : INTENT_BOOST / 2;
+        }
       }
       leaders.sort((a, b) => (b.rerank ?? -99) - (a.rerank ?? -99));
       const lead = new Set(leaders.map((c) => c.id));
@@ -551,7 +655,7 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
         : w
           ? excerptFromWindow(d.text, w.range, sp ? [sp.start, sp.end] : null)
           : excerptAround(d.text, sp ? [sp.start, sp.end] : null, searchText);
-    const shape = detectCard(d.text, excerpt, d.chunk_kind);
+    const shape = detectCard(d.text, excerpt, d.chunk_kind, searchText);
     const page = pageForOffset(d, range[0]);
     const pageUrl = d.file_kind === 'url' && d.pages && page ? d.pages[page - 1]?.url ?? d.url : d.url;
     const score = c.rerank !== null ? 1 / (1 + Math.exp(-c.rerank / 2)) : Math.min(1, c.fused * 30);
@@ -564,7 +668,7 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
       score,
       documentId: d.doc_id,
       title: d.title,
-      heading: d.heading,
+      heading: d.chunk_kind === 'row' ? d.heading : headingAt(d.text, range[0] + 1, d.heading),
       page,
       docKind: d.file_kind,
       url: pageUrl,

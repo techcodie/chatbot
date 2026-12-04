@@ -38,4 +38,5 @@ if (hub.ready('qa')) {
   console.log(`qa: "${r[0]?.text}" score=${r[0]?.score.toFixed(3)} ${Date.now() - t}ms`);
 }
 void MODEL_IDS;
-process.exit(0);
+await hub.dispose();
+setTimeout(() => process.exit(0), 5000).unref();

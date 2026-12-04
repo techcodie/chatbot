@@ -42,6 +42,31 @@ export function detectSteps(text: string): string[] | null {
   return null;
 }
 
+/** The whole numbered or bulleted list around the shown excerpt, when the excerpt sits inside one. */
+export function listAround(full: string, excerpt: string): string[] | null {
+  const lines = full.split('\n');
+  const blocks: { items: string[]; text: string }[] = [];
+  let cur: { items: string[]; text: string } | null = null;
+  for (const l of lines) {
+    const m = STEP_LINE_RE.exec(l);
+    if (m && m[3]) {
+      cur ??= { items: [], text: '' };
+      cur.items.push(cleanDisplay(m[3]).replace(/\s+/g, ' ').trim());
+      cur.text += ` ${m[3]}`;
+    } else if (l.trim()) {
+      if (cur) blocks.push(cur);
+      cur = null;
+    }
+  }
+  if (cur) blocks.push(cur);
+  const probe = cleanDisplay(excerpt).replace(/\s+/g, ' ').toLowerCase();
+  for (const b of blocks) {
+    if (b.items.length < 2) continue;
+    if (b.items.some((it) => it.length > 12 && probe.includes(it.slice(0, Math.min(60, it.length)).toLowerCase()))) return b.items.slice(0, 10);
+  }
+  return null;
+}
+
 /** "X is/means …" in the sentence that holds the answer. */
 export function detectDefinition(sentence: string): { term: string; meaning: string } | null {
   const s = cleanDisplay(sentence).trim();
@@ -65,7 +90,7 @@ export function detectContact(text: string): ContactData | null {
  * Chooses the card for an answer without any AI: table rows, steps, contact details, a definition,
  * or a plain answer card. `full` is the whole passage, `excerpt` the shown sentences.
  */
-export function detectCard(full: string, excerpt: string, chunkKind: string): CardShape {
+export function detectCard(full: string, excerpt: string, chunkKind: string, question = ''): CardShape {
   if (chunkKind === 'row') {
     const table = detectTable(full);
     if (table) {
@@ -75,9 +100,15 @@ export function detectCard(full: string, excerpt: string, chunkKind: string): Ca
   }
   const contact = detectContact(excerpt);
   if (contact && (contact.emails.length || contact.phones.length)) return { kind: 'contact', contact };
-  const steps = detectSteps(excerpt.includes('\n') ? excerpt : full.length < 2500 ? excerpt : excerpt);
+  const steps = listAround(full, excerpt) ?? detectSteps(excerpt);
   if (steps) return { kind: 'steps', steps };
-  const def = detectDefinition(excerpt.split(/(?<=[.!?])\s+/)[0] ?? excerpt);
+  // A definition: prefer the sentence that defines a word from the question.
+  const qWords = new Set(question.toLowerCase().match(/[\p{L}]{3,}/gu) ?? []);
+  const defs = excerpt
+    .split(/\n+|(?<=[.!?])\s+/)
+    .map((x) => detectDefinition(x))
+    .filter((d): d is { term: string; meaning: string } => !!d);
+  const def = defs.find((d) => d.term.toLowerCase().split(/\s+/).some((w) => qWords.has(w))) ?? (qWords.size ? null : defs[0]) ?? (defs.length === 1 ? defs[0] : null);
   if (def) return { kind: 'definition', definition: def };
   const table = detectTable(excerpt);
   if (table) return { kind: 'table', table };

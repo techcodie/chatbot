@@ -303,4 +303,6 @@ if (jsonOut) {
   writeFileSync(join(REPO_ROOT, jsonOut), JSON.stringify({ report, at: new Date().toISOString(), runs: runs.map((r) => ({ id: r.q.id, kind: r.q.kind, top: r.res.ranked.reranked[0]?.score ?? null, ms: Math.round(r.ms), timings: Object.fromEntries(Object.entries(r.res.timings).map(([k, v]) => [k, Math.round(v)])), verdict: decide(r, 'pinpoint', pin.thresholds.sure, pin.thresholds.partial, pin.thresholds.spanMin), ranks: Object.fromEntries(STAGES.slice(0, 4).map((s) => [s, rankOfGold(r, s)])), card: r.res.cards[0]?.text ?? null })) }, null, 2));
 }
 await sql.end();
-process.exit(0);
+await ctx.models.dispose();
+// Exit by letting the event loop drain: process.exit() makes onnxruntime abort on macOS.
+setTimeout(() => process.exit(0), 5000).unref();

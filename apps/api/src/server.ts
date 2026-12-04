@@ -30,13 +30,14 @@ async function shutdown(signal: string): Promise<void> {
   if (stopping) return;
   stopping = true;
   log.info({ signal }, 'api stopping');
-  const hard = setTimeout(() => process.exit(0), 6000);
+  const hard = setTimeout(() => process.exit(0), 8000);
   hard.unref();
   await app.close().catch(() => undefined);
   await boss.stop({ graceful: false, timeout: 2000 }).catch(() => undefined);
   await ctx.sql.end({ timeout: 2 }).catch(() => undefined);
-  // onnxruntime can abort while tearing down its thread pool; exiting directly skips that.
-  process.exit(0);
+  // Release model sessions and let the event loop drain: process.exit() makes onnxruntime abort on macOS.
+  await ctx.models.dispose();
+  process.exitCode = 0;
 }
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
