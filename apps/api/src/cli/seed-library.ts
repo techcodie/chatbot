@@ -10,3 +10,5 @@ for (const id of toRead) await enqueueIngest(boss, id);
 console.log(`library files: ${byBook.size}, queued for reading: ${toRead.length}`);
 await boss.stop({ graceful: false });
 await ctx.sql.end();
+// The API and the worker start only once init has ended: never let a leftover handle keep it waiting.
+setTimeout(() => process.exit(0), 5000).unref();
