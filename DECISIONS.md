@@ -36,10 +36,10 @@ One line per decision: the choice, why, and what was rejected.
 - **Uploading the same bytes again brings a text-only file's original back** (quota checked), with nothing read twice. A text-only document cannot be re-read, so this is how its owner gets the original back or changes it.
 - **Reading steps back while visitors are being answered** (`apps/api/src/yield.ts`). Measured with a 500-page PDF read while 10 visitors asked back to back (`scripts/heavy-load.mjs`, RUN-REPORT B2 item 9):
   - nice alone left answer p95 at 1.89 s, because macOS still gives a niced process the performance cores;
-  - background priority (`taskpolicy -b`, efficiency cores only) brought p95 to 1.16 s, but read 82 pages a minute even with nobody asking;
+  - background priority all the time (`taskpolicy -b`, efficiency cores only) brought p95 to 1.16 s, but reading fell to 82 pages a minute, and it would stay on the slow cores even with nobody asking;
   - a utility QoS clamp changed nothing (p95 2.06 s).
 
-  So the API sends a Postgres NOTIFY at most every 5 s while it answers, and the reader is at background priority only until 10 s after the last one. With that, p95 was 0.90 s during the read and reading went at 864 pages a minute with nobody asking. In Docker, `cpu_shares: 256` on the worker does the same between containers (nice inside one container does not count against another).
+  So the API sends a Postgres NOTIFY at most every 5 s while it answers, and the reader is at background priority only until 10 s after the last one. With that, p95 was 0.90 s during the read (0.92 s on the final code), reading went at 166–191 pages a minute while visitors asked, and at 864 a minute with nobody asking. In Docker, `cpu_shares: 256` on the worker does the same between containers (nice inside one container does not count against another).
 - **Passages are embedded 8 at a time, grouped by length.** Attention memory grows with batch × length²: one call with 32 long passages made the reader's memory peak at 2.4 GB, more than its 2 GB container limit; grouped, the peak was 0.96 GB, and similar lengths pad less. Vectors do not get worse. The q8 model's activation scale depends on the batch, so batching always shifts vectors a little. Against one text per call, on 32 library passages, groups of 8 gave a median cosine of 0.9970 and one call of 32 gave 0.9966. Stored vectors were left as they are.
 
 ## Engine
