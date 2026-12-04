@@ -29,8 +29,17 @@ const ocr = createOcr(log);
 
 /** Jobs that were mid-file when the previous worker stopped are handed back for retry; they resume from their checkpoint. */
 async function recoverInterrupted(b: PgBoss): Promise<void> {
-  const active = await sql<{ id: string }[]>`SELECT id FROM pgboss.job WHERE name = ${Q_INGEST} AND state = 'active'`;
+  const active = await sql<{ id: string; file_id: string | null; last_try: boolean }[]>`
+    SELECT id, data->>'fileId' AS file_id, retry_count >= retry_limit AS last_try FROM pgboss.job WHERE name = ${Q_INGEST} AND state = 'active'`;
   if (active.length) {
+    // A file that was on its last try when the reader stopped is not read again: it may be what stopped it (too big
+    // for the memory limit, or a crash in a parser), and the orphan check below would give it fresh tries for ever.
+    for (const r of active) {
+      if (r.last_try && r.file_id) {
+        await markFailed(sql, r.file_id, 'Reading this file was cut short several times. It may be damaged or too large to read: try a smaller copy.');
+        log.warn({ fileId: r.file_id }, 'stopped retrying a file that was being read whenever the reader stopped');
+      }
+    }
     await b.fail(Q_INGEST, active.map((r) => r.id));
     log.info({ jobs: active.length }, 'returned interrupted ingest jobs to the queue');
   }
