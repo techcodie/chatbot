@@ -102,6 +102,10 @@ export const CSS = `
 .qmeta{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);margin-top:5px}
 .followed{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin:0 0 8px}
 .msg{font-size:calc(13.5px*var(--s,1));color:var(--muted);margin:0 0 9px}
+.sum{background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:11px 14px;margin:0 0 10px;animation:unfold .5s cubic-bezier(.2,.85,.25,1) both}
+.sum-l{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--muted);margin:0 0 6px}
+.sum-t{font-size:calc(14px*var(--s,1));line-height:1.55;margin:0;overflow-wrap:anywhere}
+.sum-s{font-size:calc(12px*var(--s,1));color:var(--muted);margin:7px 0 0}
 .card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:15px;padding:13px 14px 8px;margin:0 0 10px;transform-origin:top center;animation:unfold .55s cubic-bezier(.2,.85,.25,1) both;animation-delay:calc(var(--i,0)*110ms)}
 .card.active{border:1.5px dashed var(--accent-line2);padding:12.5px 13.5px 7.5px}
 .kind{display:flex;align-items:center;gap:7px;font:700 10px/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--accent-strong);margin:0 0 9px}

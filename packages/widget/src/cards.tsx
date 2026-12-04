@@ -239,13 +239,43 @@ function CardView(p: {
   );
 }
 
+/** Only when the server's optional AI plugin is on (it is off by default): the cards rewritten into a short answer citing them as [n]. */
+interface Summary {
+  text: string;
+  citations: number[];
+}
+
+function SummaryView({ s, cards }: { s: Summary; cards: AnswerCard[] }) {
+  // "[1][2] Title" once per source document.
+  const bySource = new Map<string, number[]>();
+  for (const n of s.citations) {
+    const c = cards[n - 1];
+    if (c) bySource.set(sourceLabel(c.source).title, [...(bySource.get(sourceLabel(c.source).title) ?? []), n]);
+  }
+  return (
+    <section class="sum" aria-label="Summary written by AI">
+      <p class="sum-l">
+        <Icon name="info" size={13} /> Summary written by AI from the sources below
+      </p>
+      <p class="sum-t">{s.text}</p>
+      {bySource.size > 0 && (
+        <p class="sum-s">
+          {[...bySource].map(([title, ns]) => `${ns.map((n) => `[${n}]`).join('')} ${title}`).join(' · ')}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn; speaking: Speaking | null; savedIds: Set<string>; contact: boolean; on: TurnActions }) {
   const [more, setMore] = useState(false);
   const res = turn.res;
   const cards = res?.cards ?? [];
+  const summary = (res as { summary?: Summary } | null)?.summary ?? null;
   // A correction worth offering, not just the same words in another form.
   const dym = res?.didYouMean && !sameWords(res.didYouMean, turn.q) ? res.didYouMean : null;
-  const shown = more ? cards : cards.slice(0, 1);
+  // A summary that cites later cards shows them too.
+  const shown = more || summary?.citations.some((n) => n > 1) ? cards : cards.slice(0, 1);
   return (
     <article class="turn" id={`t-${turn.id}`} aria-label={`Question: ${turn.q}`}>
       <div class="q">
@@ -311,6 +341,7 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
                 </p>
               )}
               {res.message && <p class="msg">{res.message}</p>}
+              {summary && <SummaryView s={summary} cards={cards} />}
               {shown.map((card, i) => (
                 <CardView
                   key={`${card.id}-${i}`}
@@ -326,7 +357,7 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
                   onOpen={() => on.open(card)}
                 />
               ))}
-              {cards.length > 1 && !more && (
+              {cards.length > shown.length && (
                 <button type="button" class="chip" onClick={() => setMore(true)}>
                   Also found in {cards.length - 1} more {cards.length === 2 ? 'place' : 'places'}
                 </button>
