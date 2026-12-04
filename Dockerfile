@@ -52,7 +52,8 @@ COPY --from=build /app /app
 COPY --from=build --chown=node:node /web-next /app/apps/web/.next
 RUN mkdir -p /models /app/.tmp /app/apps/web/.next/cache \
  && chown node:node /models /app/.tmp /app/apps/web/.next/cache
-USER node
+# The image's "node" user, by number so the host and volume owners agree on it.
+USER 1000:1000
 WORKDIR /app/apps/api
 CMD ["node", "/app/node_modules/tsx/dist/cli.mjs", "src/server.ts"]
 
