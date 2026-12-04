@@ -1,9 +1,9 @@
-import { LAUNCHER_STYLES, PATTERNS, type AnswerCard, type Appearance, type AskVia, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
+import { LAUNCHER_STYLES, PATTERNS, STORAGE_NS, type AnswerCard, type Appearance, type AskVia, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Api, ApiError, type LeadMessage, type TranscriptMessage } from './api';
 import type { Boot } from './boot';
 import { TurnView } from './cards';
-import { dropChat, keepChat, readChats, type Chat } from './chats';
+import { dropChat, forgetAsked, keepChat, readChats, readTurns, type Chat } from './chats';
 import { Composer, PersonComposer, type VoiceUi } from './composer';
 import { followPage, followsPage, type PageLook } from './follow';
 import { Icon } from './icons';
@@ -37,6 +37,8 @@ const VOICE_ERR: Record<VoiceErrorKind, string> = {
 
 /** Shown on a question that failed while the browser was offline; it is asked again once the connection is back. */
 const OFFLINE = 'You are offline. I will ask again as soon as you reconnect.';
+/** The line under the header while the connection is gone, also read out when it goes. */
+const OFFLINE_NOTE = 'You are offline. I will be ready when you reconnect.';
 
 /** Holds a reply until the waiting row has shown for 350 ms, so a cached answer does not flash the needle for one frame. */
 function afterWait(since: number, fn: () => void): void {
@@ -61,7 +63,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const api = useMemo(() => new Api(boot, visitorId()), []);
   const embedded = boot.mode !== 'bubble';
   const page = boot.mode === 'page';
-  const chatsKey = `chats:${boot.key}`;
+  // Versioned: if the stored shape ever changes, returning visitors start a clean list rather than a broken one.
+  const chatsKey = `chats:v1:${boot.key}`;
   const nowKey = `chat-now:${boot.key}`;
   const turnsKey = boot.mode === 'inline' ? null : `turns:${boot.key}`;
   const leadKey = `lead:${boot.key}`;
@@ -75,7 +78,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const [open, setOpen] = useState(() => embedded || boot.open || session.get(`open:${boot.key}`, false));
   const [closing, setClosing] = useState(false);
   const [view, setView] = useState<View>({ name: 'chat' });
-  const [turns, setTurns] = useState<Turn[]>(() => (turnsKey ? session.get<Turn[]>(turnsKey, []).filter((t) => t.status === 'done' && t.res) : []));
+  const [turns, setTurns] = useState<Turn[]>(() => (turnsKey ? readTurns(session.get<unknown>(turnsKey, [])) : []));
   const [draft, setDraft] = useState('');
   const [category, setCategory] = useState<CategoryRef | null>(null);
   const [followOff, setFollowOff] = useState(false);
@@ -156,6 +159,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     requestAnimationFrame(() => {
       if (!coarse()) inputRef.current?.focus({ preventScroll: true });
     });
+  };
+  // When the focused button is going away: the box, or on a touch screen the title, so no keyboard pops up.
+  const focusHome = () => {
+    requestAnimationFrame(() => (coarse() ? titleRef.current : inputRef.current)?.focus({ preventScroll: true }));
   };
 
   const scrollIn = (el: HTMLElement) => {
@@ -258,6 +265,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     }
     api.ask({ question: q, categoryId: st.category?.id ?? null, via, previous }).then(
       (res) => afterWait(since, () => {
+        // The visitor opened another chat or started a new one meanwhile: nothing to show, read out or speak.
+        if (!S.current.turns.some((t) => t.id === turn.id)) return;
         const done: Turn = { ...turn, status: 'done', res };
         update(turn.id, { status: 'done', res });
         // Reveal the answer under its question (only if this is still the newest question).
@@ -265,7 +274,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         announce(res.confidence === 'none' ? 'That is not in our documents.' : `Answer from ${res.cards[0]?.source.title ?? 'our documents'}: ${answerText(res).slice(0, 180)}`);
         if (via === 'voice' && S.current.config?.voice.handsFree && res.cards.length && res.confidence !== 'none') speakTurn(done, 0, true);
       }),
-      (e: unknown) => afterWait(since, () => update(turn.id, { status: 'error', error: navigator.onLine === false ? OFFLINE : errorText(e) })),
+      (e: unknown) =>
+        afterWait(since, () => {
+          if (S.current.turns.some((t) => t.id === turn.id)) update(turn.id, { status: 'error', error: navigator.onLine === false ? OFFLINE : errorText(e) });
+        }),
     );
   };
   const askRef = useRef(ask);
@@ -300,16 +312,27 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     if (turnsKey) session.set(turnsKey, turns.filter((t) => t.status === 'done').slice(-20));
   }, [turns]);
 
-  // The full-page chat keeps each conversation on this device, newest first, so the rail can list it.
+  // The full-page chat keeps each conversation on this device, newest first, so the rail can list it. Each write
+  // starts from what storage holds now, so a second tab's chats are kept rather than overwritten.
+  const storedChats = () => readChats(local.get<unknown>(chatsKey, []));
   useEffect(() => {
     if (!page) return;
     session.set(nowKey, chatId);
-    setChats((list) => {
-      const next = keepChat(list, chatId, turns);
-      if (next !== list) local.set(chatsKey, next.length ? next : null);
-      return next;
-    });
+    const list = storedChats();
+    const next = keepChat(list, chatId, turns);
+    if (next !== list) local.set(chatsKey, next.length ? next : null);
+    setChats(next);
   }, [turns, chatId]);
+
+  // Another tab saved, deleted or cleared chats: the rail shows the list as it now is.
+  useEffect(() => {
+    if (!page) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === `${STORAGE_NS}:${chatsKey}`) setChats(storedChats());
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   // The full-page layout follows the window: the rail becomes a drawer when narrow, the source pane needs room.
   useEffect(() => {
@@ -451,7 +474,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
 
   // The frame says when the connection has gone, and stops saying it once it is back.
   useEffect(() => {
-    const on = () => setOffline(navigator.onLine === false);
+    // Read out too: the line appears without focus, and a status role on a new element is not reliably read.
+    const on = () => {
+      const off = navigator.onLine === false;
+      setOffline(off);
+      announce(off ? OFFLINE_NOTE : 'You are back online.');
+    };
     window.addEventListener('online', on);
     window.addEventListener('offline', on);
     return () => {
@@ -758,7 +786,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     setDraft('');
     bodyRef.current?.scrollTo({ top: 0 });
     announce('New chat.');
-    focusInput();
+    focusHome();
   };
 
   const openChat = (c: Chat) => {
@@ -781,14 +809,24 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     local.set(chatsKey, next.length ? next : null);
   };
 
+  // The welcome's "You asked before" goes with the chats: "Kept only on this device · Clear all" leaves nothing behind.
+  const forget = (gone: Chat[] | 'all') =>
+    setRecent((r) => {
+      const next = gone === 'all' ? [] : forgetAsked(r, gone);
+      local.set('recent', next.length ? next : null);
+      return next;
+    });
+
   const deleteChat = (c: Chat) => {
-    saveChats(dropChat(chats, c.id));
+    saveChats(dropChat(storedChats(), c.id));
+    forget([c]);
     if (c.id === chatId) restart();
     announce(`Deleted: ${c.title}`);
   };
 
   const clearChats = () => {
     saveChats([]);
+    forget('all');
     restart();
     announce('Cleared all chats on this device.');
   };
@@ -886,8 +924,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     setCategory(c);
     announce(c ? `Searching only ${c.name}.` : 'Searching all documents.');
   };
-  const status =
-    voice.phase === 'listening' ? 'Listening…' : voice.phase === 'busy' ? 'Turning speech into text…' : speaking ? 'Reading aloud…' : unread ? 'New reply from the team' : 'Answers from our documents';
+  // The header's line says only what is happening now: where answers come from is the footer's promise, made once,
+  // and listening has its own line over the box.
+  const status = speaking ? 'Reading aloud…' : unread ? 'New reply from the team' : '';
+  // Beside the rail, the header names the open chat; the rail already carries the assistant's name.
+  const heading = railShown ? (chats.find((c) => c.id === chatId)?.title ?? turns[0]?.q ?? 'New chat') : name;
+  const welcoming = !!config && view.name === 'chat' && turns.length === 0;
 
   if (failed && !embedded) return null;
   if (!config && !embedded) return null;
@@ -1015,12 +1057,14 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     onOpen: openChat,
     onDelete: deleteChat,
     onClear: clearChats,
+    // In the drawer, a choice closes it: focus goes back to the button that opened it, not to the page.
     onCategory: (c: CategoryRef | null) => {
-      setDrawer(false);
+      if (drawer) closeDrawer();
       pickCategory(c);
     },
     onQuick: (b: QuickButton) => {
-      setDrawer(false);
+      if (drawer && b.action === 'link') closeDrawer();
+      else setDrawer(false);
       onQuick(b);
     },
     onSaved: () => {
@@ -1036,12 +1080,21 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     onScale: onScale,
   };
 
+  // The question box is drawn everywhere but the form and the person chat; a toast sits over it when it is there.
+  const boxed = !!config && view.name !== 'handoff' && !(view.name === 'person' && lead);
+  const toastEl = toast && (
+    <div class="toast" key={toast.n} aria-hidden="true">
+      {toast.text}
+    </div>
+  );
+
   const panel = open && (
     <div
-      class={`panel pat-${pattern}${band ? ' band' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}${scrolled ? ' scrolled' : ''}${wide && !embedded ? ' wide' : ''}${resized ? ` rs${resized % 2}` : ''}${pane ? ' has-pane' : ''}`}
+      class={`panel pat-${pattern}${band ? ' band' : ''}${welcoming ? ' welcoming' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}${scrolled ? ' scrolled' : ''}${wide && !embedded ? ' wide' : ''}${resized ? ` rs${resized % 2}` : ''}${pane ? ' has-pane' : ''}`}
       id="sutra-panel"
       role={embedded ? 'region' : 'dialog'}
-      aria-labelledby="sutra-title"
+      aria-labelledby={railShown ? undefined : 'sutra-title'}
+      aria-label={railShown ? name : undefined}
     >
       {railShown && railProps && <Rail {...railProps} onClose={null} />}
       <div class="main">
@@ -1068,9 +1121,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           </div>
           <div class="hd-text">
             <h2 class="hd-title" id="sutra-title" tabIndex={-1} ref={titleRef}>
-              {name}
+              {heading}
             </h2>
-            <p class="hd-sub">{status}</p>
+            {status && <p class="hd-sub">{status}</p>}
           </div>
           {!embedded && config && (
             <button type="button" class="ib xpand" aria-label="Larger chat window" title={wide ? 'Smaller chat window' : 'Larger chat window'} aria-pressed={wide} onClick={toggleWide}>
@@ -1100,7 +1153,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         {offline && (
           <p class="off">
             <Icon name="info" size={15} />
-            You are offline. I will be ready when you reconnect.
+            {OFFLINE_NOTE}
           </p>
         )}
         {menu && config && (
@@ -1163,14 +1216,15 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             inputRef={inputRef}
             micRef={micRef}
             levelRef={levelRef}
-            footer={`Answers come only from ${name}’s documents.`}
+            footer="Answers come only from our documents."
+            toast={toastEl}
             onJump={
               away && view.name === 'chat' && turns.length
                 ? () => {
                     const el = bodyRef.current?.querySelector<HTMLElement>(`#t-${turns[turns.length - 1]?.id}`);
                     if (el) scrollIn(el);
                     // The button goes once the latest answer is in view: keep focus in the widget.
-                    focusInput();
+                    focusHome();
                   }
                 : null
             }
@@ -1197,11 +1251,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             }}
           />
         )}
-        {toast && (
-          <div class="toast" key={toast.n} aria-hidden="true">
-            {toast.text}
-          </div>
-        )}
+        {!boxed && toastEl}
       </div>
       {pane && (
         <aside class="pane" aria-label="Source">

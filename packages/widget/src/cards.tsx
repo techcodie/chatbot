@@ -7,14 +7,32 @@ import { reducedMotion, rowView, sameWords, segments, sourceLabel, speechOf, wai
 
 const KIND: Record<CardKind, string> = { answer: 'Answer', faq: 'Answer', steps: 'Steps', table: 'Details', definition: 'Meaning', contact: 'Contact' };
 
+/**
+ * When each marked word's sweep starts and how long it runs, in ms: a word starts as the one before it ends, so the
+ * marker reads as one pen stroke. About 22 ms a letter, the whole run in at most 900 ms.
+ */
+function strokes(segs: { t: string; hl: boolean }[]): { at: number; d: number }[] {
+  const total = segs.reduce((n, s) => n + (s.hl ? s.t.length : 0), 0);
+  const per = Math.min(22, 900 / Math.max(1, total));
+  let at = 0;
+  return segs.map((s) => {
+    const d = s.hl ? Math.round(s.t.length * per) : 0;
+    const out = { at: Math.round(at), d };
+    if (s.hl) at += s.t.length * per;
+    return out;
+  });
+}
+
 export function Marked({ text, hl, spoken, cls = 'txt' }: { text: string; hl: [number, number] | null; spoken: [number, number] | null; cls?: string }) {
+  const segs = segments(text, hl, spoken);
+  const timing = strokes(segs);
   return (
     <p class={cls}>
-      {segments(text, hl, spoken).map((s, i) =>
+      {segs.map((s, i) =>
         !s.hl && !s.spk ? (
           s.t
         ) : (
-          <span key={i} class={`${s.hl ? `hlw${s.edge ? ` h-${s.edge}` : ''}` : ''}${s.spk ? ' spk' : ''}`} style={s.hl ? `--w:${s.w}` : undefined}>
+          <span key={i} class={`${s.hl ? `hlw${s.edge ? ` h-${s.edge}` : ''}` : ''}${s.spk ? ' spk' : ''}`} style={s.hl ? `--ha:${timing[i]?.at ?? 0}ms;--hd:${timing[i]?.d ?? 340}ms` : undefined}>
             {s.t}
           </span>
         ),
@@ -152,12 +170,13 @@ function ContactBody({ c }: { c: ContactData }) {
 }
 
 /** The passage a contact card came from: two quiet lines, opened on request (and while it is read aloud), so nothing shows twice. */
+/** The passage under a contact card. Folded, it shows nothing: its numbers and addresses are already the rows above. */
 function Passage({ card, spoken }: { card: AnswerCard; spoken: [number, number] | null }) {
   const [all, setAll] = useState(false);
   const open = all || !!spoken;
   return (
     <div class={`psg${open ? '' : ' fold'}`}>
-      <Marked text={card.text} hl={card.highlight} spoken={spoken} />
+      {open && <Marked text={card.text} hl={card.highlight} spoken={spoken} />}
       <button type="button" class="lnk" aria-expanded={open} onClick={() => setAll(!all)}>
         {open ? 'Hide the passage' : 'Show the passage'}
       </button>
@@ -232,8 +251,10 @@ function SourceChip({ card, onOpen }: { card: AnswerCard; onOpen(): void }) {
       {open && <span class="sr">{open}: </span>}
       <span class="dot" style={{ background: swatchBackground(card.source.category?.swatch ?? 'linen') }} aria-hidden="true" />
       <span class="where">
-        From <b>{src.title}</b>
-        {src.rest ? ` · ${src.rest}` : ''}
+        <span class="wt">
+          From <b>{src.title}</b>
+        </span>
+        {src.rest && <span class="wp">{`\u00a0· ${src.rest}`}</span>}
       </span>
       {open && <Icon name={card.source.viewerToken ? 'chev' : 'ext'} size={13} />}
     </>
@@ -383,7 +404,7 @@ export function TurnView({ turn, who, speaking, savedIds, contact, on }: { turn:
           {res.confidence === 'none' ? (
             <div class="none">
               <h3 class="nh">
-                <Icon name="spool" size={20} />I could not find that in {who.name}’s documents
+                <Icon name="spool" size={20} />I could not find that in our documents
               </h3>
               <p>I only answer from what is written there, so I would rather not guess.</p>
               <div class="row">

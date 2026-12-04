@@ -1,5 +1,5 @@
 import { swatchBackground, type AskVia, type CategoryRef } from '@sutra/shared';
-import type { RefObject } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Api } from './api';
 import { Icon } from './icons';
@@ -102,6 +102,8 @@ export function Composer(p: {
   footer: string;
   /** Set while the visitor has scrolled well above the latest answer. */
   onJump: (() => void) | null;
+  /** A short note ("Saved on this device"), drawn just above the box and whatever its context row holds. */
+  toast: ComponentChildren;
 }) {
   const [items, setItems] = useState<string[]>([]);
   const [dym, setDym] = useState<string | null>(null);
@@ -179,6 +181,7 @@ export function Composer(p: {
 
   return (
     <div class="composer">
+      {p.toast}
       {p.onJump && !shown && (
         <button type="button" class="jump" aria-label="Jump to the latest answer" title="Latest answer" onClick={p.onJump}>
           <Icon name="down" size={18} />
@@ -210,7 +213,7 @@ export function Composer(p: {
         </ul>
       )}
       {(p.category || p.follow || p.categories.length > 0) && (
-        <div class="ctx">
+        <div class={`ctx${p.follow || p.category ? ' one' : ''}`}>
           {p.categories.length > 0 && !listening && <Picker items={p.categories} onPick={p.onCategory} />}
           {p.follow && (
             <span class="ctxc">
@@ -260,7 +263,7 @@ export function Composer(p: {
           aria-autocomplete="list"
           aria-activedescendant={shown && active >= 0 ? `sutra-o${active}` : undefined}
           aria-label="Your question"
-          placeholder={listening ? 'Listening…' : p.placeholder}
+          placeholder={listening ? 'Speak now' : p.placeholder}
           maxLength={500}
           autoComplete="off"
           enterKeyHint="send"

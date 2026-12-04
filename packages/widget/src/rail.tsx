@@ -39,6 +39,12 @@ export function Rail(p: RailProps) {
   // "Clear all" asks inline first: a confirm() box would leave the page's own look and the widget's focus.
   const [asking, setAsking] = useState(false);
   const fresh = useRef<HTMLButtonElement>(null);
+  const clear = useRef<HTMLButtonElement>(null);
+  const keep = useRef<HTMLButtonElement>(null);
+  // The question starts on its safe answer, so a second Enter on "Clear all" keeps the chats.
+  useEffect(() => {
+    if (asking) keep.current?.focus({ preventScroll: true });
+  }, [asking]);
   return (
     <nav class="rail" aria-label="Chats">
       <div class="rb">
@@ -47,7 +53,6 @@ export function Rail(p: RailProps) {
         </div>
         <p class="rb-t">
           <b>{p.name}</b>
-          <span>Answers from {p.name}’s documents</span>
         </p>
         {p.onClose && (
           <button type="button" class="ib" aria-label="Close chats" title="Close" onClick={p.onClose}>
@@ -97,8 +102,9 @@ export function Rail(p: RailProps) {
             <p class="keep" role="group" aria-label="Clear all chats on this device?">
               <span>Clear all chats?</span>
               <button
+                key="yes"
                 type="button"
-                class="lnk"
+                class="lnk dz"
                 onClick={() => {
                   setAsking(false);
                   p.onClear();
@@ -107,14 +113,23 @@ export function Rail(p: RailProps) {
               >
                 Yes, clear
               </button>
-              <button type="button" class="lnk" onClick={() => setAsking(false)}>
+              <button
+                key="keep"
+                type="button"
+                class="lnk"
+                ref={keep}
+                onClick={() => {
+                  setAsking(false);
+                  requestAnimationFrame(() => clear.current?.focus({ preventScroll: true }));
+                }}
+              >
                 Keep them
               </button>
             </p>
           ) : (
             <p class="keep">
               <span>Kept only on this device ·</span>
-              <button type="button" class="lnk" onClick={() => setAsking(true)}>
+              <button key="clear" type="button" class="lnk" ref={clear} onClick={() => setAsking(true)}>
                 Clear all
               </button>
             </p>
