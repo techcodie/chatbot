@@ -524,6 +524,17 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     if (open && !embedded) retireNudge();
   }, [open]);
 
+  // On a phone the bubble sits over the shop's own page: it steps aside by itself after 8 s or at the first scroll.
+  useEffect(() => {
+    if (!nudge || open || !window.matchMedia?.('(max-width: 480px)').matches) return;
+    const t = setTimeout(retireNudge, 8000);
+    window.addEventListener('scroll', retireNudge, { passive: true, once: true });
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener('scroll', retireNudge);
+    };
+  }, [nudge, open]);
+
   const dismissNudge = () => {
     retireNudge();
     // The dismiss button goes with the bubble: keep keyboard focus next to where it was.
@@ -1295,7 +1306,20 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             launcherRef={launcherRef}
             onClick={() => (open ? closePanel() : openPanel())}
           />
-          {nudge && !open && nudgeText && <Nudge text={nudgeText} name={name} onOpen={openPanel} onDismiss={dismissNudge} />}
+          {nudge && !open && nudgeText && (
+            <Nudge
+              text={nudgeText}
+              name={name}
+              logo={logo}
+              chips={chips.filter((q) => q.length <= 40).slice(0, 2)}
+              onOpen={openPanel}
+              onAsk={(q) => {
+                openPanel();
+                askRef.current(q, 'suggestion');
+              }}
+              onDismiss={dismissNudge}
+            />
+          )}
         </div>
       )}
       {panel}

@@ -42,19 +42,28 @@ export const CSS = `
 .badge{position:absolute;top:3px;right:3px;width:14px;height:14px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 2.5px var(--bg);animation:pop var(--t3) var(--spring) both}
 .root .launcher,.root .send{color:var(--accent-text)}
 .l-pill{width:auto;height:52px;padding:0 20px 0 16px;grid-template-columns:auto auto;column-gap:8px}
-.l-pill .ll{grid-area:1/2;font:650 15px/1 var(--sans);white-space:nowrap}
-.l-pill[aria-expanded="true"]{width:52px;padding:0;grid-template-columns:auto}
-.l-pill[aria-expanded="true"] .ll{display:none}
+.l-pill .ll{grid-area:1/2;display:grid;font:650 15px/1 var(--sans);white-space:nowrap}
+/* open, the pill keeps its shape: its words turn to "Close" as the glyph turns to an X */
+.l-pill .lw{grid-area:1/1;transition:opacity var(--t2),transform var(--t3) var(--out)}
+.l-pill .lc{opacity:0;transform:translateY(6px)}
+.l-pill[aria-expanded="true"] .lw{opacity:0;transform:translateY(-6px)}
+.l-pill[aria-expanded="true"] .lc{opacity:1;transform:none}
 .l-pill .badge{top:-3px;right:-3px}
 .l-avatar .chat{width:100%;height:100%;border-radius:inherit;overflow:hidden;display:grid;place-items:center}
 .l-avatar img{width:100%;height:100%;object-fit:cover}
 .l-avatar .li{font:600 26px/1 var(--serif)}
 .lb{position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-text);display:grid;place-items:center;box-shadow:0 0 0 2px var(--surface);transition:transform .3s,opacity .2s}
 .launcher[aria-expanded="true"] .lb{opacity:0;transform:scale(.5)}
-.nudge{display:flex;align-items:flex-start;max-width:min(260px,calc(100vw - 112px));margin-bottom:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r-card) var(--r-card) 5px var(--r-card);box-shadow:var(--e2);animation:rise var(--t3) var(--out) both}
+.nudge{display:block;width:max-content;max-width:min(272px,calc(100vw - 112px));padding:10px 12px 12px 14px;margin-bottom:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r-card) var(--r-card) 5px var(--r-card);box-shadow:var(--e2);animation:rise var(--t3) var(--out) both}
 .dock.left .nudge{border-radius:var(--r-card) var(--r-card) var(--r-card) 5px}
-.nudge .nudge-t{position:relative;flex:1;min-width:0;border:0;background:transparent;padding:11px 2px 12px 14px;text-align:left;font:500 calc(14px*var(--s,1))/1.45 var(--sans);overflow-wrap:anywhere}
-.nudge .nudge-x{width:28px;height:28px;margin:6px 6px 0 0;border-radius:50%;color:var(--muted)}
+.nudge-h{display:flex;align-items:center;gap:8px;margin:-2px -6px 0 0}
+.nudge-h .av{width:28px;height:28px;border-radius:var(--r-sm);background:var(--accent);color:var(--accent-text);display:grid;place-items:center;font:600 13px/1 var(--serif);overflow:hidden;flex:none}
+.nudge-h .av img{width:100%;height:100%;object-fit:cover}
+.nudge-h b{flex:1;min-width:0;font:650 var(--fs-sm)/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nudge .nudge-x{width:32px;height:32px;border-radius:50%;color:var(--muted)}
+.nudge .nudge-t{display:block;width:100%;border:0;background:transparent;padding:6px 0 0;text-align:left;font:500 calc(14px*var(--s,1))/1.45 var(--sans);overflow-wrap:anywhere}
+.nudge-c{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.nudge-c .chip{padding:6px 11px;font-size:var(--fs-sm)}
 
 /* panel */
 .panel{position:fixed;z-index:2147483000;bottom:92px;right:20px;width:380px;height:600px;max-height:calc(100vh - 112px);display:flex;flex-direction:column;overflow:hidden;--ink:var(--weave);background-color:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:var(--r-panel);box-shadow:var(--e3);transform-origin:bottom right;animation:open var(--t4) var(--out) both}
@@ -148,9 +157,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .bubble .hd{padding-top:max(15px,env(safe-area-inset-top))}
 .bubble.is-open .dock{display:none}
 .bubble .composer{padding-bottom:max(12px,env(safe-area-inset-bottom))}
-.dock{flex-direction:column-reverse;align-items:flex-end}
-.dock.left{flex-direction:column-reverse;align-items:flex-start}
-.nudge{max-width:min(260px,calc(100vw - 40px));margin:0}
+.nudge{max-width:min(220px,calc(100vw - 112px));margin:0}
+.nudge-c{display:none}
+.nudge .nt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 }
 
 /* header */

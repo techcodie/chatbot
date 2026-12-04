@@ -14,7 +14,8 @@ function Face({ kind, logo, name }: { kind: LauncherStyle; logo: string | null; 
 
 /**
  * The button that opens the chat: the original round button, a pill with words, or the shop's logo
- * with a small chat badge. Open, all three show the same X.
+ * with a small chat badge. Open, the round and logo buttons show an X; the pill keeps its shape and
+ * says "Close", so the corner does not change shape under the visitor's finger.
  */
 export function Launcher(p: {
   kind: LauncherStyle;
@@ -37,7 +38,12 @@ export function Launcher(p: {
       <span class="glyph x">
         <Icon name="x" size={24} />
       </span>
-      {pill && <span class="ll">{p.label}</span>}
+      {pill && (
+        <span class="ll" aria-hidden="true">
+          <span class="lw">{p.label}</span>
+          <span class="lw lc">Close</span>
+        </span>
+      )}
       {p.kind === 'avatar' && (
         <span class="lb" aria-hidden="true">
           <Icon name="chat" size={13} />
@@ -49,19 +55,35 @@ export function Launcher(p: {
 }
 
 /**
- * The greeting bubble beside the closed launcher. It stays until it is dismissed or the chat opens,
- * so it is a labelled aside rather than a status message; clicking its words opens the chat.
+ * The greeting bubble beside the closed launcher: the assistant's face and name over the owner's words, and up to two
+ * questions that open the chat and ask at once. It stays until it is dismissed or the chat opens (on a phone it also
+ * steps aside by itself, see the app), so it is a labelled aside rather than a status message.
  */
-export function Nudge(p: { text: string; name: string; onOpen(): void; onDismiss(): void }) {
+export function Nudge(p: { text: string; name: string; logo: string | null; chips: string[]; onOpen(): void; onAsk(q: string): void; onDismiss(): void }) {
   return (
     <aside class="nudge" aria-label={`Message from ${p.name}`}>
+      <div class="nudge-h">
+        <span class="av" aria-hidden="true">
+          {p.logo ? <img src={p.logo} alt="" /> : p.name.charAt(0).toUpperCase()}
+        </span>
+        <b>{p.name}</b>
+        <button type="button" class="ib nudge-x" aria-label="Dismiss" title="Dismiss" onClick={p.onDismiss}>
+          <Icon name="x" size={16} />
+        </button>
+      </div>
       <button type="button" class="nudge-t" onClick={p.onOpen}>
-        {p.text}
+        <span class="nt">{p.text}</span>
         <span class="sr"> Open the chat.</span>
       </button>
-      <button type="button" class="ib nudge-x" aria-label="Dismiss" title="Dismiss" onClick={p.onDismiss}>
-        <Icon name="x" size={16} />
-      </button>
+      {p.chips.length > 0 && (
+        <div class="nudge-c">
+          {p.chips.map((q) => (
+            <button key={q} type="button" class="chip" onClick={() => p.onAsk(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
     </aside>
   );
 }
