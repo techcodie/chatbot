@@ -9,7 +9,13 @@ import type { Logger } from '../log';
  * OCR for scanned PDF pages with tesseract.js (English), on our own server, in the background
  * worker. The Tesseract worker starts on first use and stops after a minute of no work.
  */
-export function createOcr(log: Logger): (path: string, page: number) => Promise<string | null> {
+export interface Ocr {
+  (path: string, page: number): Promise<string | null>;
+  /** Stops the Tesseract worker now (at shutdown, so the process can end by itself). */
+  close(): Promise<void>;
+}
+
+export function createOcr(log: Logger): Ocr {
   let worker: Promise<Worker> | null = null;
   let idle: NodeJS.Timeout | null = null;
   const cachePath = join(config.modelsDir, 'tesseract');
@@ -28,7 +34,7 @@ export function createOcr(log: Logger): (path: string, page: number) => Promise<
     }, 60_000);
   };
 
-  return async (path, page) => {
+  const ocr = async (path: string, page: number) => {
     try {
       const img = await pdfPageImage(path, page, 2);
       const w = await get();
@@ -40,4 +46,11 @@ export function createOcr(log: Logger): (path: string, page: number) => Promise<
       return null;
     }
   };
+  const close = async () => {
+    if (idle) clearTimeout(idle);
+    const w = worker;
+    worker = null;
+    await w?.then((x) => x.terminate()).catch(() => undefined);
+  };
+  return Object.assign(ocr, { close });
 }

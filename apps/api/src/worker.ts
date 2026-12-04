@@ -83,6 +83,7 @@ async function shutdown(signal: string): Promise<void> {
   for (const c of controllers) c.abort();
   await boss.stop({ graceful: true, timeout: 5000 }).catch(() => undefined);
   await sql.end({ timeout: 2 }).catch(() => undefined);
+  await ocr.close();
   await ctx.models.dispose();
   // The event loop drains on its own (process.exit() makes onnxruntime abort on macOS).
   setTimeout(() => process.exit(0), 8000).unref();
