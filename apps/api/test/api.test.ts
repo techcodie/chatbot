@@ -302,6 +302,83 @@ describe('bots and settings', () => {
     // Saved, not only echoed.
     expect(json<BotOut>(await call(a, 'GET', `/api/bots/${bot.id}`)).settings.appearance.accent).toBe('#123ABC');
   });
+
+  it('saves the style options, hands them to the widget, and keeps the previous value when one is not valid', async () => {
+    const a = await signup('style');
+    const bot = await newBot(a, 'Style bot', ['style.example']);
+    // A new bot looks exactly as before until the owner opts in.
+    expect(bot.settings.appearance).toMatchObject({ palette: null, follow: false, font: 'brand', launcher: 'round', launcherLabel: 'Ask us', nudge: '', corners: 'soft', pattern: 'weave', header: 'plain' });
+
+    const palette = { mode: 'light', bg: '#F6F8EF', surface: '#FFFFFF', text: '#1C2414', muted: '#4E5A44', line: '#DDE5CF' };
+    const patch = (appearance: Record<string, unknown>) => call(a, 'PATCH', `/api/bots/${bot.id}`, { settings: { appearance } });
+    const good = await patch({
+      preset: 'mehendi',
+      palette: { ...palette, note: 'not kept' },
+      follow: true,
+      font: 'site',
+      launcher: 'pill',
+      launcherLabel: '  Ask the tailor  ',
+      nudge: '  Need an outfit for Saturday? Ask me!  ',
+      corners: 'round',
+      pattern: 'bandhani',
+      header: 'band',
+    });
+    expect(good.statusCode, good.body).toBe(200);
+    const want = { preset: 'mehendi', palette, follow: true, font: 'site', launcher: 'pill', launcherLabel: 'Ask the tailor', nudge: 'Need an outfit for Saturday? Ask me!', corners: 'round', pattern: 'bandhani', header: 'band' };
+    expect(json<{ settings: BotSettings }>(good).settings.appearance).toMatchObject(want);
+    expect(json<{ settings: BotSettings }>(good).settings.appearance.palette).toEqual(palette);
+    // Saved, and handed to the widget on the owner's website.
+    expect(json<BotOut>(await call(a, 'GET', `/api/bots/${bot.id}`)).settings.appearance).toMatchObject(want);
+    const widget = await app.inject({ method: 'GET', url: '/v1/widget/config', headers: { 'x-sutra-key': bot.publishableKey, origin: 'https://style.example' }, remoteAddress: nextIp() });
+    expect(widget.statusCode, widget.body).toBe(200);
+    expect(json<{ appearance: BotSettings['appearance'] }>(widget).appearance).toMatchObject(want);
+
+    // Every wrong value is ignored on its own; the rest of the look stays as it was.
+    const wrong = await patch({ follow: 'yes', font: 'comic-sans', launcher: 'square', launcherLabel: '   ', nudge: 42, corners: 'sharp', pattern: 'paisley', header: 'banner' });
+    expect(wrong.statusCode).toBe(200);
+    expect(json<{ settings: BotSettings }>(wrong).settings.appearance).toMatchObject(want);
+    const badPalettes: unknown[] = [
+      'green',
+      [],
+      { ...palette, mode: 'neon' },
+      { ...palette, bg: 'green' },
+      { ...palette, text: '#fff' },
+      { ...palette, line: '#DDE5CF80' },
+      { ...palette, muted: 'url(javascript:alert(1))' },
+      { mode: 'light', bg: '#F6F8EF' },
+    ];
+    for (const p of badPalettes) {
+      const res = await patch({ palette: p });
+      expect(json<{ settings: BotSettings }>(res).settings.appearance.palette, JSON.stringify(p)).toEqual(palette);
+    }
+
+    // Long words are trimmed to their limits; an empty greeting switches it off; null palette goes back to the fabric.
+    const long = await patch({ launcherLabel: 'L'.repeat(40), nudge: `  ${'n'.repeat(200)}` });
+    expect(json<{ settings: BotSettings }>(long).settings.appearance.launcherLabel).toBe('L'.repeat(24));
+    expect(json<{ settings: BotSettings }>(long).settings.appearance.nudge).toBe('n'.repeat(90));
+    const off = await patch({ nudge: '', palette: null, follow: false, launcher: 'avatar', corners: 'square', pattern: 'none', header: 'plain', font: 'system' });
+    expect(json<{ settings: BotSettings }>(off).settings.appearance).toMatchObject({ nudge: '', palette: null, follow: false, launcher: 'avatar', corners: 'square', pattern: 'none', header: 'plain', font: 'system', launcherLabel: 'L'.repeat(24) });
+    expect(json<BotOut>(await call(a, 'GET', `/api/bots/${bot.id}`)).settings.appearance).toMatchObject({ palette: null, launcher: 'avatar', nudge: '' });
+  });
+
+  it('fills the style options in for bots saved before they existed, and replaces stored values that are no longer valid', async () => {
+    const a = await signup('oldstyle');
+    const bot = await newBot(a, 'Old style bot');
+    const { sql } = db();
+    const old = { ...bot.settings, appearance: { preset: 'marigold', accent: '#B4530B', mode: 'light', botName: 'Old style bot', welcome: 'Hello', logoUrl: null, position: 'left' } };
+    await sql`UPDATE bots SET settings = ${sql.json(old as never)} WHERE id = ${bot.id}`;
+    const read = json<BotOut>(await call(a, 'GET', `/api/bots/${bot.id}`)).settings.appearance;
+    expect(read).toMatchObject({ preset: 'marigold', position: 'left', palette: null, follow: false, font: 'brand', launcher: 'round', launcherLabel: 'Ask us', nudge: '', corners: 'soft', pattern: 'weave', header: 'plain' });
+
+    const odd = { ...old, appearance: { ...old.appearance, preset: 'retired-fabric', palette: { mode: 'light', bg: 'red' }, launcher: 'rocket', pattern: 'paisley', follow: 'often' } };
+    await sql`UPDATE bots SET settings = ${sql.json(odd as never)} WHERE id = ${bot.id}`;
+    expect(json<BotOut>(await call(a, 'GET', `/api/bots/${bot.id}`)).settings.appearance).toMatchObject({ preset: 'atelier-noir', palette: null, launcher: 'round', pattern: 'weave', follow: false });
+
+    // A name every object has is not a fabric either.
+    const inherited = { ...old, appearance: { ...old.appearance, preset: 'toString' } };
+    await sql`UPDATE bots SET settings = ${sql.json(inherited as never)} WHERE id = ${bot.id}`;
+    expect(json<BotOut>(await call(a, 'GET', `/api/bots/${bot.id}`)).settings.appearance).toMatchObject({ preset: 'atelier-noir', launcher: 'round', follow: false });
+  });
 });
 
 // ------------------------------------------------------------------------------------- documents

@@ -14,7 +14,7 @@ import type { EventHub } from '../events';
 import { enqueueIngest } from '../jobs';
 import { newSecretKey, normalizeDomain, randomToken, sha256Buf } from '../lib/security';
 import { ask } from '../services/ask';
-import { createBot, readSettings, type BotSettings } from '../services/bots';
+import { createBot, readSettings, styleFields, type BotSettings } from '../services/bots';
 import { addDocumentFromPath, bumpBot, restoreDocument, softDeleteDocument, workspaceUsage } from '../services/files';
 import { addLibraryToBot } from '../services/library';
 import { forgetPublishableKey } from './v1';
@@ -110,6 +110,7 @@ function mergeSettings(cur: BotSettings, patch: Partial<BotSettings>): BotSettin
       next.appearance.logoUrl = /^https:\/\/|^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(u) && u.length < 200_000 ? u : null;
     }
     if (a.position === 'left' || a.position === 'right') next.appearance.position = a.position;
+    Object.assign(next.appearance, styleFields(a, next.appearance));
   }
   if (patch.voice) {
     const v = patch.voice;
