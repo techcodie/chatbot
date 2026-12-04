@@ -247,7 +247,7 @@ for (const s of STAGES) {
 const lat = runs.map((r) => r.ms).sort((a, b) => a - b);
 const p = (x: number) => lat[Math.min(lat.length - 1, Math.floor(x * lat.length))]!.toFixed(0);
 const header = [
-  `Eval: ${runs.length} questions (${answerable.length} answerable, ${runs.length - answerable.length} with no answer in the library), vectors=${process.env.SUTRA_VECTOR_COLUMN ?? 'embedding'}, rerankTop=${rerankTop ?? DEFAULT_RERANK_TOP}, focusTop=${focusTop ?? DEFAULT_FOCUS_TOP}, focusWindows=${DEFAULT_FOCUS_WINDOWS || 'all'}`,
+  `Eval: ${runs.length} questions (${answerable.length} answerable, ${runs.length - answerable.length} with no answer in the library), vectors=halfvec, rerankTop=${rerankTop ?? DEFAULT_RERANK_TOP}, focusTop=${focusTop ?? DEFAULT_FOCUS_TOP}, focusWindows=${DEFAULT_FOCUS_WINDOWS || 'all'}`,
   '',
   '| Stage | Recall@5 | MRR@10 | Correct | Correctly not found | Wrong | Missed | Accuracy | Thresholds (sure / partial) |',
   '|---|---|---|---|---|---|---|---|---|',

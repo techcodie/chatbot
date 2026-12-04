@@ -598,11 +598,12 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
   const vecIds: { id: number; dist: number }[] = [];
   if (stages.vector && qvec) {
     const tv = now();
+    // Passage vectors are stored in half precision (migration 003); the question's vector is cast to match.
     const rows = await sql<{ id: number; dist: number }[]>`
-      SELECT c.id, c.embedding <=> ${toVector(qvec)}::vector AS dist
+      SELECT c.id, c.embedding <=> ${toVector(qvec)}::halfvec AS dist
       FROM chunks c
       WHERE c.file_id = ANY(${files}::uuid[]) AND c.embedding IS NOT NULL
-      ORDER BY c.embedding <=> ${toVector(qvec)}::vector LIMIT 50`;
+      ORDER BY c.embedding <=> ${toVector(qvec)}::halfvec LIMIT 50`;
     vecIds.push(...rows.sort((a, b) => a.dist - b.dist));
     timings.vector = now() - tv;
     steps.push({ name: 'vector', fired: vecIds.length > 0, ms: timings.vector, detail: vecIds.length ? `Closest meaning match ${Math.round((1 - vecIds[0]!.dist) * 100)}% similar` : 'No meaning matches' });

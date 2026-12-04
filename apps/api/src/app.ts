@@ -49,10 +49,10 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
     },
   });
 
-  // One short line per request: method, route, status, time. Never bodies, never query strings.
+  // One short line per request: method, route, status, time (req.log adds the request id). Never bodies, never query strings.
   app.addHook('onResponse', async (req, reply) => {
     if (req.url === '/healthz') return;
-    req.log.info({ reqId: req.id, method: req.method, route: req.routeOptions.url ?? 'unmatched', status: reply.statusCode, ms: Math.round(reply.elapsedTime) }, 'request');
+    req.log.info({ method: req.method, route: req.routeOptions.url ?? 'unmatched', status: reply.statusCode, ms: Math.round(reply.elapsedTime) }, 'request');
   });
 
   app.addHook('onSend', async (req, reply) => {
@@ -125,7 +125,7 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
     }
     if (err.code === 'FST_INVALID_MULTIPART_CONTENT_TYPE') return reply.code(400).send({ error: { code: 'invalid', message: 'Send the file as multipart/form-data.' } });
     if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: { code: 'bad_request', message: 'That request could not be understood.' } });
-    req.log.error({ reqId: req.id, route: req.routeOptions.url, err: err.message, stack: err.stack?.split('\n').slice(0, 4).join(' | ') }, 'request failed');
+    req.log.error({ route: req.routeOptions.url, err: err.message, stack: err.stack?.split('\n').slice(0, 4).join(' | ') }, 'request failed');
     return reply.code(500).send({ error: { code: 'server', message: 'Something went wrong on our side. Please try again.', requestId: req.id } });
   });
 
