@@ -174,6 +174,8 @@ export async function ask(ctx: AskContext, call: AskCall): Promise<AskResponse> 
     const answer = {
       cards: result.cards.map((c) => ({ chunk: c.chunkId, faq: c.faqId, doc: c.documentId, hl: c.highlight, r: c.excerptRange })),
       top: result.topScore,
+      // A follow-up ("and the sherwani?") makes sense only after the question it follows, which is kept with it.
+      ...(result.followUpOf ? { fu: result.followUpOf } : {}),
     };
     const [row] = await sql<{ id: number }[]>`
       INSERT INTO questions (bot_id, conversation_id, category_id, text, norm, outcome, confidence, via, channel, cache_hit, answer, latency_ms)

@@ -489,6 +489,18 @@ describe('public answers with a publishable key', () => {
     }
   });
 
+  it('suggests FAQs and questions answered well while typing, but not follow-ups, which make no sense on their own', async () => {
+    const a = await signup('typeahead');
+    const bot = await newBot(a, 'Type-ahead bot', ['typeahead.example']);
+    const origin = 'https://typeahead.example';
+    await addFaq(a, bot.id, 'What is the deposit for a sherwani?', 'Sherwanis take a deposit of 2,000 rupees.');
+    const followUp = await publicAsk(bot.publishableKey, origin, 'And the sherwani?', { extra: { previous: { question: 'What is the deposit for a lehenga?' } } });
+    expect(json<AskOut & { followUpOf: string | null }>(followUp).followUpOf).toBe('What is the deposit for a lehenga?');
+    const res = await app.inject({ method: 'GET', url: '/v1/suggest?q=deposit', headers: { 'x-sutra-key': bot.publishableKey, origin }, remoteAddress: nextIp() });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(json<{ items: string[] }>(res).items).toEqual(['What is the deposit for a sherwani?']);
+  });
+
   it('stops accepting a publishable key as soon as it is rotated', async () => {
     const a = await signup('rotate');
     const bot = await newBot(a, 'Rotate bot', ['rotate.example']);

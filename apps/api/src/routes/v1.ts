@@ -208,7 +208,7 @@ export async function v1Routes(app: FastifyInstance, ctx: AppContext): Promise<v
     return { ok: true };
   });
 
-  /** Type-ahead: up to 5 known questions, typo-tolerant, plus "Did you mean …?". */
+  /** Type-ahead: up to 5 known questions (FAQs, and questions answered well that are not follow-ups), typo-tolerant, plus "Did you mean …?". */
   app.get('/v1/suggest', { schema: { hide: true } }, async (req) => {
     const { bot } = await resolvePublicBot(ctx, req);
     if (limits.suggest.take(`ip:${req.ip}`)) return { items: [], didYouMean: null };
@@ -221,7 +221,7 @@ export async function v1Routes(app: FastifyInstance, ctx: AppContext): Promise<v
         UNION ALL
         SELECT text AS q, greatest(word_similarity(${q}, norm), CASE WHEN norm LIKE ${q + '%'} THEN 1 ELSE 0 END) * 0.9 AS s
         FROM (SELECT DISTINCT ON (norm) text, norm FROM questions
-              WHERE bot_id = ${bot.id} AND outcome IN ('sure', 'faq') AND created_at > now() - interval '90 days'
+              WHERE bot_id = ${bot.id} AND outcome IN ('sure', 'faq') AND created_at > now() - interval '90 days' AND answer->>'fu' IS NULL
               ORDER BY norm, created_at DESC LIMIT 500) recent
       ) x WHERE s >= 0.45 GROUP BY q ORDER BY s DESC, length(q) LIMIT 5`;
     // Did you mean: correct words against the bot's own vocabulary.
