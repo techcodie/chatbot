@@ -1,0 +1,39 @@
+# Kept out of the image build (Dockerfile). Secrets never go into an image: the containers read .env
+# at run time (docker-compose.prod.yml).
+.git
+.env
+.env.*
+!.env.example
+
+# Installed, downloaded or built on the machine: the image installs and builds its own.
+**/node_modules
+.pnpm-store
+.models
+.cache
+.tmp
+tmp
+**/.next
+**/dist
+**/out
+coverage
+*.tsbuildinfo
+*.log
+**/.DS_Store
+apps/api/public/widget.js
+apps/api/public/widget.js.gz
+apps/api/public/widget.js.map
+apps/web/public/pdf.worker.min.mjs
+apps/web/next-env.d.ts
+apps/web/AGENTS.md
+
+# Development, tests and reports: not needed to run Sutra.
+demo-shots
+demo-site
+e2e
+loadtest
+test-results
+playwright-report
+blob-report
+eval/results
+backups
+BRIEF.pdf
