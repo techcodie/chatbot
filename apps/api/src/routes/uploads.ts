@@ -192,7 +192,17 @@ export async function uploadRoutes(app: FastifyInstance, ctx: AppContext, boss: 
       SELECT * FROM uploads
       WHERE bot_id = ${bot.id} AND workspace_id = ${user.workspaceId} AND status = 'uploading' AND updated_at > now() - interval '24 hours'
       ORDER BY created_at DESC LIMIT ${MAX_OPEN}`;
-    return rows.map(uploadOut);
+    // With how much of each is stored already; uploads storage no longer knows are left out.
+    const out = await Promise.all(
+      rows.map(async (u) => {
+        const parts = await finishedParts(u).catch((err: unknown) => {
+          if (err instanceof HttpError) return null;
+          throw err;
+        });
+        return parts ? { ...uploadOut(u), uploadedBytes: parts.reduce((n, p) => n + p.size, 0) } : null;
+      }),
+    );
+    return out.filter((u) => u !== null);
   });
 
   // ------------------------------------------------------------------ status and finished parts (resume)
