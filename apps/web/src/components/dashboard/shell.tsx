@@ -180,7 +180,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <p className="truncate text-sm font-semibold text-text">{me.user.name}</p>
           <p className="truncate text-2xs text-faint">{me.workspace?.name}</p>
         </div>
-        <button
+        <button type="button"
           onClick={async () => {
             await post('/api/auth/logout').catch(() => null);
             qc.clear();
@@ -286,7 +286,7 @@ function HeaderSearch() {
           {items.map((it, i) => (
             <div key={it.key}>
               {(i === 0 || items[i - 1]!.group !== it.group) && <p className="px-3 pb-1 pt-2 text-2xs font-bold uppercase tracking-[0.12em] text-faint">{it.group}</p>}
-              <button
+              <button type="button"
                 id={`hs-${it.key}`}
                 role="option"
                 aria-selected={i === cursor}
@@ -318,9 +318,9 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
       {drawer && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <button className="absolute inset-0 bg-black/50 animate-fade" aria-label="Close menu" onClick={() => setDrawer(false)} />
+          <button type="button" className="absolute inset-0 bg-black/50 animate-fade" aria-label="Close menu" onClick={() => setDrawer(false)} />
           <div className="absolute inset-y-0 left-0 w-[86%] max-w-[300px] border-r border-line bg-elev shadow-[var(--shadow-lift)] animate-unfold">
-            <button onClick={() => setDrawer(false)} className="absolute right-3 top-4 inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-2" aria-label="Close menu">
+            <button type="button" onClick={() => setDrawer(false)} className="absolute right-3 top-4 inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-surface-2" aria-label="Close menu">
               <X size={18} />
             </button>
             <Sidebar onNavigate={() => setDrawer(false)} />
@@ -329,7 +329,7 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-bg/85 px-4 backdrop-blur-md sm:px-6">
-          <button onClick={() => setDrawer(true)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-surface-2 lg:hidden" aria-label="Open menu">
+          <button type="button" onClick={() => setDrawer(true)} className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:bg-surface-2 lg:hidden" aria-label="Open menu">
             <Menu size={20} />
           </button>
           <HeaderSearch />

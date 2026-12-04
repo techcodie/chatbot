@@ -257,7 +257,7 @@ export default function InboxPage() {
                 const isUnread = unread(l);
                 return (
                   <li key={l.id}>
-                    <button
+                    <button type="button"
                       onClick={() => open(l.id)}
                       aria-current={active ? 'true' : undefined}
                       className={`relative flex w-full flex-col gap-0.5 border-b border-line px-4 py-3 text-left transition-colors ${active ? 'bg-accent-soft' : 'hover:bg-surface-2'}`}

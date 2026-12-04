@@ -155,7 +155,7 @@ export default function PlaygroundPage() {
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 {examples.map((q) => (
-                  <button key={q} onClick={() => void ask(q)} className="rounded-full border border-line-strong px-3 py-1.5 text-xs font-semibold text-text hover:border-accent/60 hover:bg-accent-soft">
+                  <button type="button" key={q} onClick={() => void ask(q)} className="rounded-full border border-line-strong px-3 py-1.5 text-xs font-semibold text-text hover:border-accent/60 hover:bg-accent-soft">
                     {q}
                   </button>
                 ))}

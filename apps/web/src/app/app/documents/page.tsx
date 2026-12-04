@@ -241,7 +241,7 @@ export default function DocumentsPage() {
         <section aria-label="Uploads" className="panel mb-6 divide-y divide-line">
           <div className="flex items-center justify-between px-4 py-2.5">
             <p className="text-xs font-semibold text-muted">Uploads</p>
-            <button className="text-2xs font-semibold text-faint hover:text-text" onClick={() => setUploads((u) => u.filter((x) => x.state === 'uploading' || x.state === 'reading'))}>
+            <button type="button" className="text-2xs font-semibold text-faint hover:text-text" onClick={() => setUploads((u) => u.filter((x) => x.state === 'uploading' || x.state === 'reading'))}>
               Clear finished
             </button>
           </div>
@@ -325,7 +325,7 @@ export default function DocumentsPage() {
           </Button>
         </div>
       ) : !docs.data?.length ? (
-        <button onClick={() => fileInput.current?.click()} className="panel block w-full border-dashed p-2 text-left hover:border-accent/50">
+        <button type="button" onClick={() => fileInput.current?.click()} className="panel block w-full border-dashed p-2 text-left hover:border-accent/50">
           <EmptyState art="spool" title="Drop your first document here">
             A price list, a care guide, a rental policy, a costume book. PDF, Word, Excel, CSV, Markdown or text, up to 200 MB and 2,000 pages each.
           </EmptyState>

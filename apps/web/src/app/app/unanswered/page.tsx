@@ -84,7 +84,7 @@ function TeachModal({ question, onClose }: { question: QuestionRow | null; onClo
           ) : (
             <div role="radiogroup" aria-label="Passages" className="flex flex-col gap-2">
               {list.map((p) => (
-                <button
+                <button type="button"
                   key={p.chunkId}
                   role="radio"
                   aria-checked={picked === p.chunkId}

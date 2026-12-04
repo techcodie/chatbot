@@ -1,0 +1,87 @@
+# Sutra
+
+Sutra is a chat assistant for a website that answers only from the owner's own documents and shows the page each answer came from. Visitors can type or speak their questions. Everything runs on your own machine with free models. No AI key is needed, for you or for your customers.
+
+It was built for costume houses, tailors and wardrobe teams. A built-in library of six public-domain books on costume and fabric gives every new assistant something to answer from on day one.
+
+## Run it
+
+You need Docker Desktop, Node 22 and pnpm 9.
+
+```bash
+pnpm install
+pnpm sutra up        # production build; `pnpm sutra dev` for hot reload
+```
+
+The first run does the following:
+
+- writes a `.env` with fresh random secrets
+- starts Postgres, MinIO and Mailpit in Docker
+- downloads the models (about 350 MB, once)
+- reads the library and the sample shop's documents
+- prints these addresses:
+
+| What | Where |
+|---|---|
+| Landing page, dashboard | http://localhost:4800 |
+| Sample dashboard (no sign-up) | http://localhost:4800/login?demo=1 |
+| Demo shop with the widget | http://localhost:4802 |
+| API reference (OpenAPI) | http://localhost:4800/docs |
+| Emails sent by the app (Mailpit) | http://localhost:4814 |
+
+`pnpm sutra status` shows what is running, `pnpm sutra logs` shows the logs and `pnpm sutra down` stops everything. The ports are 4800 to 4814, all on 127.0.0.1.
+
+## Put it on a website
+
+```html
+<!-- Sutra chatbot -->
+<script src="https://your-sutra-host/widget.js"
+        data-bot="pk_live_…" defer></script>
+```
+
+The `pk_live_` key is a publishable key: it is safe to show in page source and only works on the websites you allow under **Install**. The dashboard has step-by-step instructions for HTML, WordPress, Shopify, Wix and React, a QR code, and a hosted chat page at `/b/<name>` for shops without a website.
+
+## How an answer is made
+
+No generative AI is involved. Every answer is a passage from the owner's documents. The steps are:
+
+1. **Clean-up.** The question is normalised, spelling is corrected against the words that really occur in this bot's documents, and synonyms are added (built-in ones like *lehenga / ghagra*, plus the owner's own).
+2. **FAQs first.** FAQs are matched by meaning (embeddings) and by wording (trigrams).
+3. **Search.** Keyword search (Postgres full text) and meaning search (pgvector HNSW, bge-small embeddings) each return 50 passages. They are merged with reciprocal rank fusion. Keyword hits that contain more of the question's distinct words rank first.
+4. **Focus.** A cross-encoder (ms-marco MiniLM) re-reads the best 12 passages a few sentences at a time. The best window re-orders the passages and becomes the excerpt that is shown. Spreadsheet rows are read whole. Simple rules prefer contact lines for contact questions and prices for price questions.
+5. **Confidence.** The assistant says *sure*, *partly sure* or *not found* using thresholds calibrated on the eval set (`eval/thresholds.json`). Questions it cannot answer are logged for the owner to teach.
+6. **Pinpoint.** Extractive QA (distilbert SQuAD) highlights the exact words inside the excerpt.
+7. **Cards.** The answer is shown as a steps, table, definition or contact card when the passage has that shape.
+
+`pnpm eval` prints the accuracy of each stage; the latest numbers are in RUN-REPORT.md. `pnpm --filter @sutra/api why "question"` explains one answer in the terminal, and **Why this answer?** in the dashboard shows the same trace.
+
+## What is where
+
+```
+apps/api          Fastify API, ingest worker, CLI tools (seed, eval, why)
+apps/web          Next.js: landing page, dashboard, source viewer, share page, /design
+packages/engine   readers (PDF, DOCX, XLSX, CSV, HTML, Markdown, crawl), chunker, models, search and answers
+packages/widget   the embeddable widget (Preact in a Shadow DOM, one file)
+packages/db       schema and migrations (Postgres 16 + pgvector)
+packages/storage  content-addressed object storage (MinIO / S3)
+packages/shared   types, themes, swatches shared by everything
+demo-site         a sample shop page that embeds the widget
+eval              questions with known answer passages, and calibrated thresholds
+library           the built-in public-domain books and their sources
+```
+
+Originals are stored once per workspace, addressed by their SHA-256. Text is kept compressed in Postgres. Embeddings are reused for passages whose text has not changed. Large files are read page by page in the background: each batch is checkpointed, and an interrupted read resumes where it stopped.
+
+## Tests
+
+```bash
+pnpm test        # unit, storage and API tests, including tenant isolation (vitest)
+pnpm e2e         # Playwright, against a running `pnpm sutra up`
+pnpm typecheck
+```
+
+## Documents in this repository
+
+- `DECISIONS.md`: every choice made during the build, one line each, with the measurements behind them
+- `RUN-REPORT.md`: the checklist, quality gates and measured results
+- `DEMO.md`: a guided tour with screenshots

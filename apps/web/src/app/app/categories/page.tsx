@@ -122,16 +122,16 @@ function CategoryRow({ cat, first, last, onMove }: { cat: Category; first: boole
                 </Link>
               </div>
               <div className="flex shrink-0 items-center gap-0.5">
-                <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text disabled:opacity-30" onClick={() => onMove(-1)} disabled={first} aria-label={`Move ${cat.name} up`}>
+                <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text disabled:opacity-30" onClick={() => onMove(-1)} disabled={first} aria-label={`Move ${cat.name} up`}>
                   <ArrowUp size={15} />
                 </button>
-                <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text disabled:opacity-30" onClick={() => onMove(1)} disabled={last} aria-label={`Move ${cat.name} down`}>
+                <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text disabled:opacity-30" onClick={() => onMove(1)} disabled={last} aria-label={`Move ${cat.name} down`}>
                   <ArrowDown size={15} />
                 </button>
-                <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text" onClick={() => setEditing(true)} aria-label={`Edit ${cat.name}`}>
+                <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text" onClick={() => setEditing(true)} aria-label={`Edit ${cat.name}`}>
                   <Pencil size={15} />
                 </button>
-                <button className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger" onClick={remove} aria-label={`Delete ${cat.name}`}>
+                <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger" onClick={remove} aria-label={`Delete ${cat.name}`}>
                   <Trash2 size={15} />
                 </button>
               </div>

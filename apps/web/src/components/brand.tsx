@@ -45,7 +45,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
   const [theme, setTheme] = useTheme();
   const next = theme === 'dark' ? 'light' : 'dark';
   return (
-    <button
+    <button type="button"
       onClick={() => setTheme(next)}
       className={`inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-text ${className}`}
       aria-label={`Switch to ${next} theme`}

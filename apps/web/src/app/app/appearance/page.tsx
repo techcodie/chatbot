@@ -118,7 +118,7 @@ export default function AppearancePage() {
               {PRESETS.map((p) => {
                 const on = a.preset === p.id;
                 return (
-                  <button
+                  <button type="button"
                     key={p.id}
                     role="radio"
                     aria-checked={on}

@@ -161,10 +161,10 @@ function PdfPage({ token, page, excerpt, onPages }: { token: string; page: numbe
   return (
     <div className="relative">
       <div className="sticky top-16 z-10 mb-3 flex justify-end gap-1">
-        <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-elev text-muted hover:text-text" aria-label="Zoom out" onClick={() => setScale((s) => Math.max(0.6, s - 0.25))}>
+        <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-elev text-muted hover:text-text" aria-label="Zoom out" onClick={() => setScale((s) => Math.max(0.6, s - 0.25))}>
           <Minus size={14} />
         </button>
-        <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-elev text-muted hover:text-text" aria-label="Zoom in" onClick={() => setScale((s) => Math.min(3, s + 0.25))}>
+        <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line bg-elev text-muted hover:text-text" aria-label="Zoom in" onClick={() => setScale((s) => Math.min(3, s + 0.25))}>
           <Plus size={14} />
         </button>
       </div>
@@ -239,18 +239,18 @@ export default function SourcePage() {
           {isPdf && page && (
             <section aria-label="Original page">
               <div className="mb-3 flex items-center gap-2 text-sm text-muted">
-                <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line hover:text-text disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, (p ?? 1) - 1))} aria-label="Previous page">
+                <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line hover:text-text disabled:opacity-40" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, (p ?? 1) - 1))} aria-label="Previous page">
                   <ChevronLeft size={16} />
                 </button>
                 <span className="tabular-nums">
                   Page {page}
                   {pages ? ` of ${pages}` : ''}
                 </span>
-                <button className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line hover:text-text disabled:opacity-40" disabled={!!pages && page >= pages} onClick={() => setPage((p) => (p ?? 1) + 1)} aria-label="Next page">
+                <button type="button" className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-line hover:text-text disabled:opacity-40" disabled={!!pages && page >= pages} onClick={() => setPage((p) => (p ?? 1) + 1)} aria-label="Next page">
                   <ChevronRight size={16} />
                 </button>
                 {page !== data.target.page && data.target.page && (
-                  <button className="ml-2 text-xs font-semibold text-accent-text hover:underline" onClick={() => setPage(data.target.page)}>
+                  <button type="button" className="ml-2 text-xs font-semibold text-accent-text hover:underline" onClick={() => setPage(data.target.page)}>
                     Back to the cited page
                   </button>
                 )}

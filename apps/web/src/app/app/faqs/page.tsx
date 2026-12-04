@@ -179,7 +179,7 @@ export default function FaqsPage() {
                     </div>
                   </div>
                   <div className="flex shrink-0 gap-0.5">
-                    <button
+                    <button type="button"
                       className="inline-flex h-9 w-9 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text"
                       aria-label={`Edit “${f.question}”`}
                       onClick={() => {
@@ -189,7 +189,7 @@ export default function FaqsPage() {
                     >
                       <Pencil size={15} />
                     </button>
-                    <button className="inline-flex h-9 w-9 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger" aria-label={`Delete “${f.question}”`} onClick={() => remove(f)}>
+                    <button type="button" className="inline-flex h-9 w-9 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger" aria-label={`Delete “${f.question}”`} onClick={() => remove(f)}>
                       <Trash2 size={15} />
                     </button>
                   </div>

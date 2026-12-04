@@ -58,7 +58,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-bg p-6 text-center">
         <p className="text-lg font-semibold">The dashboard could not load.</p>
         <p className="max-w-sm text-sm text-muted">{me.error.message}</p>
-        <button className="mt-2 rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold" onClick={() => me.refetch()}>
+        <button type="button" className="mt-2 rounded-lg border border-line-strong px-4 py-2 text-sm font-semibold" onClick={() => me.refetch()}>
           Try again
         </button>
       </div>

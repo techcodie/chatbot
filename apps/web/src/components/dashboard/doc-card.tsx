@@ -181,10 +181,10 @@ export function DocCard({
               </option>
             ))}
           </Select>
-          <button onClick={() => setEditing(true)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text" aria-label={`Rename ${doc.title}`} title="Rename">
+          <button type="button" onClick={() => setEditing(true)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text" aria-label={`Rename ${doc.title}`} title="Rename">
             <Pencil size={14} />
           </button>
-          <button onClick={onDelete} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger" aria-label={`Delete ${doc.title}`} title="Delete">
+          <button type="button" onClick={onDelete} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger" aria-label={`Delete ${doc.title}`} title="Delete">
             <Trash2 size={14} />
           </button>
         </div>

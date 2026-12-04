@@ -31,7 +31,7 @@ export function Modal({ open, onClose, title, description, children, footer, wid
               </h2>
               {description && <p className="mt-1 text-sm text-muted">{description}</p>}
             </div>
-            <button onClick={onClose} className="-mr-2 rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text" aria-label="Close">
+            <button type="button" onClick={onClose} className="-mr-2 rounded-lg p-2 text-muted hover:bg-surface-2 hover:text-text" aria-label="Close">
               <X size={18} />
             </button>
           </div>
@@ -76,7 +76,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
   return (
     <div role="tablist" aria-label={label} className="flex gap-1 border-b border-line">
       {tabs.map((t, i) => (
-        <button
+        <button type="button"
           key={t.id}
           role="tab"
           aria-selected={value === t.id}
@@ -107,7 +107,7 @@ export function Segmented<T extends string>({ options, value, onChange, label }:
   return (
     <div role="radiogroup" aria-label={label} className="inline-flex rounded-lg border border-line-strong bg-elev p-0.5">
       {options.map((o) => (
-        <button
+        <button type="button"
           key={o.id}
           role="radio"
           aria-checked={value === o.id}

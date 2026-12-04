@@ -53,7 +53,7 @@ function ToastView({ t, onDone }: { t: ToastItem; onDone: () => void }) {
         {t.description && <p className="mt-0.5 text-xs text-muted">{t.description}</p>}
       </div>
       {t.action && (
-        <button
+        <button type="button"
           onClick={() => {
             t.action!.onClick();
             onDone();
@@ -63,7 +63,7 @@ function ToastView({ t, onDone }: { t: ToastItem; onDone: () => void }) {
           {t.action.label}
         </button>
       )}
-      <button onClick={onDone} className="shrink-0 rounded-md p-1 text-faint hover:text-text" aria-label="Dismiss">
+      <button type="button" onClick={onDone} className="shrink-0 rounded-md p-1 text-faint hover:text-text" aria-label="Dismiss">
         <X size={14} />
       </button>
     </div>

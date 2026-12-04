@@ -9,7 +9,7 @@ export function CopySnippet({ code, label = 'Copy snippet', onCopy }: { code: st
     <div className="relative overflow-hidden rounded-2xl border border-line-strong bg-[#0d0a10] text-[#efe6d6] shadow-[var(--shadow-soft)]">
       <div className="flex items-center justify-between border-b border-white/10 px-4 py-2">
         <span className="font-mono text-2xs text-[#bfb3c3]">index.html</span>
-        <button
+        <button type="button"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(code);

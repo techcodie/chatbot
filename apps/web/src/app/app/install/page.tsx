@@ -100,7 +100,7 @@ function Domains({ bot }: { bot: Bot }) {
             <li key={d} className="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-elev py-1 pl-3 pr-1 text-sm">
               <Globe size={13} className="text-faint" aria-hidden="true" />
               <span className="font-mono text-[13px] text-text">{d}</span>
-              <button onClick={() => setList(list.filter((x) => x !== d))} className="inline-flex h-6 w-6 items-center justify-center rounded-full text-faint hover:bg-surface-2 hover:text-text" aria-label={`Remove ${d}`}>
+              <button type="button" onClick={() => setList(list.filter((x) => x !== d))} className="inline-flex h-6 w-6 items-center justify-center rounded-full text-faint hover:bg-surface-2 hover:text-text" aria-label={`Remove ${d}`}>
                 <X size={13} />
               </button>
             </li>

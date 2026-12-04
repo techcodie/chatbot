@@ -49,7 +49,7 @@ export function Switch({ checked, onChange, label, description }: { checked: boo
         </label>
         {description && <p className="mt-0.5 text-xs text-faint">{description}</p>}
       </div>
-      <button
+      <button type="button"
         id={id}
         role="switch"
         aria-checked={checked}

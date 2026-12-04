@@ -158,7 +158,7 @@ export function AnswerPreview({ res, onAsk }: { res: AskResponse; onAsk: (q: str
       {res.didYouMean && (
         <p className="text-sm text-muted">
           Did you mean{' '}
-          <button className="font-semibold text-accent-text underline-offset-2 hover:underline" onClick={() => onAsk(res.didYouMean!)}>
+          <button type="button" className="font-semibold text-accent-text underline-offset-2 hover:underline" onClick={() => onAsk(res.didYouMean!)}>
             {res.didYouMean}
           </button>
           ?
@@ -182,7 +182,7 @@ export function AnswerPreview({ res, onAsk }: { res: AskResponse; onAsk: (q: str
           <p className="mb-2 text-2xs font-bold uppercase tracking-[0.12em] text-faint">Suggested next</p>
           <div className="flex flex-wrap gap-2">
             {res.suggestions.map((s) => (
-              <button key={s} onClick={() => onAsk(s)} className="rounded-full border border-line-strong px-3 py-1.5 text-xs font-semibold text-text transition-colors hover:border-accent/60 hover:bg-accent-soft">
+              <button type="button" key={s} onClick={() => onAsk(s)} className="rounded-full border border-line-strong px-3 py-1.5 text-xs font-semibold text-text transition-colors hover:border-accent/60 hover:bg-accent-soft">
                 {s}
               </button>
             ))}
