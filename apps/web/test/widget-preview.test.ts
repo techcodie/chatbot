@@ -1,0 +1,71 @@
+import { THEME_PRESETS, type Appearance } from '@sutra/shared';
+import { describe, expect, it } from 'vitest';
+import { readTurns } from '../../../packages/widget/src/chats';
+import { STYLE_DEFAULTS, withStyleDefaults } from '../src/lib/appearance';
+import { frameDocument, PREVIEW_KEY, previewConfig, sampleTurns, scriptJson } from '../src/lib/widget-preview';
+
+const p = THEME_PRESETS.rani;
+const look: Appearance = { preset: p.id, accent: p.accent, mode: p.mode, botName: 'Atelier Assistant', welcome: 'Namaste!', logoUrl: null, position: 'right', ...STYLE_DEFAULTS, follow: true };
+const input = { appearance: look, quickButtons: [], suggestions: [], categories: [], contact: true, voice: true };
+
+/** The JSON the frame reads back, as its boot script parses it. */
+function frameData(doc: string): { config: { appearance: Appearance; quickButtons: unknown[] }; session: Record<string, string> } {
+  const m = /<script id="sutra-preview-data" type="application\/json">([\s\S]*?)<\/script>/.exec(doc);
+  if (!m?.[1]) throw new Error('no data');
+  return JSON.parse(m[1]);
+}
+
+describe('the Appearance preview frame', () => {
+  it('keeps words typed by the owner inside the data script', () => {
+    const evil = '</script><script>alert(1)</script><!--';
+    const doc = frameDocument({ config: previewConfig({ ...input, quickButtons: [{ id: 'b', label: evil, action: 'answer', value: evil }], suggestions: [evil] }), view: 'welcome', site: null, now: 0 });
+    expect(doc.match(/<script/g)).toHaveLength(3);
+    expect(scriptJson(evil)).not.toMatch(/</);
+    expect(frameData(doc).config.quickButtons).toEqual([{ id: 'b', label: evil, action: 'answer', value: evil }]);
+  });
+
+  it('opens the chat for the welcome and the answer, and leaves it closed for the closed view', () => {
+    const doc = (view: 'welcome' | 'answer' | 'closed') => frameDocument({ config: previewConfig(input), view, site: null, now: 0 });
+    expect(doc('welcome')).toContain(`data-bot="${PREVIEW_KEY}" data-open="1"`);
+    expect(doc('answer')).toContain('data-open="1"');
+    expect(doc('closed')).not.toContain('data-open');
+  });
+
+  it('seeds the example conversation in the shape the widget keeps, for the answer view only', () => {
+    const answer = frameData(frameDocument({ config: previewConfig(input), view: 'answer', site: null, now: 1_000_000 }));
+    const stored = JSON.parse(answer.session[`sutra:turns:${PREVIEW_KEY}`] ?? '[]');
+    // The widget drops any stored turn it cannot draw: every example turn must survive its check.
+    expect(readTurns(stored)).toHaveLength(2);
+    expect(readTurns(sampleTurns(0))).toHaveLength(2);
+    const welcome = frameData(frameDocument({ config: previewConfig(input), view: 'welcome', site: null, now: 0 }));
+    expect(welcome.session).toEqual({});
+  });
+
+  it('shows the saved look rather than following the dashboard page, and only what the widget would offer', () => {
+    const c = previewConfig({ ...input, suggestions: [' A? ', '', 'B?'], quickButtons: Array.from({ length: 8 }, (_, i) => ({ id: `${i}`, label: i === 0 ? ' ' : `L${i}`, action: 'answer' as const, value: 'q' })) });
+    expect(c.appearance.follow).toBe(false);
+    expect(c.suggestions).toEqual(['A?', 'B?']);
+    expect(c.quickButtons.map((b) => b.label)).toEqual(['L1', 'L2', 'L3', 'L4', 'L5', 'L6']);
+  });
+
+  it('lets only plain hex colours paint the page behind the chat', () => {
+    const doc = frameDocument({ config: previewConfig(input), view: 'closed', site: { bg: 'red;}</style><script>', ink: '#123', accent: '#a3215f' }, now: 0 });
+    expect(doc).toContain('background:#f7f2e9');
+    expect(doc).toContain('color:#123');
+    expect(doc.match(/<script/g)).toHaveLength(3);
+  });
+});
+
+describe('settings without the style options', () => {
+  it('start from the first values, keeping what was saved', () => {
+    const old = { preset: p.id, accent: p.accent, mode: p.mode, botName: 'A', welcome: 'Hi', logoUrl: null, position: 'right' as const, launcher: 'pill' as const };
+    const a = withStyleDefaults(old);
+    expect(a.launcher).toBe('pill');
+    expect(a.nudge).toBe('');
+    expect(a.header).toBe('plain');
+    expect(a.palette).toBeNull();
+    const nulls = withStyleDefaults({ ...old, nudge: null, corners: null } as unknown as typeof old);
+    expect(nulls.nudge).toBe('');
+    expect(nulls.corners).toBe('soft');
+  });
+});

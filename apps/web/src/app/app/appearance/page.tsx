@@ -1,7 +1,7 @@
 'use client';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { THEME_PRESETS, type Appearance, type Palette, type QuickButton, type ThemePresetId } from '@sutra/shared';
-import { ArrowDown, ArrowUp, Check, Globe, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, Globe, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { MatchWebsiteCard } from '@/components/dashboard/appearance-match';
 import { AppearancePreview } from '@/components/dashboard/appearance-preview';
@@ -12,9 +12,10 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/field';
 import { Segmented } from '@/components/ui/overlay';
 import { useToast } from '@/components/ui/toast';
-import { patch } from '@/lib/api';
+import { api, patch } from '@/lib/api';
+import { withStyleDefaults } from '@/lib/appearance';
 import { keys, useBot } from '@/lib/bot-context';
-import type { Bot, BotSettings } from '@/lib/types';
+import type { Bot, BotSettings, Category } from '@/lib/types';
 
 interface Draft {
   appearance: Appearance;
@@ -26,7 +27,8 @@ const PRESETS = Object.values(THEME_PRESETS);
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 function fromBot(bot: Bot): Draft {
-  return { appearance: { ...bot.settings.appearance }, quickButtons: bot.settings.quickButtons.map((b) => ({ ...b })), suggestions: [...bot.settings.suggestions] };
+  const s = bot.settings;
+  return { appearance: withStyleDefaults(s.appearance), quickButtons: (s.quickButtons ?? []).map((b) => ({ ...b })), suggestions: [...(s.suggestions ?? [])] };
 }
 
 function buttonProblem(b: QuickButton): string | null {
@@ -44,7 +46,7 @@ function siteColours(a: Appearance): SiteColours | null {
 }
 
 /** One choice in the Fabric card: a strip of its background, surface and accent, its name and a line about it. */
-function FabricTile({ on, name, description, colours, icon, onPick }: { on: boolean; name: string; description: string; colours: [string, string, string]; icon?: ReactNode; onPick: () => void }) {
+function FabricTile({ on, name, description, colours, icon, mode, onPick }: { on: boolean; name: string; description: string; colours: [string, string, string]; icon?: ReactNode; mode?: 'dark' | 'light'; onPick: () => void }) {
   return (
     <button
       type="button"
@@ -62,15 +64,36 @@ function FabricTile({ on, name, description, colours, icon, onPick }: { on: bool
         {icon}
         {name}
         {on && <Check size={14} className="text-accent-text" aria-hidden="true" />}
+        {mode && (
+          <span className="ml-auto inline-flex items-center gap-1 text-2xs font-semibold text-faint">
+            {mode === 'dark' ? <Moon size={11} aria-hidden="true" /> : <Sun size={11} aria-hidden="true" />}
+            {mode === 'dark' ? 'Dark' : 'Light'}
+          </span>
+        )}
       </span>
       <span className="mt-0.5 block text-xs text-muted">{description}</span>
     </button>
   );
 }
 
+/** The logo as the chat will show it: the image, or the first letter of the name while there is none (or it does not load). */
+function LogoThumb({ url, name }: { url: string | null; name: string }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const ok = url && /^https:\/\/\S+$/.test(url) && url !== failed ? url : null;
+  return (
+    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line-strong bg-elev text-base font-semibold text-muted">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {ok ? <img src={ok} alt="" className="h-full w-full object-cover" onError={() => setFailed(ok)} /> : (name.trim()[0] ?? 'A').toUpperCase()}
+    </span>
+  );
+}
+
 export default function AppearancePage() {
   const { bot } = useBot();
   const qc = useQueryClient();
+  // The collections, so the preview's welcome lists them as the chat does.
+  const cats = useQuery({ queryKey: keys.cats(bot.id), queryFn: () => api<Category[]>(`/api/bots/${bot.id}/categories`) });
+  const previewCats = useMemo(() => (cats.data ?? []).map((c) => ({ id: c.id, name: c.name, swatch: c.swatch })), [cats.data]);
   const toast = useToast();
   const [draft, setDraft] = useState<Draft>(() => fromBot(bot));
   const [saved, setSaved] = useState<Draft>(() => fromBot(bot));
@@ -100,8 +123,6 @@ export default function AppearancePage() {
   const a = draft.appearance;
   const setA = (p: Partial<Appearance>) => setDraft((d) => ({ ...d, appearance: { ...d.appearance, ...p } }));
   const preset = THEME_PRESETS[a.preset];
-  // With the website's colours in use, the light or dark is theirs; otherwise the fabric's.
-  const mode = a.palette?.mode ?? preset.mode;
   const customAccent = a.accent.toLowerCase() !== preset.accent.toLowerCase();
   const accentHint = a.palette ? 'From your website, or one you pick. Links are adjusted to stay readable.' : customAccent ? 'Custom colour. Links are adjusted to stay readable.' : `The ${preset.name} accent.`;
   const logoProblem = a.logoUrl && !/^https:\/\/\S+$/.test(a.logoUrl) ? 'Use an image address that starts with https://' : null;
@@ -135,7 +156,7 @@ export default function AppearancePage() {
     if (before) qc.setQueryData<Bot>(key, { ...before, settings: { ...before.settings, ...settings } as BotSettings });
     try {
       const res = await patch<{ settings: BotSettings }>(`/api/bots/${bot.id}`, { settings });
-      const next = { appearance: res.settings.appearance, quickButtons: res.settings.quickButtons, suggestions: res.settings.suggestions };
+      const next = { appearance: withStyleDefaults(res.settings.appearance), quickButtons: res.settings.quickButtons, suggestions: res.settings.suggestions };
       if (before) qc.setQueryData<Bot>(key, { ...before, settings: res.settings });
       setSaved(next);
       setDraft(next);
@@ -164,43 +185,49 @@ export default function AppearancePage() {
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
         <div className="flex min-w-0 flex-col gap-4">
-          <MatchWebsiteCard key={bot.id} botId={bot.id} domains={bot.allowedDomains} follow={a.follow} onFollow={(follow) => setA({ follow })} onApply={setA} />
+          <div id="match-website" className="scroll-mt-24">
+            <MatchWebsiteCard key={bot.id} botId={bot.id} domains={bot.allowedDomains} follow={a.follow} onFollow={(follow) => setA({ follow })} onApply={setA} />
+          </div>
 
           <Card className="p-5">
-            <CardHeader title="Fabric" description="Tested themes named after fabrics. Every text colour stays readable on its background." />
-            <div className="mt-4 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Theme">
-              {site && (
-                <FabricTile
-                  on={!!a.palette}
-                  name="Your website"
-                  description="Your website’s own colours, with every text colour kept readable."
-                  colours={[site.palette.bg, site.palette.surface, site.accent]}
-                  icon={<Globe size={14} className="shrink-0 text-muted" aria-hidden="true" />}
-                  onPick={pickWebsite}
-                />
-              )}
-              {PRESETS.map((p) => (
-                <FabricTile key={p.id} on={!a.palette && a.preset === p.id} name={p.name} description={p.description} colours={[p.bg, p.surface, p.accent]} onPick={() => pickPreset(p.id)} />
-              ))}
-            </div>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div className="flex flex-col items-start gap-1.5">
-                <span className="text-xs font-semibold text-muted">Mode</span>
-                <Segmented
-                  label="Mode"
-                  value={mode}
-                  onChange={(m) => {
-                    if (mode === m) return;
-                    const first = PRESETS.find((p) => p.mode === m);
-                    if (first) pickPreset(first.id);
-                  }}
-                  options={[
-                    { id: 'dark', label: 'Dark' },
-                    { id: 'light', label: 'Light' },
-                  ]}
-                />
-                <span className="text-2xs text-faint">Switches to a {mode === 'dark' ? 'light' : 'dark'} fabric.</span>
+            <CardHeader title="Fabric" description="Tested themes named after fabrics, each light or dark. Every text colour stays readable on its background." />
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              {/* The tiles form the choice; the last cell, while no website colours are known, leads to Match my website. */}
+              <div role="radiogroup" aria-label="Theme" className="contents">
+                {site && (
+                  <FabricTile
+                    on={!!a.palette}
+                    name="Your website"
+                    description="Your website’s own colours, with every text colour kept readable."
+                    colours={[site.palette.bg, site.palette.surface, site.accent]}
+                    icon={<Globe size={14} className="shrink-0 text-muted" aria-hidden="true" />}
+                    mode={site.palette.mode}
+                    onPick={pickWebsite}
+                  />
+                )}
+                {PRESETS.map((p) => (
+                  <FabricTile key={p.id} on={!a.palette && a.preset === p.id} name={p.name} description={p.description} colours={[p.bg, p.surface, p.accent]} mode={p.mode} onPick={() => pickPreset(p.id)} />
+                ))}
               </div>
+              {!site && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const box = document.getElementById('match-website');
+                    box?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+                    box?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+                  }}
+                  className="flex flex-col justify-between rounded-xl border border-dashed border-line-strong p-3 text-left transition-colors hover:border-accent/50 hover:bg-accent-soft"
+                >
+                  <span className="flex h-12 items-center justify-center rounded-lg bg-elev text-muted" aria-hidden="true">
+                    <Globe size={20} />
+                  </span>
+                  <span className="mt-2 block text-sm font-semibold text-text">Your website’s colours</span>
+                  <span className="mt-0.5 block text-xs text-muted">Read them from your website with Match my website.</span>
+                </button>
+              )}
+            </div>
+            <div className="mt-5 grid gap-4">
               <Field label="Accent colour" hint={accentHint}>
                 {(p) => (
                   <div className="flex items-center gap-2">
@@ -228,8 +255,13 @@ export default function AppearancePage() {
               <Field label="Welcome line" hint={`${a.welcome.length}/160`}>
                 {(p) => <Input {...p} value={a.welcome} maxLength={160} onChange={(e) => setA({ welcome: e.target.value })} placeholder="Namaste! Ask me about…" />}
               </Field>
-              <Field label="Logo (optional)" hint="A square image address starting with https://. Leave empty to show the first letter." error={logoProblem}>
-                {(p) => <Input {...p} value={a.logoUrl ?? ''} onChange={(e) => setA({ logoUrl: e.target.value || null })} placeholder="https://your-website.in/logo.png" />}
+              <Field label="Logo (optional)" hint="A square image address starting with https://. Match my website fills it in when it finds your logo. Leave empty to show the first letter." error={logoProblem}>
+                {(p) => (
+                  <div className="flex items-center gap-2">
+                    <LogoThumb url={a.logoUrl?.trim() || null} name={a.botName} />
+                    <Input {...p} value={a.logoUrl ?? ''} onChange={(e) => setA({ logoUrl: e.target.value || null })} placeholder="https://your-website.in/logo.png" />
+                  </div>
+                )}
               </Field>
               <div className="flex flex-col items-start gap-1.5">
                 <span className="text-xs font-semibold text-muted">Chat button position</span>
@@ -329,7 +361,15 @@ export default function AppearancePage() {
 
         <div className="min-w-0 xl:sticky xl:top-24">
           <Card className="p-4 sm:p-5">
-            <AppearancePreview appearance={a} quickButtons={draft.quickButtons.filter((b) => b.label.trim())} suggestions={draft.suggestions.filter((s) => s.trim())} />
+            <AppearancePreview
+              appearance={a}
+              quickButtons={draft.quickButtons.filter((b) => b.label.trim())}
+              suggestions={draft.suggestions.filter((s) => s.trim())}
+              categories={previewCats}
+              contact={bot.settings.contact?.enabled ?? true}
+              voice={bot.settings.voice?.enabled ?? true}
+              domain={bot.allowedDomains[0] ?? null}
+            />
           </Card>
         </div>
       </div>
