@@ -57,9 +57,11 @@ export function displayHeading(text: string): string {
     return t
       .toLowerCase()
       .split(' ')
-      .map((w, i) => {
-        if (/^[ivxlcdm]+$/.test(w) && w.length <= 6) return w.toUpperCase();
-        if (i > 0 && small.has(w)) return w;
+      .map((w, i, all) => {
+        const roman = /^([ivxlcdm]{1,6})([.,:;)]*)$/.exec(w);
+        if (roman) return roman[1]!.toUpperCase() + roman[2];
+        // A small word stays small, except first or right after a full stop or colon.
+        if (i > 0 && small.has(w) && !/[.:;]$/.test(all[i - 1]!)) return w;
         return w.charAt(0).toUpperCase() + w.slice(1);
       })
       .join(' ');
@@ -186,7 +188,7 @@ export class Chunker {
         if (f) out.push(f);
       } else {
         // Fill this chunk up to the target with leading sentences, carry the rest over.
-        const [head, tail] = splitAtWords(text, target - have);
+        const [head, tail] = splitAtWords(text, target - have, max - have);
         if (head) this.add(head, block.page);
         const f = this.flush();
         if (f) out.push(f);
@@ -240,8 +242,12 @@ export function splitBySentences(text: string, target: number): string[] {
   return pieces;
 }
 
-/** Splits text after roughly `n` words, at a sentence boundary when one is near. */
-function splitAtWords(text: string, n: number): [string, string] {
+/**
+ * Splits text after roughly `n` words, at a sentence boundary when one is near. A first sentence
+ * longer than `hard` words is cut on words (after a comma when one is near), so a chunk never
+ * grows past the maximum.
+ */
+function splitAtWords(text: string, n: number, hard = Infinity): [string, string] {
   if (n <= 0) return ['', text];
   const spans = sentenceSpans(text);
   let acc = 0;
@@ -249,6 +255,22 @@ function splitAtWords(text: string, n: number): [string, string] {
   for (const [a, b] of spans) {
     const w = countWords(text.slice(a, b));
     if (acc + w > n && acc > 0) break;
+    if (acc === 0 && w > hard) {
+      const re = /\S+/g;
+      re.lastIndex = a;
+      let m: RegExpExecArray | null;
+      let count = 0;
+      let end = a;
+      let comma = -1;
+      while ((m = re.exec(text)) && m.index < b) {
+        count++;
+        end = m.index + m[0].length;
+        if (count >= Math.min(n, hard) * 0.6 && /[,;:]$/.test(m[0])) comma = end;
+        if (count >= Math.min(n, hard)) break;
+      }
+      cut = comma > 0 ? comma : end;
+      break;
+    }
     acc += w;
     cut = b;
     if (acc >= n) break;

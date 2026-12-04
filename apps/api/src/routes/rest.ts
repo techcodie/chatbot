@@ -170,6 +170,10 @@ export async function restRoutes(app: FastifyInstance, ctx: AppContext, boss: Pg
       const ws = await secretWorkspace(ctx, req);
       const body = req.body as { botId: string; question: string; answer: string; categoryId?: string };
       const botId = await botIn(ctx, ws, body.botId);
+      if (body.categoryId) {
+        const [c] = await sql`SELECT 1 FROM categories WHERE id = ${body.categoryId} AND bot_id = ${botId} AND deleted_at IS NULL`;
+        if (!c) throw new HttpError(400, 'That category does not belong to this assistant.', 'bad_category');
+      }
       const q = body.question.trim();
       const vec = ctx.models.ready('embed') ? (await ctx.models.embed([q], 'query'))[0] : undefined;
       const [row] = await sql<{ id: string }[]>`

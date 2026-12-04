@@ -518,7 +518,7 @@ describe('when the models are unavailable', () => {
   // embedding model the engine still scores with the fused thresholds (answer.ts, "else if (stages.vector
   // && stages.keyword)"), and a keyword-only RRF score (1/61) is always below fusedPartial, so every
   // document question gets "I could not find that".
-  it.fails('still answers from documents on keywords alone', async () => {
+  it('still answers from documents on keywords alone', async () => {
     const a = await signup('nomodel-doc');
     const bot = await newBot(a, 'No model docs', ['nomodel-doc.example']);
     await uploadAndRead(a, bot.id, 'velvet.txt', 'Velvet must never be pressed flat. Steam the back of the pile and brush it gently in one direction.');
@@ -537,7 +537,7 @@ describe('when the models are unavailable', () => {
   // Reported bug: an FAQ saved while the embedding model was unavailable has no vector, and once the model
   // is available the FAQ step only searches FAQs that have one (answer.ts, "embedding IS NOT NULL"), so the
   // FAQ is never matched again, even word for word. Nothing back-fills the missing vectors.
-  it.fails('matches an FAQ saved while the model was down, once the model is back', async () => {
+  it('matches an FAQ saved while the model was down, once the model is back', async () => {
     const a = await signup('nomodel-later');
     const bot = await newBot(a, 'FAQ later', ['later.example']);
     models.embedOn = false;
@@ -737,7 +737,7 @@ describe('tenant isolation', () => {
   // Reported (low severity): the FAQ routes accept any category id without checking that it belongs to the
   // bot (dashboard POST/PATCH /api/faqs, REST POST /v1/faqs), so A can file its FAQ under B's category.
   // Nothing of B's is revealed, but rows of two workspaces end up linked.
-  it.fails("does not let A file an FAQ under B's category", async () => {
+  it("does not let A file an FAQ under B's category", async () => {
     const res = await call(A.acct, 'POST', `/api/bots/${A.bot.id}/faqs`, { question: 'Cross-linked?', answer: 'Should be refused.', categoryId: B.categoryId });
     expect(res.statusCode).toBe(400);
   });

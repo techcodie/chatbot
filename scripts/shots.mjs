@@ -2,7 +2,7 @@
 /**
  * Visual self-check: screenshots of pages at 1440 and 390 px, dark and light, into demo-shots/.
  *
- *   node scripts/shots.mjs [--demo] [--only 1440|390] [--theme dark|light] [--wait ms] [--full] /path[=name] ...
+ *   node scripts/shots.mjs [--demo] [--only 1440|390] [--theme dark|light] [--wait ms] [--full] /path[::name] ...
  *
  * --demo signs in to the sample workspace first. Console errors and failed requests are printed.
  */
@@ -38,8 +38,10 @@ const wait = Number(flag('--wait') ?? 600);
 const widths = only ? [Number(only)] : [1440, 390];
 const themes = onlyTheme ? [onlyTheme] : ['dark', 'light'];
 const pages = args.map((a) => {
-  const [path, name] = a.split('=');
-  return { path, name: name ?? (path === '/' ? 'landing' : path.replace(/^\//, '').replace(/[/?=&]+/g, '-')) };
+  const i = a.lastIndexOf('::');
+  const path = i >= 0 ? a.slice(0, i) : a;
+  const name = i >= 0 ? a.slice(i + 2) : null;
+  return { path, name: name ?? (path === '/' ? 'landing' : path.replace(/^\//, '').replace(/[/?=&%]+/g, '-').slice(0, 60)) };
 });
 if (!pages.length) {
   console.error('Give at least one path.');

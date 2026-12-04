@@ -148,7 +148,7 @@ describe('Chunker', () => {
   // Known limitation, reported: a short buffer (< 150 words) followed by a paragraph whose first
   // sentence is enormous is merged into one chunk above the 350-word maximum, because splitAtWords
   // always keeps the first sentence whole. Real prose rarely has 200+-word sentences.
-  it.fails('stays under the maximum when a short buffer is followed by one very long sentence', () => {
+  it('stays under the maximum when a short buffer is followed by one very long sentence', () => {
     const w = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${p}${i}`).join(' ') + '.';
     const chunks = run([
       { type: 'para', text: w('a', 100), page: null },
@@ -177,7 +177,7 @@ describe('displayHeading', () => {
 
   // Reported: a Roman numeral followed by punctuation is not recognised ("CHAPTER IV. THE TUDORS"
   // becomes "Chapter Iv. the Tudors").
-  it.fails('keeps Roman numerals upper-case when punctuation follows them', () => {
+  it('keeps Roman numerals upper-case when punctuation follows them', () => {
     expect(displayHeading('CHAPTER IV. THE TUDORS')).toBe('Chapter IV. The Tudors');
   });
 });

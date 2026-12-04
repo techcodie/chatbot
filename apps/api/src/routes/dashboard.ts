@@ -419,6 +419,14 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
   });
 
   // ------------------------------------------------------------------ FAQs
+  /** A category id from the request, accepted only when it belongs to this bot. */
+  async function botCategory(botId: string, v: unknown): Promise<string | null> {
+    if (!v || typeof v !== 'string' || !isUuid(v)) return null;
+    const [c] = await sql`SELECT 1 FROM categories WHERE id = ${v} AND bot_id = ${botId} AND deleted_at IS NULL`;
+    if (!c) throw new HttpError(400, 'That category does not belong to this assistant.');
+    return v;
+  }
+
   async function embedQuestion(q: string): Promise<string | null> {
     if (!models.ready('embed')) return null;
     const [v] = await models.embed([q], 'query');
@@ -440,7 +448,7 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     const question = cleanStr(body.question, 300);
     const answer = cleanStr(body.answer, 4000);
     if (!question || !answer) throw new HttpError(400, 'Write both the question and the answer.');
-    const cat = body.categoryId && isUuid(body.categoryId) ? body.categoryId : null;
+    const cat = await botCategory(bot.id, body.categoryId);
     const origin = body.origin === 'gap' ? 'gap' : 'manual';
     const [row] = await sql<{ id: string }[]>`
       INSERT INTO faqs (workspace_id, bot_id, category_id, question, answer, origin, question_norm, embedding)
@@ -461,7 +469,7 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     if (!f) throw new HttpError(404, 'FAQ not found.');
     const question = cleanStr(body.question, 300) || f.question;
     const answer = cleanStr(body.answer, 4000) || f.answer;
-    const cat = body.categoryId === undefined ? f.category_id : body.categoryId && isUuid(body.categoryId) ? body.categoryId : null;
+    const cat = body.categoryId === undefined ? f.category_id : await botCategory(f.bot_id, body.categoryId);
     const emb = question !== f.question ? await embedQuestion(question) : undefined;
     if (emb !== undefined) {
       await sql`UPDATE faqs SET question = ${question}, answer = ${answer}, category_id = ${cat}, question_norm = ${normalizeQuestion(question)}, embedding = ${emb}, updated_at = now() WHERE id = ${id}`;

@@ -129,7 +129,9 @@ export async function ask(ctx: AskContext, call: AskCall): Promise<AskResponse> 
       thresholds: THRESHOLDS,
       trace: true,
     });
-    if (!loaded.processing) cachePut(key, result);
+    // Answers made while a model is still loading (or has failed) are weaker: never keep them.
+    const fullStrength = ctx.models.ready('embed') && ctx.models.ready('rerank') && ctx.models.ready('qa');
+    if (!loaded.processing && fullStrength) cachePut(key, result);
   }
   const cats = await categoryRefs(sql, call.botId);
   const ms = Math.round(performance.now() - t0);

@@ -171,14 +171,19 @@ export async function pruneCommonTerms(sql: Sql, fileIds: string[], terms: strin
   return kept.length ? kept : terms;
 }
 
-export function buildTsQuery(terms: string[], syn: Map<string, string[]>): string {
+/** One tsquery group per question word: the word or any of its synonyms. */
+export function buildTsGroups(terms: string[], syn: Map<string, string[]>): string[] {
   const groups: string[] = [];
   for (const t of terms) {
     const alts = [t, ...(syn.get(t) ?? [])].map(tsTerm).filter((x): x is string => !!x);
     if (!alts.length) continue;
     groups.push(alts.length === 1 ? alts[0]! : `(${alts.join(' | ')})`);
   }
-  return groups.join(' | ');
+  return [...new Set(groups)];
+}
+
+export function buildTsQuery(terms: string[], syn: Map<string, string[]>): string {
+  return buildTsGroups(terms, syn).join(' | ');
 }
 
 function scopeFiles(scope: BotScope, categoryId: string | null | undefined): string[] {
@@ -210,15 +215,17 @@ export function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
   const m = a.length;
   const n = b.length;
+  // Optimal string alignment distance: insert, delete, substitute, or swap two neighbouring letters.
+  let prev2: number[] = [];
   let prev = Array.from({ length: n + 1 }, (_, j) => j);
   for (let i = 1; i <= m; i++) {
     const cur = [i];
     for (let j = 1; j <= n; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + cost);
-      // Transposition (Damerau).
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j]!, (prev[j - 1] ?? 0) - cost + 1);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j]!, prev2[j - 2]! + 1);
     }
+    prev2 = prev;
     prev = cur;
   }
   return prev[n]!;
@@ -272,6 +279,16 @@ export function headingAt(text: string, offset: number, chunkHeading: string | n
 }
 
 /** Drops heading lines at the start of an excerpt: the card shows the heading separately. */
+/** A spreadsheet row as one readable line for the re-ranker: the sheet's title, then "Column: value" pairs. */
+export function rowForReading(title: string, text: string): string {
+  const cells = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => l.replace(/[.;]+$/, ''));
+  return `${title}: ${cells.join('. ')}.`;
+}
+
 function stripLeadingHeadings(excerpt: string): string {
   let out = excerpt;
   for (let i = 0; i < 3; i++) {
@@ -414,12 +431,17 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
   let faqRows: FaqRow[] = [];
   if (stages.faq) {
     const tf = now();
+    // FAQs saved while the embedding model was down have no vector yet: those still match by wording.
     faqRows = qvec
       ? await sql<FaqRow[]>`
-          SELECT id, question, answer, category_id, 1 - (embedding <=> ${toVector(qvec)}::vector) AS sim, similarity(question_norm, ${normalized}) AS trgm
-          FROM faqs WHERE bot_id = ${scope.botId} AND deleted_at IS NULL AND embedding IS NOT NULL
+          SELECT id, question, answer, category_id,
+                 CASE WHEN embedding IS NULL THEN NULL ELSE 1 - (embedding <=> ${toVector(qvec)}::vector) END AS sim,
+                 similarity(question_norm, ${normalized}) AS trgm
+          FROM faqs WHERE bot_id = ${scope.botId} AND deleted_at IS NULL
+            AND (embedding IS NOT NULL OR question_norm % ${normalized})
             AND (${categoryId}::uuid IS NULL OR category_id IS NULL OR category_id = ${categoryId}::uuid)
-          ORDER BY embedding <=> ${toVector(qvec)}::vector LIMIT 6`
+          ORDER BY CASE WHEN embedding IS NULL THEN 1 - similarity(question_norm, ${normalized}) ELSE embedding <=> ${toVector(qvec)}::vector END
+          LIMIT 6`
       : await sql<FaqRow[]>`
           SELECT id, question, answer, category_id, NULL::float8 AS sim, similarity(question_norm, ${normalized}) AS trgm
           FROM faqs WHERE bot_id = ${scope.botId} AND deleted_at IS NULL AND question_norm % ${normalized}
@@ -477,13 +499,17 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
     // Off by default: on the eval it lifted keyword recall@5 (50% → 61%) but lowered final accuracy (see DECISIONS.md).
     const kept = process.env.SUTRA_PRUNE === '1' ? await pruneCommonTerms(sql, files, fixedTerms) : fixedTerms;
     dropped = fixedTerms.filter((t) => !kept.includes(t));
-    const tsq = buildTsQuery(kept, syn);
+    const groups = buildTsGroups(kept, syn);
+    const tsq = groups.join(' | ');
     if (tsq) {
-      const rows = await sql<{ id: number; rank: number }[]>`
-        SELECT c.id, ts_rank_cd(c.tsv, q, 1) AS rank
+      // Passages containing more of the question's distinct words come first ("silk dupatta price"
+      // beats a page that says "silk" twenty times); cover density orders passages within each level.
+      const rows = await sql<{ id: number; rank: number; hits: number }[]>`
+        WITH g AS MATERIALIZED (SELECT to_tsquery('english', x) AS gq FROM unnest(${groups}::text[]) AS x)
+        SELECT c.id, ts_rank_cd(c.tsv, q, 1) AS rank, (SELECT count(*) FROM g WHERE c.tsv @@ g.gq)::int AS hits
         FROM chunks c, to_tsquery('english', ${tsq}) q
         WHERE c.file_id = ANY(${files}::uuid[]) AND c.tsv @@ q
-        ORDER BY rank DESC LIMIT 50`;
+        ORDER BY hits DESC, rank DESC LIMIT 50`;
       kwIds.push(...rows);
     }
     timings.keyword = now() - tk;
@@ -555,7 +581,13 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
       const ranges: [number, number][] = d.chunk_kind === 'row' ? [[0, d.text.length]] : sentenceWindows(d.text);
       for (const r of ranges) {
         // Each window carries the section heading in force where it starts ("Candle Wax"), not the chunk's first heading.
-        const h = d.chunk_kind === 'row' || process.env.SUTRA_WINDOW_HEADING === 'chunk' ? d.heading : headingAt(d.text, r[0] + 1, d.heading);
+        if (d.chunk_kind === 'row') {
+          // A row is read whole as one line ("Price List: Item: Silk dupatta. Price (₹): 4500. …"); its
+          // short "Column: value" lines are not headings and must not be stripped.
+          pairs.push({ id: c.id, range: r, text: rowForReading(d.title, d.text) });
+          continue;
+        }
+        const h = process.env.SUTRA_WINDOW_HEADING === 'chunk' ? d.heading : headingAt(d.text, r[0] + 1, d.heading);
         pairs.push({ id: c.id, range: r, text: (h ? `${h}. ` : '') + stripLeadingHeadings(d.text.slice(r[0], r[1])) });
       }
     }
@@ -601,18 +633,24 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
   let confidence: Confidence = 'none';
   const lead = top[0];
   if (lead) {
+    // Judge by the stages that actually ran: with the models down, only keyword search did.
+    const vectorRan = stages.vector && qvec !== null;
     if (stages.rerank && lead.rerank !== null) {
       topScore = lead.rerank;
       confidence = topScore >= th.rerankSure ? 'sure' : topScore >= th.rerankPartial ? 'partial' : 'none';
-    } else if (stages.vector && stages.keyword) {
+    } else if (vectorRan && stages.keyword) {
       topScore = lead.fused;
       confidence = topScore >= th.fusedSure ? 'sure' : topScore >= th.fusedPartial ? 'partial' : 'none';
-    } else if (stages.vector) {
+    } else if (vectorRan) {
       topScore = lead.vectorRank !== null ? 1 - (vecIds[lead.vectorRank - 1]?.dist ?? 1) : 0;
       confidence = topScore >= 0.8 ? 'sure' : topScore >= 0.72 ? 'partial' : 'none';
     } else {
       topScore = lead.keywordScore;
-      confidence = topScore >= th.keywordSure ? 'sure' : topScore >= th.keywordPartial ? 'partial' : 'none';
+      // Models down (vectors were wanted but could not run): keyword matches are still shown, as
+      // "partly sure", above a low bar; the eval-calibrated keyword-only bar abstains almost always.
+      const degraded = stages.vector && !vectorRan;
+      const partialBar = degraded ? Math.min(th.keywordPartial, DEFAULT_THRESHOLDS.keywordPartial) : th.keywordPartial;
+      confidence = topScore >= th.keywordSure ? 'sure' : topScore >= partialBar ? 'partial' : 'none';
     }
   }
 

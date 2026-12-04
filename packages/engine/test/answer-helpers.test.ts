@@ -136,7 +136,7 @@ describe('levenshtein', () => {
 
   // Reported bug: the transposition step uses the previous row's diagonal (d[i-1][j-1]) instead of
   // d[i-2][j-2], so some distances come out too small. "aba" -> "bab" needs two edits.
-  it.fails('never under-counts: "aba" and "bab" are two edits apart', () => {
+  it('never under-counts: "aba" and "bab" are two edits apart', () => {
     expect(levenshtein('aba', 'bab')).toBe(2);
   });
 });

@@ -33,8 +33,14 @@ export function detectSteps(text: string): string[] | null {
   }
   if (items.length >= 2) return items.slice(0, 10);
   // Inline numbering: "(1) Soak the cloth. (2) Rinse."
-  const inline = text.split(/\s*\((\d{1,2})\)\s+/).filter((_, i) => i % 2 === 0).map((s) => s.trim()).filter(Boolean);
-  if (inline.length >= 3 && /\(1\)/.test(text) && /\(2\)/.test(text)) return inline.slice(1, 11).map((s) => cleanDisplay(s));
+  // split() keeps the captured numbers at odd positions; even positions are the text before "(1)" and each step.
+  const inline = text
+    .split(/\s*\((\d{1,2})\)\s+/)
+    .filter((_, i) => i % 2 === 0)
+    .slice(1)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (inline.length >= 2 && /\(1\)/.test(text) && /\(2\)/.test(text)) return inline.slice(0, 10).map((s) => cleanDisplay(s));
   // Sequence words across sentences.
   const sentences = sentenceSpans(text).map(([a, b]) => text.slice(a, b).trim());
   const seq = sentences.filter((s) => /^(first|firstly|second|secondly|then|next|after that|afterwards|finally|lastly)\b/i.test(s));
@@ -70,7 +76,7 @@ export function listAround(full: string, excerpt: string): string[] | null {
 /** "X is/means …" in the sentence that holds the answer. */
 export function detectDefinition(sentence: string): { term: string; meaning: string } | null {
   const s = cleanDisplay(sentence).trim();
-  const m = /^(?:the\s+|an?\s+)?([A-Za-z][\w'’-]*(?:\s+[A-Za-z][\w'’-]*){0,4}),?\s+(?:is|are|was|were|means|meant|refers to|is called|is known as)\s+(?:a|an|the)?\s*(.{12,280})$/i.exec(s);
+  const m = /^(?:the\s+|an?\s+)?([A-Za-z][\w'’-]*(?:\s+[A-Za-z][\w'’-]*){0,4}),?\s+(?:is|are|was|were|means|meant|refers to|is called|is known as)\s+(?:(?:a|an|the)\s+)?(.{12,280})$/i.exec(s);
   if (!m) return null;
   const term = m[1]!.trim();
   if (/^(it|this|that|there|they|he|she|which|what|who|one|these|those)$/i.test(term)) return null;

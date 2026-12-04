@@ -13,6 +13,11 @@ One line per decision: the choice, why, and what was rejected.
 - **Docker services on the default bridge network** (`network_mode: bridge`): Docker on this Mac has no free address pools for a new network. Rejected: pruning other projects' networks (not ours to touch).
 - **API runs TypeScript through `tsx`** in development and in the one-command start, rather than a bundled build: transformers.js and pdf.js load files dynamically and bundle poorly. Rejected: esbuild bundle of the API.
 
+- **Next.js helper files are switched off** (`agentRules: false`, `experimental.agentUpgrade: false`): `next dev` would otherwise write an AGENTS.md into the app folder.
+- **Fastify's URL-parameter limit is 2,048 characters**: signed source-viewer tokens carry the excerpt to highlight and are ~550 characters; the default 100 returned 414.
+- **The pdf.js worker is copied into `apps/web/public` at start** (`scripts/copy-pdf-worker.mjs`, run by `pnpm sutra up` and the web app's pre-scripts) so the source viewer loads it from the same origin; it is not committed.
+- **The `/design` page's chart specimens use example values, labelled "(example)"**; every number in the dashboard comes from the API.
+
 ## Storage
 - **Text is stored once, as ordered chunks.** Chunks tile each document's text without overlap; the "extracted text" is the concatenation of a file's chunks (lz4-compressed column). Rejected: a second full-text column (would store every word twice).
 - **The chunks table is the embedding cache.** Before embedding, look up existing chunks with the same `text_hash` (same workspace or the library) and reuse their vector. Rejected: a separate cache table (stores each vector twice).
@@ -31,3 +36,8 @@ One line per decision: the choice, why, and what was rejected.
 - **Common-word pruning for keyword search is off by default** (`SUTRA_PRUNE=1` turns it on). It drops question words that are 15× more frequent in the bot's documents than the rarest question word. Measured: keyword recall@5 50.0% → 60.6%, but final accuracy 80.0% → 78.8% and cross-validated 76.3% → 66.3%. The final answer matters more than the first stage.
 - **Sample bot's publishable key is fixed** (`pk_live_costumeatelier0demo`) so `demo-site/index.html` embeds it as-is. Publishable keys are public by design and locked to allowed domains.
 - **CLI tools and servers exit by letting the event loop drain** after releasing model sessions: `process.exit()` makes onnxruntime-node 1.21 abort on macOS (exit code 134, measured), a natural exit returns 0.
+- **Keyword search ranks by how many of the question's distinct words a passage contains, then by cover density** (`ts_rank_cd`). With plain OR'ed terms, long library pages that repeat "silk" outranked the price-list row "Silk dupatta … ₹4,500" (keyword rank 23). Measured on the eval: keyword recall@5 50.0% → 83.3%, keyword-only accuracy 22.5% → 58.8%, final accuracy 80.0% → 82.5% (cross-validated 76.3% → 78.8%); p95 single-question latency 550 → 691 ms.
+- **With the models down, keyword matches are shown as "partly sure" above a low bar** (ts_rank_cd ≥ 0.02) instead of the eval-calibrated keyword-only bar, which abstains on most questions; the brief requires keyword search to keep working. Confidence is judged by the stages that actually ran, not the ones requested.
+- **Answers are cached only when all three answer models are loaded.** An answer made while the re-ranker was still loading was weaker and stayed cached until the documents changed.
+- **The crawler checks addresses at connect time** (a `lookup` hook on Node's http/https request) and decodes every IPv6 spelling of an IPv4 address (`::ffff:7f00:1`, NAT64, IPv4-compatible) before refusing private networks; every redirect hop is checked, robots.txt included. Found by the tests: `[::ffff:127.0.0.1]` used to get through.
+- **FAQ categories must belong to the FAQ's assistant** (dashboard and REST), checked on create and edit.

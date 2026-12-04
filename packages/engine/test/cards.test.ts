@@ -38,7 +38,7 @@ describe('detectSteps', () => {
 
   // Reported bug: when the text starts with "(1)" the first step is dropped, because the empty
   // segment before "(1)" is filtered out and then slice(1) removes the real first step too.
-  it.fails('keeps the first step when the text starts with "(1)"', () => {
+  it('keeps the first step when the text starts with "(1)"', () => {
     expect(detectSteps('(1) Soak the cloth (2) Rinse it (3) Dry it')).toEqual(['Soak the cloth', 'Rinse it', 'Dry it']);
   });
 

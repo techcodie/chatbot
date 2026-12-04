@@ -1,9 +1,9 @@
 {
-  "rerankSure": 8.7733,
-  "rerankPartial": -1.4761,
+  "rerankSure": 8.7631,
+  "rerankPartial": -2.2162,
   "spanMin": 0,
-  "fusedSure": 999,
-  "fusedPartial": 0.0311,
-  "keywordSure": 2.2561,
-  "keywordPartial": 1.9815
+  "fusedSure": 0.0328,
+  "fusedPartial": 0.032,
+  "keywordSure": 1.5808,
+  "keywordPartial": 0.5588
 }

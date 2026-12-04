@@ -25,3 +25,4 @@ apps/api/public/widget.js.map
 apps/web/AGENTS.md
 apps/web/next-env.d.ts
 apps/web/public/pdf.worker.min.mjs
+apps/api/public/

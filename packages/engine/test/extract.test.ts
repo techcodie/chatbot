@@ -143,7 +143,7 @@ describe('isPrivateAddress', () => {
   // Reported security bug (SSRF): the URL parser rewrites http://[::ffff:127.0.0.1]/ to the hex form
   // [::ffff:7f00:1], which isPrivateAddress does not recognise, so the crawler would fetch loopback
   // (or 169.254.169.254 as [::ffff:a9fe:a9fe]) even though private addresses are meant to be refused.
-  it.fails('blocks IPv4-mapped IPv6 in the hex form the URL parser produces', () => {
+  it('blocks IPv4-mapped IPv6 in the hex form the URL parser produces', () => {
     const host = new URL('http://[::ffff:127.0.0.1]:4800/').hostname.replace(/^\[|\]$/g, '');
     expect(host).toBe('::ffff:7f00:1');
     expect(isPrivateAddress(host)).toBe(true);

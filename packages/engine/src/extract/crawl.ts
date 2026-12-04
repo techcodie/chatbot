@@ -1,10 +1,34 @@
-import { lookup } from 'node:dns/promises';
+import { lookup as dnsLookupCb, type LookupAddress } from 'node:dns';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import http from 'node:http';
+import https from 'node:https';
+import type { LookupFunction } from 'node:net';
 import { createWriteStream } from 'node:fs';
 import { isIP } from 'node:net';
 import { once } from 'node:events';
 import { ExtractError, LIMITS } from './types';
 
-/** True for loopback, private, link-local, CGNAT, multicast and other non-public addresses. */
+/** Expands an IPv6 address to 8 hextets (an embedded dotted IPv4 tail counts as two). Null if malformed. */
+function ipv6Hextets(ip: string): number[] | null {
+  let v = ip.toLowerCase().replace(/%.*$/, '');
+  const dotted = /(\d+\.\d+\.\d+\.\d+)$/.exec(v);
+  if (dotted?.[1]) {
+    const q = dotted[1].split('.').map(Number);
+    if (q.length !== 4 || q.some((n) => !(n >= 0 && n <= 255))) return null;
+    v = v.slice(0, -dotted[1].length) + `${((q[0]! << 8) | q[1]!).toString(16)}:${((q[2]! << 8) | q[3]!).toString(16)}`;
+  }
+  const halves = v.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? head.length !== 8 : missing < 1) return null;
+  const parts = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...tail];
+  const out = parts.map((h) => (/^[0-9a-f]{1,4}$/.test(h) ? parseInt(h, 16) : NaN));
+  return out.length === 8 && out.every((n) => Number.isFinite(n)) ? out : null;
+}
+
+/** True for loopback, private, link-local, CGNAT, multicast and other non-public addresses, in any spelling. */
 export function isPrivateAddress(ip: string): boolean {
   if (isIP(ip) === 4) {
     const p = ip.split('.').map(Number) as [number, number, number, number];
@@ -15,11 +39,22 @@ export function isPrivateAddress(ip: string): boolean {
       a >= 224
     );
   }
-  const v = ip.toLowerCase();
-  if (v === '::1' || v === '::') return true;
-  if (v.startsWith('fe80') || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('ff')) return true;
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v);
-  if (mapped?.[1]) return isPrivateAddress(mapped[1]);
+  const h = ipv6Hextets(ip);
+  if (!h) return true; // unparseable: refuse
+  const v4 = () => `${h[6]! >> 8}.${h[6]! & 255}.${h[7]! >> 8}.${h[7]! & 255}`;
+  const zeros = (n: number) => h.slice(0, n).every((x) => x === 0);
+  // ::, ::1 and IPv4-compatible ::a.b.c.d
+  if (zeros(6)) return h[6] === 0 && h[7]! <= 1 ? true : isPrivateAddress(v4());
+  // IPv4-mapped ::ffff:a.b.c.d (also written ::ffff:7f00:1) and SIIT ::ffff:0:a.b.c.d
+  if (zeros(5) && h[5] === 0xffff) return isPrivateAddress(v4());
+  if (zeros(4) && h[4] === 0xffff && h[5] === 0) return isPrivateAddress(v4());
+  // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
+  if (h[0] === 0x64 && h[1] === 0xff9b) return isPrivateAddress(v4());
+  const first = h[0]!;
+  if ((first & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
+  if ((first & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+  if ((first & 0xff00) === 0xff00) return true; // multicast
+  if (first === 0x2001 && h[1] === 0x0db8) return true; // documentation
   return false;
 }
 
@@ -27,63 +62,113 @@ async function assertPublic(url: URL, allowPrivate: boolean): Promise<void> {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new ExtractError('bad protocol', 'Only http and https web addresses can be read.');
   if (allowPrivate) return;
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+  const addrs = isIP(host) ? [{ address: host }] : await dnsLookup(host, { all: true });
   if (!addrs.length || addrs.some((a) => isPrivateAddress(a.address))) {
     throw new ExtractError(`blocked private address ${host}`, 'That address points to a private network, so Sutra will not read it.');
+  }
+}
+
+/**
+ * DNS lookup used for the actual connection: refuses private addresses at connect time, so a
+ * name that resolves differently the second time (DNS rebinding) cannot reach the private network.
+ */
+function guardedLookup(allowPrivate: boolean): LookupFunction {
+  return (hostname, options, callback) => {
+    dnsLookupCb(hostname, { ...options, all: true }, (err, addresses) => {
+      if (err) return callback(err, '', 4);
+      const list = (addresses as unknown as LookupAddress[]).filter((a) => allowPrivate || !isPrivateAddress(a.address));
+      if (!list.length) return callback(Object.assign(new Error(`blocked private address ${hostname}`), { code: 'EPRIVATE' }), '', 4);
+      if ((options as { all?: boolean }).all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, list);
+      callback(null, list[0]!.address, list[0]!.family);
+    });
+  };
+}
+
+interface Got {
+  status: number;
+  location: string | null;
+  type: string;
+  body: Buffer;
+}
+
+/** One GET without following redirects, with a time limit, a size limit and the connect-time address guard. */
+function getOnce(url: URL, opts: { allowPrivate: boolean; accept: string; maxBytes: number; timeoutMs: number; signal?: AbortSignal }): Promise<Got> {
+  return new Promise((resolve, reject) => {
+    const mod = url.protocol === 'https:' ? https : http;
+    const req = mod.request(
+      url,
+      {
+        method: 'GET',
+        headers: { 'user-agent': 'SutraBot/0.1 (+document reader)', accept: opts.accept },
+        lookup: guardedLookup(opts.allowPrivate),
+        timeout: opts.timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        let total = 0;
+        res.on('data', (c: Buffer) => {
+          total += c.length;
+          if (total > opts.maxBytes) {
+            res.destroy();
+            return;
+          }
+          chunks.push(c);
+        });
+        const done = () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            location: typeof res.headers.location === 'string' ? res.headers.location : null,
+            type: String(res.headers['content-type'] ?? ''),
+            body: Buffer.concat(chunks),
+          });
+        res.on('end', done);
+        res.on('close', done);
+        res.on('error', reject);
+      },
+    );
+    const timer = setTimeout(() => req.destroy(new Error('timeout')), opts.timeoutMs);
+    const onAbort = () => req.destroy(new Error('aborted'));
+    opts.signal?.addEventListener('abort', onAbort, { once: true });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    req.on('close', () => {
+      clearTimeout(timer);
+      opts.signal?.removeEventListener('abort', onAbort);
+    });
+    req.end();
+  });
+}
+
+/** GET with up to 5 redirects, checking every hop. */
+async function safeGet(url: URL, opts: { allowPrivate: boolean; accept: string; maxBytes: number; timeoutMs: number; signal?: AbortSignal }): Promise<{ url: URL; got: Got } | null> {
+  let current = url;
+  for (let hop = 0; hop < 5; hop++) {
+    await assertPublic(current, opts.allowPrivate);
+    const got = await getOnce(current, opts);
+    if (got.status >= 300 && got.status < 400) {
+      if (!got.location) return null;
+      current = new URL(got.location, current);
+      continue;
+    }
+    return { url: current, got };
+  }
+  return null;
+}
+
+async function fetchLimited(url: URL, allowPrivate: boolean, signal?: AbortSignal): Promise<{ url: URL; html: string } | null> {
+  try {
+    const r = await safeGet(url, { allowPrivate, accept: 'text/html,application/xhtml+xml', maxBytes: LIMITS.crawlMaxPageBytes, timeoutMs: 10_000, signal });
+    if (!r || r.got.status < 200 || r.got.status >= 300) return null;
+    if (!/text\/html|application\/xhtml/.test(r.got.type)) return null;
+    return { url: r.url, html: r.got.body.toString('utf8') };
+  } catch {
+    return null;
   }
 }
 
 function sameSite(a: URL, b: URL): boolean {
   const strip = (h: string) => h.replace(/^www\./, '');
   return strip(a.hostname) === strip(b.hostname);
-}
-
-async function fetchLimited(url: URL, allowPrivate: boolean, signal?: AbortSignal): Promise<{ url: URL; html: string } | null> {
-  let current = url;
-  for (let hop = 0; hop < 5; hop++) {
-    await assertPublic(current, allowPrivate);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10_000);
-    const onAbort = () => ctrl.abort();
-    signal?.addEventListener('abort', onAbort);
-    try {
-      const res = await fetch(current, {
-        redirect: 'manual',
-        signal: ctrl.signal,
-        headers: { 'user-agent': 'SutraBot/0.1 (+document reader)', accept: 'text/html,application/xhtml+xml' },
-      });
-      if (res.status >= 300 && res.status < 400) {
-        const loc = res.headers.get('location');
-        if (!loc) return null;
-        current = new URL(loc, current);
-        continue;
-      }
-      if (!res.ok) return null;
-      const type = res.headers.get('content-type') ?? '';
-      if (!/text\/html|application\/xhtml/.test(type)) return null;
-      const reader = res.body?.getReader();
-      if (!reader) return null;
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        total += value.length;
-        if (total > LIMITS.crawlMaxPageBytes) {
-          await reader.cancel();
-          break;
-        }
-        chunks.push(value);
-      }
-      return { url: current, html: Buffer.concat(chunks).toString('utf8') };
-    } catch {
-      return null;
-    } finally {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-    }
-  }
-  return null;
 }
 
 function robotsDisallows(robots: string): string[] {
@@ -186,18 +271,9 @@ export async function crawlSite(
 
 async function fetchText(url: URL, allowPrivate: boolean, signal?: AbortSignal): Promise<string | null> {
   try {
-    await assertPublic(url, allowPrivate);
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
-    signal?.addEventListener('abort', () => ctrl.abort());
-    try {
-      const res = await fetch(url, { signal: ctrl.signal, redirect: 'follow' });
-      if (!res.ok) return null;
-      const t = await res.text();
-      return t.slice(0, 200_000);
-    } finally {
-      clearTimeout(timer);
-    }
+    const r = await safeGet(url, { allowPrivate, accept: 'text/plain', maxBytes: 200_000, timeoutMs: 5000, signal });
+    if (!r || r.got.status < 200 || r.got.status >= 300) return null;
+    return r.got.body.toString('utf8');
   } catch {
     return null;
   }
