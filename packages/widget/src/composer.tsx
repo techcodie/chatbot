@@ -179,11 +179,13 @@ export function Composer(p: {
           ? 'Listening…'
           : 'Listening… ask your question';
 
+  const ctx = !!(p.category || p.follow || p.categories.length > 0);
+  const jump = !!p.onJump && !shown;
   return (
-    <div class="composer">
+    <div class={`composer${ctx && jump ? ' jump-row' : ''}`}>
       {p.toast}
-      {p.onJump && !shown && (
-        <button type="button" class="jump" aria-label="Jump to the latest answer" title="Latest answer" onClick={p.onJump}>
+      {jump && (
+        <button type="button" class="jump" aria-label="Jump to the latest answer" title="Latest answer" onClick={() => p.onJump?.()}>
           <Icon name="down" size={18} />
         </button>
       )}
@@ -212,7 +214,7 @@ export function Composer(p: {
           ))}
         </ul>
       )}
-      {(p.category || p.follow || p.categories.length > 0) && (
+      {ctx && (
         <div class={`ctx${p.follow || p.category ? ' one' : ''}`}>
           {p.categories.length > 0 && !listening && <Picker items={p.categories} onPick={p.onCategory} />}
           {p.follow && (

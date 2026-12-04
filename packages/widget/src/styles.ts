@@ -308,7 +308,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .contact a,.contact span{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--text);font-weight:600;font-size:calc(14px*var(--s,1));overflow-wrap:anywhere}
 .ci{width:32px;height:32px;border-radius:calc(var(--r-btn) - 2px);display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-strong);flex:none}
 /* the card's foot: its source as a citation on the left, the quiet actions on the right */
-.cf{display:flex;align-items:center;gap:6px;margin:12px -6px 0 0;min-width:0}
+/* when the citation and the actions do not fit side by side, the actions take a row of their own under it, so the
+   citation is read whole rather than cut */
+.cf{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:12px -6px 0 0;min-width:0}
 .cf .sc{display:inline-flex;align-items:center;gap:7px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:var(--r-btn);padding:5px 9px 5px 7px;font:500 var(--fs-sm)/1.25 var(--sans);color:var(--muted);transition:border-color var(--t1),color var(--t1)}
 .cf button.sc:hover{border-color:var(--accent-line2);color:var(--text)}
 .dot{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
@@ -391,6 +393,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 /* jump to the latest answer: a dark disc that stands off the cards, at the column's right edge over the chip row */
 .composer .jump{position:absolute;right:18px;top:-22px;width:36px;height:36px;border-radius:50%;border:0;background:var(--text);color:var(--bg);display:grid;place-items:center;padding:0;box-shadow:var(--e2);z-index:4;animation:pop var(--t2) var(--out) both}
 .page .composer .jump{right:max(24px,calc(50% - 360px))}
+/* with a context row, the button takes that row's right end, on the box's own ground and never over an answer */
+.composer.jump-row .jump{top:20px}
+.jump-row .ctx{margin-right:48px}
 /* thumbs and card actions big enough for a finger on touch screens */
 @media (pointer:coarse){.fb .ib,.acts .ib,.rail .rx{width:36px;height:36px}.fb,.acts{gap:4px}}
 /* 16px text in fields on touch screens: iOS Safari zooms the whole page into anything smaller */
