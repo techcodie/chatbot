@@ -48,4 +48,6 @@ export const limits = {
   handoff: new RateLimiter(6, 3),
   transcribe: new RateLimiter(20, 10),
   suggest: new RateLimiter(240, 60),
+  /** "Match my website", per workspace: each scan fetches a page, its stylesheets and an icon from the web. */
+  brandScan: new RateLimiter(6, 6),
 };

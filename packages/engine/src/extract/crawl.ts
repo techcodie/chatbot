@@ -84,16 +84,28 @@ function guardedLookup(allowPrivate: boolean): LookupFunction {
   };
 }
 
-interface Got {
+export interface Got {
   status: number;
   location: string | null;
   type: string;
   body: Buffer;
+  /** The response was longer than maxBytes: `body` holds only its start, so a caller can refuse it. */
+  truncated: boolean;
+}
+
+export interface GetOptions {
+  allowPrivate: boolean;
+  accept: string;
+  maxBytes: number;
+  timeoutMs: number;
+  signal?: AbortSignal;
 }
 
 /** One GET without following redirects, with a time limit, a size limit and the connect-time address guard. */
-function getOnce(url: URL, opts: { allowPrivate: boolean; accept: string; maxBytes: number; timeoutMs: number; signal?: AbortSignal }): Promise<Got> {
+function getOnce(url: URL, opts: GetOptions): Promise<Got> {
   return new Promise((resolve, reject) => {
+    // A signal that is already aborted never calls the listener added below, so the request would run to its own time limit.
+    if (opts.signal?.aborted) return reject(new Error('aborted'));
     const mod = url.protocol === 'https:' ? https : http;
     const req = mod.request(
       url,
@@ -106,9 +118,11 @@ function getOnce(url: URL, opts: { allowPrivate: boolean; accept: string; maxByt
       (res) => {
         const chunks: Buffer[] = [];
         let total = 0;
+        let truncated = false;
         res.on('data', (c: Buffer) => {
           total += c.length;
           if (total > opts.maxBytes) {
+            truncated = true;
             res.destroy();
             return;
           }
@@ -120,6 +134,7 @@ function getOnce(url: URL, opts: { allowPrivate: boolean; accept: string; maxByt
             location: typeof res.headers.location === 'string' ? res.headers.location : null,
             type: String(res.headers['content-type'] ?? ''),
             body: Buffer.concat(chunks),
+            truncated,
           });
         res.on('end', done);
         res.on('close', done);
@@ -139,10 +154,15 @@ function getOnce(url: URL, opts: { allowPrivate: boolean; accept: string; maxByt
   });
 }
 
-/** GET with up to 5 redirects, checking every hop. */
-async function safeGet(url: URL, opts: { allowPrivate: boolean; accept: string; maxBytes: number; timeoutMs: number; signal?: AbortSignal }): Promise<{ url: URL; got: Got } | null> {
+/**
+ * GET with up to 5 redirects, checking every hop. Null when the redirects run out or point nowhere.
+ * Also used by the brand scan (../brand.ts) for a page and its stylesheets, manifest and icon.
+ */
+export async function safeGet(url: URL, opts: GetOptions): Promise<{ url: URL; got: Got } | null> {
   let current = url;
   for (let hop = 0; hop < 5; hop++) {
+    // The caller's deadline may pass between hops: stop rather than start another request.
+    opts.signal?.throwIfAborted();
     await assertPublic(current, opts.allowPrivate);
     const got = await getOnce(current, opts);
     if (got.status >= 300 && got.status < 400) {

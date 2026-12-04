@@ -16,6 +16,7 @@ import type { EventHub } from './events';
 import { readSession } from './lib/auth';
 import { randomToken } from './lib/security';
 import { authRoutes } from './routes/auth';
+import { brandRoutes } from './routes/brand';
 import { dashboardRoutes } from './routes/dashboard';
 import { extraRoutes } from './routes/extras';
 import { healthRoutes } from './routes/health';
@@ -155,6 +156,7 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
   await v1Routes(app, ctx);
   await restRoutes(app, ctx, boss);
   await dashboardRoutes(app, ctx, boss, hub);
+  await brandRoutes(app, ctx);
   await (await import('./routes/uploads')).uploadRoutes(app, ctx, boss);
   await leadRoutes(app, ctx, hub);
   await extraRoutes(app, ctx);
