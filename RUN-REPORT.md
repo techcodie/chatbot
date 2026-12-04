@@ -185,6 +185,7 @@ The reviewer could not confirm these five. I checked each:
 - **The first phone Lighthouse run after a server start scored 74** (TBT 1.38 s, machine load average about 5). The runs after it scored 96–100 (E4).
 - **The AI plugin was tested only against a local mock service.** The Playground's "Why this answer?" does not show its summary.
 - **OCR reads English only** (tesseract `eng`).
+- **A new workspace's type-ahead is nearly empty.** It offers FAQs and questions already answered well, so a fresh sample shop suggests two FAQs for "rent" and nothing for "velv" until visitors have asked (E21). Turning document headings into questions, as the suggestions under an answer already do, would fill it.
 
 ## What to build next
 
@@ -480,16 +481,16 @@ Running 4 tests using 1 worker
   4 passed (12.4s)
 ```
 
-**E7. Services, first commit, API docs page, no explicit any, type check (15:50)**
+**E7. Services, first commit, API docs page, no explicit any, type check (16:37)**
 
 ```
 $ docker ps; git log --reverse | head -1; curl http://localhost:4801/docs/; pnpm check:any
-sutra-postgres-1  pgvector/pgvector:pg16  Up 6 hours (healthy)  127.0.0.1:4810->5432/tcp
-sutra-minio-1  ghcr.io/intikhab49/minio-from-source:RELEASE.2025-10-15T17-29-55Z  Up 6 hours (healthy)  127.0.0.1:4811->9000/tcp, 127.0.0.1:4812->9001/tcp
-sutra-mailpit-1  axllent/mailpit:v1.31.2  Up 6 hours (healthy)  127.0.0.1:4813->1025/tcp, 127.0.0.1:4814->8025/tcp
+sutra-postgres-1  pgvector/pgvector:pg16  Up 3 minutes (healthy)  127.0.0.1:4810->5432/tcp
+sutra-minio-1  ghcr.io/intikhab49/minio-from-source:RELEASE.2025-10-15T17-29-55Z  Up 3 minutes (healthy)  127.0.0.1:4811->9000/tcp, 127.0.0.1:4812->9001/tcp
+sutra-mailpit-1  axllent/mailpit:v1.31.2  Up 3 minutes (healthy)  127.0.0.1:4813->1025/tcp, 127.0.0.1:4814->8025/tcp
 7a84377 2026-12-04 09:47 Scaffold pnpm workspace, Docker services, library books, decisions and checklist
 GET http://localhost:4801/docs/ -> HTTP 200
-No explicit `any` in 141 TypeScript files.
+No explicit `any` in 143 TypeScript files.
 $ pnpm typecheck; echo "exit $?"
 exit 0
 ```
