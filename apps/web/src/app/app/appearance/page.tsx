@@ -134,7 +134,7 @@ export default function AppearancePage() {
                       {p.name}
                       {on && <Check size={14} className="text-accent-text" aria-hidden="true" />}
                     </span>
-                    <span className="mt-0.5 block text-xs text-faint">{p.description}</span>
+                    <span className="mt-0.5 block text-xs text-muted">{p.description}</span>
                   </button>
                 );
               })}

@@ -26,7 +26,7 @@ export function CopySnippet({ code, label = 'Copy snippet', onCopy }: { code: st
           {copied ? 'Copied' : label}
         </button>
       </div>
-      <pre className="overflow-x-auto px-4 py-4 font-mono text-[13px] leading-6">
+      <pre tabIndex={0} role="region" aria-label="Code to copy" className="overflow-x-auto px-4 py-4 font-mono text-[13px] leading-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#e4c27a]">
         <code>{code}</code>
       </pre>
       <span className="sr-only" aria-live="polite">
