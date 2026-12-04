@@ -17,7 +17,7 @@ The first run does the following:
 
 - writes a `.env` with fresh random secrets
 - starts Postgres, MinIO and Mailpit in Docker
-- downloads the models (about 350 MB, once)
+- downloads the models (about 200 MB, once; `du -sh .models` gives 201 MB with Whisper and the OCR language data)
 - reads the library and the sample shop's documents
 - prints these addresses:
 
@@ -47,10 +47,12 @@ No generative AI is involved. Every answer is a passage from the owner's documen
 
 1. **Clean-up.** The question is normalised, spelling is corrected against the words that really occur in this bot's documents, and synonyms are added (built-in ones like *lehenga / ghagra*, plus the owner's own).
 2. **FAQs first.** FAQs are matched by meaning (embeddings) and by wording (trigrams).
-3. **Search.** Keyword search (Postgres full text) and meaning search (pgvector HNSW, bge-small embeddings) each return 50 passages. They are merged with reciprocal rank fusion. Keyword hits that contain more of the question's distinct words rank first.
-4. **Focus.** A cross-encoder (ms-marco MiniLM) re-reads the best 12 passages a few sentences at a time. The best window re-orders the passages and becomes the excerpt that is shown. Spreadsheet rows are read whole. Simple rules prefer contact lines for contact questions and prices for price questions.
+3. **Search.** Keyword search (Postgres full text) and meaning search (pgvector HNSW over half-precision bge-small embeddings) each return 50 passages. They are merged with reciprocal rank fusion. Keyword hits that contain more of the question's distinct words rank first. The vector index is shared by all workspaces, so it is read iteratively until 50 of this assistant's passages are found; the top 50 matches an exact scan (`src/cli/vector-recall.ts`).
+4. **Focus.** A cross-encoder (ms-marco MiniLM) re-reads the best 12 passages a few sentences at a time (windows stop at section headings). The best window re-orders the passages and becomes the excerpt that is shown. Spreadsheet rows are read whole. Simple rules prefer contact lines for contact questions and prices for price questions.
 5. **Confidence.** The assistant says *sure*, *partly sure* or *not found* using thresholds calibrated on the eval set (`eval/thresholds.json`). Questions it cannot answer are logged for the owner to teach.
 6. **Pinpoint.** Extractive QA (distilbert SQuAD) highlights the exact words inside the excerpt.
+
+At a busy moment (four or more answers already being worked out) an answer reads 10 windows instead of 20 and skips the highlights, so it does not queue behind the others. While visitors are being answered, the document reader steps back (on macOS it moves to the efficiency cores; in Docker it has a quarter of the API's CPU weight). With 10 visitors asking back to back, p95 was 874 ms, and 918 ms while a 500-page PDF was being read (RUN-REPORT, quality gates).
 7. **Cards.** The answer is shown as a steps, table, definition or contact card when the passage has that shape.
 
 `pnpm eval` prints the accuracy of each stage; the latest numbers are in RUN-REPORT.md. `pnpm --filter @sutra/api why "question"` explains one answer in the terminal, and **Why this answer?** in the dashboard shows the same trace.
@@ -78,6 +80,18 @@ Originals are stored once per workspace, addressed by their SHA-256. Text is kep
 pnpm test        # unit, storage and API tests, including tenant isolation (vitest)
 pnpm e2e         # Playwright, against a running `pnpm sutra up`
 pnpm typecheck
+pnpm check:any   # no explicit `any` anywhere
+pnpm eval        # accuracy of each answer stage on 80 questions over the library
+```
+
+Measurements, all against a running stack (outputs pasted in RUN-REPORT.md):
+
+```bash
+node scripts/load.mjs --concurrency 10          # /v1/ask latency with 10 visitors (start the API with SUTRA_ANSWER_CACHE=off SUTRA_RATE_LIMITS=off)
+node scripts/heavy-load.mjs                     # the same while a 500-page PDF is read; pages a minute, storage per page
+node scripts/ocr-check.mjs                      # a scanned PDF read by OCR, with its live progress
+node scripts/axe.mjs                            # accessibility of every page and the widget, dark and light
+cd apps/api && node ../../node_modules/tsx/dist/cli.mjs src/cli/vector-recall.ts   # vector search against an exact scan
 ```
 
 ## Documents in this repository
