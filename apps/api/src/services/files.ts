@@ -176,15 +176,25 @@ export async function addDocumentFromPath(
 
 /** Removes a stored file and everything derived from it, once no document references it. */
 export async function gcFile(sql: Sql, store: ObjectStore, fileId: string): Promise<boolean> {
-  const [f] = await sql<{ id: string; workspace_id: string | null; storage_key: string | null; thumb_key: string | null; refs: number }[]>`
-    SELECT f.id, f.workspace_id, f.storage_key, f.thumb_key,
-           (SELECT count(*) FROM documents d WHERE d.file_id = f.id)::int AS refs
-    FROM files f WHERE f.id = ${fileId}`;
-  // The built-in library is shared by everyone and never collected.
-  if (!f || f.refs > 0 || f.workspace_id === null) return false;
+  // The row goes first, and only while no document uses it; its stored objects go only once it is gone. A document
+  // that takes up the same file at that moment (the same bytes uploaded again) then keeps the row and the original,
+  // or fails to save, but never points at a file whose original was deleted. If deleting an object fails, the
+  // hourly housekeeping removes objects that no file knows about. The built-in library (no workspace) is shared by
+  // everyone and never collected.
+  let rows: { storage_key: string | null; thumb_key: string | null }[];
+  try {
+    rows = await sql<{ storage_key: string | null; thumb_key: string | null }[]>`
+      DELETE FROM files f
+      WHERE f.id = ${fileId} AND f.workspace_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = f.id)
+      RETURNING f.storage_key, f.thumb_key`;
+  } catch (err) {
+    if ((err as { code?: string }).code === '23503') return false; // a document took it up in the meantime
+    throw err;
+  }
+  const [f] = rows;
+  if (!f) return false;
   if (f.storage_key) await store.delete(f.storage_key);
   if (f.thumb_key) await store.delete(f.thumb_key);
-  await sql`DELETE FROM files WHERE id = ${fileId} AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.file_id = ${fileId})`;
   return true;
 }
 
