@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2F6B3A">
+  <meta name="color-scheme" content="light">
+  <title>Hariyali Costume Rentals · Festive costumes in every shade of green (sample shop)</title>
+  <meta name="description" content="A second sample shop with a green brand. The Sutra chat assistant on this page takes the website's own colours.">
+  <meta property="og:site_name" content="Hariyali Costume Rentals">
+  <style>
+    /* The brand green is --primary; the dark-mode switch below changes the other colours only. */
+    :root {
+      --primary: #2F6B3A;
+      --paper: #FBF8EE; --surface: #FFFFFF; --ink: #1F2A1C; --muted: #56634F; --rule: #E0E5D2; --leafy: #2F6B3A; --tint: #EAF1E1; --marigold: #8A4A08;
+    }
+    * { box-sizing: border-box; }
+    /* A Google-style family name with system fallbacks: nothing is downloaded. */
+    body { margin: 0; font-family: "Poppins", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; font-size: 16px; line-height: 1.6; color: var(--ink); background: var(--paper); }
+    a { color: var(--leafy); text-underline-offset: 3px; }
+    a:hover { color: var(--ink); }
+    .sample { display: block; margin: 0; background: #1F2A1C; color: #E9EFE2; font-size: 13px; text-align: center; padding: 8px 16px; }
+    .sample b { color: #B9DDB0; font-weight: 600; }
+    header.top { display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: 1180px; margin: 0 auto; padding: 22px 28px; }
+    .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--ink); font-weight: 700; font-size: 20px; letter-spacing: -.01em; }
+    .leaf { width: 38px; height: 38px; border-radius: 0 50% 0 50%; background: linear-gradient(135deg, #5E8C3A, #2F6B3A); position: relative; }
+    .leaf::after { content: ""; position: absolute; left: 50%; top: 18%; bottom: 18%; border-left: 1.5px solid rgba(255, 255, 255, .7); transform: rotate(45deg); }
+    nav ul { display: flex; align-items: center; gap: 24px; list-style: none; margin: 0; padding: 0; font-size: 15px; }
+    nav a { text-decoration: none; font-weight: 600; }
+    .mode { border: 1px solid var(--rule); background: transparent; color: var(--ink); border-radius: 999px; padding: 6px 14px; font: inherit; font-size: 13.5px; cursor: pointer; }
+    .hero { max-width: 1180px; margin: 0 auto; padding: 36px 28px 64px; display: grid; grid-template-columns: 1.1fr .9fr; gap: 52px; align-items: center; }
+    .eyebrow { font-size: 12.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--marigold); font-weight: 700; margin: 0; }
+    h1 { font-size: clamp(38px, 5vw, 60px); line-height: 1.06; letter-spacing: -.03em; margin: 16px 0 18px; }
+    h1 em { font-style: normal; color: var(--leafy); }
+    .lede { font-size: 18px; color: var(--muted); max-width: 540px; margin: 0 0 28px; }
+    .cta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 10px; font: inherit; font-weight: 600; font-size: 15px; text-decoration: none; border: 0; cursor: pointer; background: var(--primary); color: #FFFFFF; }
+    .btn:hover { filter: brightness(.88); }
+    .garden { position: relative; aspect-ratio: 1 / 1.05; border-radius: 24px; overflow: hidden; background: radial-gradient(circle at 30% 25%, #9BB864 0 7%, transparent 7.5%), radial-gradient(circle at 72% 60%, #E0A43A 0 5%, transparent 5.5%), repeating-linear-gradient(45deg, rgba(255, 255, 255, .08) 0 3px, transparent 3px 12px), linear-gradient(160deg, #3F7A45, #1E4A27); box-shadow: 0 40px 80px -40px rgba(31, 42, 28, .55); }
+    .garden .card { position: absolute; left: 7%; right: 18%; bottom: 7%; background: var(--surface); color: var(--ink); border-radius: 16px; padding: 14px 18px; font-size: 14px; }
+    .garden .card b { display: block; font-size: 16px; }
+    section { max-width: 1180px; margin: 0 auto; padding: 56px 28px; }
+    h2 { font-size: clamp(28px, 3.2vw, 38px); line-height: 1.15; letter-spacing: -.02em; margin: 8px 0 12px; }
+    .sub { color: var(--muted); max-width: 640px; margin: 0 0 32px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+    .tile { background: var(--surface); border: 1px solid var(--rule); border-radius: 18px; overflow: hidden; }
+    .cloth { height: 150px; }
+    .tile .in { padding: 18px 20px 22px; }
+    h3 { font-size: 19px; line-height: 1.3; margin: 0 0 6px; }
+    .tile p { margin: 0; color: var(--muted); font-size: 15px; }
+    .tile .price { margin-top: 12px; color: var(--ink); font-weight: 600; }
+    .note { background: var(--tint); border-radius: 18px; padding: 22px 24px; max-width: 760px; }
+    .note p { margin: 0 0 8px; }
+    .note p:last-child { margin: 0; }
+    footer { max-width: 1180px; margin: 0 auto; padding: 36px 28px 120px; color: var(--muted); font-size: 14px; display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; border-top: 1px solid var(--rule); }
+    @media (max-width: 860px) {
+      nav .links { display: none; }
+      .hero { grid-template-columns: 1fr; gap: 32px; padding-top: 12px; }
+      .grid { grid-template-columns: 1fr; }
+      section { padding: 44px 22px; }
+    }
+  </style>
+</head>
+<body>
+  <aside class="sample" aria-label="About this page"><b>Sample shop.</b> Hariyali Costume Rentals is not a real business: it shows the Sutra chat assistant taking a website's own colours.</aside>
+  <header class="top">
+    <a class="brand" href="#"><i class="leaf" aria-hidden="true"></i>Hariyali Costume Rentals</a>
+    <nav aria-label="Main">
+      <ul>
+        <li class="links"><a href="#collections">Collections</a></li>
+        <li class="links"><a href="#how">How it works</a></li>
+        <li class="links"><a href="#visit">Visit</a></li>
+        <li><button class="mode" type="button" aria-pressed="false">Dark mode</button></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Mehendi · Sangeet · School plays</p>
+        <h1>Festive costumes in every shade of <em>green</em>.</h1>
+        <p class="lede">Rent lehengas, kurtas and stage costumes for the whole family. Ask our assistant about prices, fittings and caring for each fabric.</p>
+        <div class="cta">
+          <button class="btn" type="button" onclick="window.Sutra && Sutra.ask('How do I book a fitting?')">Ask about a fitting</button>
+          <a href="#collections">See the collections</a>
+        </div>
+      </div>
+      <div class="garden" role="img" aria-label="Green fabric with marigold flowers">
+        <div class="card"><b>Mehendi season</b>Henna-green lehengas, ready to rent</div>
+      </div>
+    </div>
+
+    <section id="collections">
+      <p class="eyebrow">Collections</p>
+      <h2>Rental collections</h2>
+      <p class="sub">Every outfit is cleaned and pressed before it goes home with you.</p>
+      <div class="grid">
+        <article class="tile">
+          <div class="cloth" style="background: repeating-linear-gradient(45deg, #9BB86455 0 2px, transparent 2px 7px), #3F6B2A"></div>
+          <div class="in"><h3>Mehendi-night lehengas</h3><p>Light georgette in henna and leaf greens.</p><p class="price">From ₹1,200 a day</p></div>
+        </article>
+        <article class="tile">
+          <div class="cloth" style="background: radial-gradient(circle at 25% 25%, #E0A43Aaa 0 2px, transparent 3px) 0 0/12px 12px, #2F6B3A"></div>
+          <div class="in"><h3>Sangeet kurtas</h3><p>Silk kurtas with marigold buttis.</p><p class="price">From ₹600 a day</p></div>
+        </article>
+        <article class="tile">
+          <div class="cloth" style="background: repeating-linear-gradient(90deg, #F3E3B355 0 6px, transparent 6px 14px), #5E8C3A"></div>
+          <div class="in"><h3>School-play costumes</h3><p>Trees, parrots and peacocks, in every size.</p><p class="price">From ₹300 a day</p></div>
+        </article>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="note">
+        <h2>The same assistant, in this shop's colours</h2>
+        <p>The chat in the corner is the same sample assistant as on the <a href="index.html">Costume Atelier</a> page, with the same documents behind its answers.</p>
+        <p>Nothing in its settings says green. It reads this page's colours as it opens, so it looks like Hariyali's own. Switch on dark mode at the top and it follows.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer id="visit">
+    <span>Hariyali Costume Rentals (sample) · Koregaon Park, Pune · Open 10 am to 8 pm</span>
+    <a href="index.html">Back to Costume Atelier</a>
+  </footer>
+
+  <script>
+    // Dark mode as many sites do it: new colours on <html>. Only script sets them, so the page's stylesheet stays plainly green.
+    var DARK = { '--paper': '#0F1D14', '--surface': '#16281C', '--ink': '#ECF2E8', '--muted': '#A7B9A3', '--rule': '#2A4431', '--leafy': '#9AD39E', '--tint': '#1B3323', '--marigold': '#E0A43A' };
+    var toggle = document.querySelector('.mode');
+    toggle.addEventListener('click', function () {
+      var dark = toggle.getAttribute('aria-pressed') !== 'true';
+      toggle.setAttribute('aria-pressed', String(dark));
+      document.querySelector('meta[name="color-scheme"]').setAttribute('content', dark ? 'dark' : 'light');
+      Object.keys(DARK).forEach(function (k) {
+        if (dark) document.documentElement.style.setProperty(k, DARK[k]);
+        else document.documentElement.style.removeProperty(k);
+      });
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    });
+  </script>
+
+<!-- Sutra chatbot: data-theme="follow" wears this page's colours -->
+<script src="http://localhost:4800/widget.js"
+        data-bot="pk_live_costumeatelier0demo" data-theme="follow" defer></script>
+</body>
+</html>

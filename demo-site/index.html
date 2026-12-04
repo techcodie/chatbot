@@ -149,13 +149,15 @@
       <button type="button" aria-pressed="true" data-preset="atelier-noir" data-accent="#C9A24A">Noir</button>
       <button type="button" aria-pressed="false" data-preset="ivory-silk" data-accent="#8A6420">Ivory</button>
     </span>
+    <a href="green.html">See the same assistant on a green website</a>
   </footer>
 
   <script>
     document.querySelectorAll('.theme button').forEach(function (b) {
       b.addEventListener('click', function () {
         document.querySelectorAll('.theme button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
-        if (window.Sutra) window.Sutra.setAppearance({ preset: b.dataset.preset, accent: b.dataset.accent });
+        // A preset button shows that preset, whatever look the owner saved (a website palette, or following the page).
+        if (window.Sutra) window.Sutra.setAppearance({ preset: b.dataset.preset, accent: b.dataset.accent, palette: null, follow: false });
       });
     });
   </script>
