@@ -638,7 +638,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       go({ name: 'person' });
       return;
     }
-    go({ name: 'handoff', questionId: turn?.res?.id ?? null, message: turn ? `About my question: “${turn.q}”` : '' });
+    // From the menu or the welcome, the message still starts from the last question asked, if there is one.
+    const about = turn ?? [...S.current.turns].reverse().find((t) => t.status === 'done') ?? null;
+    go({ name: 'handoff', questionId: turn?.res?.id ?? null, message: about ? `About my question: “${about.q}”` : '' });
   };
 
   // ------------------------------------------------------------------ voice

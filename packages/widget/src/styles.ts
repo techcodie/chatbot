@@ -491,6 +491,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .form textarea{min-height:76px;resize:vertical}
 .form input:focus,.form textarea:focus{border-color:var(--accent-line2);box-shadow:0 0 0 3px var(--accent-soft)}
 .form .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:480px){.form .two{grid-template-columns:1fr}}
+.form .hint{margin:6px 0 0;font-size:var(--fs-cap);color:var(--muted)}
+.form .go{position:sticky;bottom:0;padding:12px 0 2px;background:linear-gradient(to bottom,transparent,var(--bg) 12px);box-shadow:0 30px 0 var(--bg)}
 .consent,.form .consent{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-sm);font-weight:450;color:var(--muted);margin:14px 0;line-height:1.5}
 .consent input{width:18px;height:18px;accent-color:var(--accent);margin:1px 0 0;flex:none}
 .ferr{color:var(--danger);font-size:var(--fs-sm);margin:0 0 10px}

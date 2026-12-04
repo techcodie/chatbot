@@ -390,6 +390,7 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
           <input id="sutra-p" type="tel" autoComplete="tel" maxLength={30} value={f.phone} onInput={set('phone')} />
         </div>
       </div>
+      <p class="hint">Email or phone: one is enough.</p>
       <label for="sutra-m">How can we help?</label>
       <textarea id="sutra-m" maxLength={2000} value={f.message} onInput={set('message')} />
       <label class="consent">
@@ -401,9 +402,11 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
           {err}
         </p>
       )}
-      <button type="submit" class="btn pri wide" disabled={busy}>
-        {busy ? 'Sending…' : 'Send to the team'}
-      </button>
+      <div class="go">
+        <button type="submit" class="btn pri wide" disabled={busy}>
+          {busy ? 'Sending…' : 'Send to the team'}
+        </button>
+      </div>
     </form>
   );
 }
