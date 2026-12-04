@@ -189,9 +189,8 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .hero .wh .avatar{width:64px;height:64px;font-size:28px;margin-bottom:18px}
 .hero .greet{font-size:calc(clamp(28px,3.2vw,40px)*var(--s,1));line-height:1.12;max-width:20em;margin-bottom:10px}
 .hero .greet-sub{font-size:var(--fs-body)}
-.hero .starter{align-items:flex-start;min-height:64px;padding:14px 16px;box-shadow:var(--e1);animation:rise var(--t3) var(--out) backwards;animation-delay:calc(var(--i,0)*70ms)}
-.hero .starter .ic{margin-top:2px}
-@media (min-width:640px){.hero .starters{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+.hero .starter{box-shadow:var(--e1);animation:rise var(--t3) var(--out) backwards;animation-delay:calc(var(--i,0)*70ms)}
+@media (min-width:640px){.hero .starters{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.hero .starter{align-items:flex-start;min-height:64px;padding:14px 16px}.hero .starter .ic{margin-top:2px}}
 .greet{font:500 calc(23px*var(--s,1))/1.22 var(--serif);letter-spacing:-.01em;margin:2px 0 6px}
 .greet-sub{color:var(--muted);font-size:calc(13px*var(--s,1));margin:0 0 4px}
 .lbl{display:flex;align-items:center;gap:10px;font:700 calc(10.5px*var(--s,1))/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:20px 0 12px}

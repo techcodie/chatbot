@@ -962,6 +962,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     );
   }
 
+  // The owner's quick links beside "Talk to a person": a link to the same form would only repeat it.
+  const links = config ? config.quickButtons.filter((b) => !(contact && b.action === 'handoff')) : [];
   const railProps = config && {
     name,
     logo,
@@ -969,7 +971,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     chatId,
     categories: config.categories,
     category,
-    quick: config.quickButtons,
+    quick: links,
     savedCount: saved.length,
     contact,
     scale,
@@ -1069,7 +1071,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             canDownload={turns.some((t) => t.status === 'done')}
             contact={contact}
             hasTurns={turns.length > 0}
-            quick={config.quickButtons}
+            quick={links}
             onQuick={(b) => {
               setMenu(false);
               onQuick(b);
