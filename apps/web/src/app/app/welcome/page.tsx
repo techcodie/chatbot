@@ -222,7 +222,7 @@ export default function WelcomePage() {
                   : progress?.status === 'failed'
                     ? progress.message
                     : progress?.status === 'ready'
-                      ? `Done: ${progress.chunks ?? doc?.chunks ?? 0} passages, ready to answer.`
+                      ? `Done: ${progress.chunks ?? doc?.chunks ?? 0} passage${(progress.chunks ?? doc?.chunks ?? 0) === 1 ? '' : 's'}, ready to answer.`
                       : (progress?.message ?? 'Waiting its turn to be read…')}
               </p>
               {progress?.status === 'failed' && (

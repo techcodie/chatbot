@@ -351,11 +351,12 @@ export async function ingestFile(deps: IngestDeps, fileId: string, signal: Abort
         progress = ${sql.json({ stage: 'ready', message: 'Ready' } as never)}
       WHERE id = ${fileId}`;
     await bumpBotsForFile(sql, fileId);
+    const n = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`;
     const msg = changed
-      ? `${changed.changed} sections changed, ${changed.unchanged} unchanged`
+      ? `${n(changed.changed, 'section')} changed, ${changed.unchanged} unchanged`
       : faqCount
-        ? `Added ${faqCount} FAQs`
-        : `Ready: ${sizes.chunks} passages`;
+        ? `Added ${n(faqCount, 'FAQ')}`
+        : `Ready: ${n(sizes.chunks, 'passage')}`;
     await publish(sql, { fileId, documentIds: docIds, status: 'ready', stage: null, page: totalPages, totalPages, message: msg, chunks: sizes.chunks, changed });
     log.info({ fileId, chunks: sizes.chunks, embedded, reused, pages: totalPages, ms: Date.now() - startedAt }, 'file ready');
     return 'done';
