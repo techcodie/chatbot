@@ -170,7 +170,7 @@ async function up(mode) {
   console.log(`  API docs               ${c.b(`${env.PUBLIC_URL ?? 'http://localhost:4800'}/docs`)}`);
   console.log(`  Emails (Mailpit)       ${c.b('http://localhost:4814')}`);
   console.log(`  Sample login           demo@sutra.local / atelier-demo  ${c.dim('(or "Try the demo" on the sign-in page)')}`);
-  console.log(c.dim('  Answer models load in the background; the first start downloads them (~250 MB). Stop with: pnpm stop'));
+  console.log(c.dim('  Answer models load in the background; the first start downloads them (about 200 MB). Stop with: pnpm stop'));
 }
 
 async function status() {
