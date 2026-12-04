@@ -119,6 +119,22 @@ export interface QuickButton {
   value: string;
 }
 
+export type LauncherStyle = 'round' | 'pill' | 'avatar';
+export type Corners = 'soft' | 'round' | 'square';
+export type Pattern = 'weave' | 'bandhani' | 'block' | 'ikat' | 'none';
+export type HeaderStyle = 'plain' | 'band';
+export type FontChoice = 'brand' | 'site' | 'system';
+
+/** Custom colours (from "Match my website"); every text colour is checked for contrast when drawn. */
+export interface Palette {
+  mode: 'dark' | 'light';
+  bg: string;
+  surface: string;
+  text: string;
+  muted: string;
+  line: string;
+}
+
 export interface Appearance {
   preset: ThemePresetId;
   accent: string;
@@ -127,6 +143,24 @@ export interface Appearance {
   welcome: string;
   logoUrl: string | null;
   position: WidgetPosition;
+  /** null: the colours come from `preset`. */
+  palette: Palette | null;
+  /** Take the colours of the page the widget is on as it opens (falls back to the saved look). */
+  follow: boolean;
+  /** 'brand': the widget's own Fraunces and Manrope stacks; 'site': the host page's font; 'system': the device's font. */
+  font: FontChoice;
+  /** 'round' is the original chat button. */
+  launcher: LauncherStyle;
+  /** Words on the 'pill' launcher, at most 24 characters. */
+  launcherLabel: string;
+  /** Greeting bubble beside the closed launcher, at most 90 characters; '' = off. */
+  nudge: string;
+  /** 'soft' is the original roundness. */
+  corners: Corners;
+  /** 'weave' is the original panel background. */
+  pattern: Pattern;
+  /** 'band': an accent-coloured header carrying the pattern. */
+  header: HeaderStyle;
 }
 
 export interface WidgetConfig {
@@ -143,7 +177,7 @@ export interface WidgetConfig {
   sttFallback: boolean;
 }
 
-export type ThemePresetId = 'atelier-noir' | 'ivory-silk' | 'marigold' | 'indigo-block';
+export type ThemePresetId = 'atelier-noir' | 'ivory-silk' | 'marigold' | 'indigo-block' | 'mehendi' | 'peacock' | 'rani';
 
 export interface ThemePreset {
   id: ThemePresetId;
@@ -170,4 +204,24 @@ export interface UploadProgressEvent {
   message: string;
   chunks?: number;
   changed?: { changed: number; unchanged: number } | null;
+}
+
+/** What "Match my website" found on the owner's page (POST /api/bots/:id/brand-scan). */
+export interface BrandScan {
+  /** The page that was read, after any redirects. */
+  url: string;
+  siteName: string | null;
+  /** The brand colour, #rrggbb. */
+  brand: string;
+  /** Up to three other colours the website uses, #rrggbb, most used first. */
+  alternatives: string[];
+  mode: 'light' | 'dark';
+  /** The widget's colours built from the brand colour and the page's own background. */
+  palette: Palette;
+  /** The page's own font, e.g. Poppins from a Google Fonts link or from the body's font-family. */
+  font: { family: string; source: string } | null;
+  /** An https image the widget can show as the logo, or null. */
+  logoUrl: string | null;
+  /** Where each colour was found, in the owner's words: "theme-color tag", "--primary in your CSS", "buttons", "logo". */
+  evidence: { hex: string; source: string }[];
 }
