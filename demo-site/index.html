@@ -7,7 +7,7 @@
   <meta name="description" content="A sample costume rental shop: velvet and silk costumes, zari dupattas, care guides and rental prices. Used to demonstrate the Sutra chat assistant.">
   <style>
     :root {
-      --ink: #1d1622; --plum: #2a1d31; --ivory: #f8f2e7; --paper: #fffaf1; --brass: #9a7426; --brass-2: #c9a24a;
+      --ink: #1d1622; --plum: #2a1d31; --ivory: #f8f2e7; --paper: #fffaf1; --brass: #80601c; --brass-2: #c9a24a;
       --muted: #6a5d6f; --line: #e6dcca;
       --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
       --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -16,7 +16,7 @@
     html { scroll-behavior: smooth; }
     body { margin: 0; font: 16px/1.6 var(--sans); color: var(--ink); background: var(--paper); }
     a { color: inherit; }
-    .sample { background: var(--ink); color: #e9dfcf; font-size: 13px; text-align: center; padding: 8px 16px; letter-spacing: .02em; }
+    .sample { display: block; margin: 0; background: var(--ink); color: #e9dfcf; font-size: 13px; text-align: center; padding: 8px 16px; letter-spacing: .02em; }
     .sample b { color: var(--brass-2); font-weight: 600; }
     header.top { display: flex; align-items: center; justify-content: space-between; gap: 24px; max-width: 1180px; margin: 0 auto; padding: 22px 28px; }
     .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
@@ -79,7 +79,7 @@
   </style>
 </head>
 <body>
-  <p class="sample"><b>Sample shop.</b> Costume Atelier is not a real business: it shows how the Sutra chat assistant works on a website.</p>
+  <aside class="sample" aria-label="About this page"><b>Sample shop.</b> Costume Atelier is not a real business: it shows how the Sutra chat assistant works on a website.</aside>
   <header class="top">
     <a class="brand" href="#"><i class="mark" aria-hidden="true"></i><span>Costume Atelier</span></a>
     <nav aria-label="Main">
