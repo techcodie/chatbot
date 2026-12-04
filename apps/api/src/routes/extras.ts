@@ -6,10 +6,18 @@ import { PRODUCT_NAME } from '@sutra/shared';
 import { config } from '../config';
 import type { AppContext } from '../context';
 import { sendMail } from '../lib/mail';
-import { limits } from '../lib/ratelimit';
+import { RateLimiter } from '../lib/ratelimit';
 import { readSettings } from '../services/bots';
 import { resolvePublicBot } from './v1';
 import { HttpError, ownedBot, requireCsrf, requireUser } from './util';
+
+/**
+ * Voice limits. A spoken question costs one final transcription plus a few live-caption ones, so
+ * captions get their own bucket and are simply skipped (never queued) when the server is busy.
+ */
+const sttFinalIp = new RateLimiter(30, 12);
+const sttCaptionIp = new RateLimiter(40, 12);
+const sttBot = new RateLimiter(600, 120);
 
 /** At most this many transcriptions run at once, so speech never starves typed answers. */
 const STT_SLOTS = 1;
@@ -50,7 +58,11 @@ export async function extraRoutes(app: FastifyInstance, ctx: AppContext): Promis
   /** Speech to text on our own server (Whisper), for browsers without built-in speech recognition. */
   app.post('/v1/transcribe', { schema: { hide: true } }, async (req) => {
     const { bot } = await resolvePublicBot(ctx, req);
-    if (limits.transcribe.take(`ip:${req.ip}`) || limits.transcribe.take(`bot:${bot.id}`)) {
+    // ?partial=1: a live caption while the visitor is still speaking. Best effort only.
+    const partial = (req.query as { partial?: string }).partial === '1';
+    if (partial) {
+      if (sttBusy >= STT_SLOTS || !ctx.models.ready('stt') || sttCaptionIp.take(`ip:${req.ip}`) || sttBot.take(`bot:${bot.id}`)) return { text: '', skipped: true };
+    } else if (sttFinalIp.take(`ip:${req.ip}`) || sttBot.take(`bot:${bot.id}`)) {
       throw new HttpError(429, 'Too many voice requests just now. Please wait a few seconds.', 'rate_limited');
     }
     if (!ctx.models.ready('stt')) throw new HttpError(503, 'Voice is still warming up on our side. Please type for now.', 'stt_loading');
