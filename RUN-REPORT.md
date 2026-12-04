@@ -56,7 +56,7 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 - [x] Design system tokens + components (button, input, card, swatch chip, tabs, modal, toast, tooltip, skeleton, empty state), 8-pt grid, type scale, one icon set, dark + light, `/design` page: `demo-shots/design-*.png`
 - [x] Atelier look: aubergine/ink base, brass accent, ivory text, Fraunces + Manrope, thread lines, stitched borders, fabric swatches, inline-SVG empty states
 - [x] Motion: spring launcher, needle-and-thread stitch loader, unfolding cards, marker sweep, silk shimmer skeletons, transform/opacity only, reduced-motion off: `prefers-reduced-motion` in the widget styles and `globals.css`
-- [x] Widget: Shadow DOM, one JS file < 60 KB gz, phone sheet / 380×600 panel, keyboard + screen reader + Esc: 34.4 KB gzipped (E2); axe finds 0 serious or critical issues with the widget closed, open and answering (E5)
+- [x] Widget: Shadow DOM, one JS file < 60 KB gz, phone sheet / 380×600 panel, keyboard + screen reader + Esc: 34.7 KB gzipped (E2); axe finds 0 serious or critical issues with the widget closed, open and answering (E5)
 - [x] Widget welcome: greeting, swatch-board categories, 4 suggested chips, recent questions (device): `demo-shots/widget-1440-dark-welcome.png`
 - [x] Voice input: mic, live captions, thread waveform, auto-send after ~1.2 s silence with ring, tap to stop, en-IN default, pre-permission explainer, denied help, tooltip: e2e voice test (E6); `demo-shots/widget-1440-dark-voice-*.png`
 - [x] Read aloud with word highlighting; hands-free auto read when spoken (owner can turn off): `speak.ts` follows word boundaries; `demo-shots/widget-1440-dark-read-aloud.png`
@@ -67,8 +67,8 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 - [x] Overview: answer-rate ring, questions over time, top questions, storage meter (real data, friendly empty states)
 - [x] Header search across documents, FAQs, past questions: one search over all three
 - [x] Undo on every delete, optimistic updates, toasts, works on a phone: tests "deletes with undo, and restores" (E1); 390-px screenshots
-- [x] Landing page: real widget hero, snippet, "How it works" in 3 steps, Lighthouse ≥ 90: phone 95 / 100 / 100 / 100, desktop 99 / 100 / 100 / 100 (E4)
-- [x] Visual self-check (1440 + 390, dark + light) for every screen, shots in demo-shots/: 113 screenshots
+- [x] Landing page: real widget hero, snippet, "How it works" in 3 steps, Lighthouse ≥ 90: phone performance median 98 of four runs with accessibility 100 in each, desktop 100 / 100 / 100 / 100 (E4)
+- [x] Visual self-check (1440 + 390, dark + light) for every screen, shots in demo-shots/: all 18 pages re-taken on the final build, 72 screenshots (E19), plus widget and demo shots
 
 **Checkpoint:** [x] tests green, commit, `git tag tier-a`
 
@@ -106,9 +106,9 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 **Checkpoint:** [x] `git tag tier-b2`
 
 ### Tier C
-- [ ] 1 Knowledge gaps: grouped unanswered, "Top gaps this week", one-click Write FAQ
-- [ ] 2 Optional AI plugin (server switch, OpenAI-compatible client, key pool + rotate-by dates, fallback, privacy warning)
-- [ ] 3 Deployment kit (Dockerfile, docker-compose.prod.yml, nginx, nightly backups, DEPLOY.md)
+- [x] 1 Knowledge gaps: grouped unanswered, "Top gaps this week", one-click Write FAQ: ten tests (E17), among them "writes one FAQ for a whole group, marks every question in it handled, and undo reopens them" and the tenant-isolation one; live, the sample workspace has 6 gaps this week (E17); `demo-shots/app-unanswered-*.png`, and the week's top gap on the Overview (`app-*.png`)
+- [x] 2 Optional AI plugin (server switch, OpenAI-compatible client, key pool + rotate-by dates, fallback, privacy warning): 14 tests against a local mock service (E17): off by default, keys rested on 401/403/429, rotate-by dates skipped with a warning naming the label only, fallback on time-out and on citations of passages not sent, no key for Ollama. Live with the switch off: `/api/ai-plugin` says off and answers have no summary (E17). The privacy warning is on Settings while it is on, and in README and DEPLOY.md
+- [~] 3 Deployment kit (Dockerfile, docker-compose.prod.yml, nginx, nightly backups, DEPLOY.md): every file is written and checked without running it: the compose file is valid, `nginx -t` passes, shellcheck finds nothing in the six scripts and hadolint passes the Dockerfile (E18). The image itself was not built on this machine (8 GB of RAM, 12.7 GB of swap in use); backups and restore were tried in throwaway containers while the kit was written, not re-run for this report
 
 ### Final pass
 - [ ] Quality gates (table below), visual self-check of every screen, self-review, README/DEMO/RUN-REPORT finished
@@ -117,124 +117,279 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 
 | Gate | Target | Result | Evidence |
 |---|---|---|---|
-| Visual self-check | every screen, both widths, both themes | | |
-| Eval table | better at every stage than keyword-only | | |
-| /v1/ask p95, 10 concurrent | < 1 s | | |
-| Same during 500-page ingest | < 1.5 s | | |
-| Storage per page | measured, with/without halfvec | | |
-| Widget size gz | < 60 KB | | |
-| Lighthouse landing | ≥ 90 perf + a11y | | |
-| axe widget + dashboard | 0 serious/critical | | |
-| Tenant isolation + storage tests | pass | | |
+| Visual self-check | every screen, both widths, both themes | 72 screenshots of all 18 pages at 1440 and 390 px, dark and light, on the final build; no console errors except the not-found page's own 404 | E19 |
+| Eval table | better at every stage than keyword-only | keyword 58.8% → merged 76.3% → re-ranked 87.5% → as shown 82.5%; cross-validated 51.2% → 73.8% | E3 |
+| /v1/ask p95, 10 concurrent | < 1 s | **874 ms** (930 answers in 61 s, no errors, cache off) | E15 |
+| Same during 500-page ingest | < 1.5 s | **918 ms** while reading 166 pages a minute (864 a minute with nobody asking) | E14 |
+| Storage per page | measured, with/without halfvec | 7.01 KB with halfvec, 9.21 KB with full-precision vectors | E14 |
+| Widget size gz | < 60 KB | 34.7 KB | E2 |
+| Lighthouse landing | ≥ 90 perf + a11y | desktop 100 / a11y 100; phone median 98 of 4 runs (74 on the first load after the server started, then 100, 96, 100), a11y 100 in every run | E4 |
+| axe widget + dashboard | 0 serious/critical | 0 in 44 scans (22 pages and widget states, dark and light) | E5 |
+| Tenant isolation + storage tests | pass | 148 of 148 tests pass, among them 6 tenant-isolation and 7 storage tests | E1 |
 
 ## Eval results
 
-80 questions over the built-in library (66 with an answer passage, 14 with none), `pnpm eval` at 14:38 (E3). "Correct" means the right passage is shown: the first card when sure, one of up to three when partly sure. Thresholds are fitted per stage on these questions; the cross-validated line fits them on one half and scores the other.
+80 questions over the built-in library (66 with an answer passage, 14 with none), `pnpm eval` at 15:40 on the final code (E3). "Correct" means the right passage is shown: the first card when sure, one of up to three when partly sure. Thresholds are fitted per stage on these questions; the cross-validated line fits them on one half and scores the other.
 
 | Stage | Recall@5 | MRR@10 | Correct | Correctly not found | Wrong | Missed | Accuracy | Thresholds (sure / partial) |
 |---|---|---|---|---|---|---|---|---|
 | Keyword only (Postgres FTS) | 83.3% | 0.713 | 36 | 11 | 12 | 21 | 58.8% | 1.581 / 0.609 |
 | Merged (keyword + vector, RRF k=60) | 83.3% | 0.747 | 49 | 12 | 6 | 13 | 76.3% | 0.033 / 0.032 |
-| + Re-ranking sentence windows of the top 12 (cross-encoder) | 89.4% | 0.835 | 57 | 13 | 7 | 3 | 87.5% | 8.763 / -2.419 |
-| + Pinpointing: judged on the shown excerpt (extractive QA) | 89.4% | 0.835 | 53 | 13 | 11 | 3 | 82.5% | 8.763 / -2.419 |
+| + Re-ranking sentence windows of the top 12 (cross-encoder) | 90.9% | 0.836 | 57 | 13 | 8 | 2 | 87.5% | 8.763 / -2.530 |
+| + Pinpointing: judged on the shown excerpt (extractive QA) | 90.9% | 0.836 | 53 | 13 | 12 | 2 | 82.5% | 8.763 / -2.530 |
 
 - Every stage beats keyword-only search: accuracy 58.8% → 76.3% (merged) → 87.5% (re-ranked windows) → 82.5% as shown to the visitor (the excerpt itself must contain the answer).
-- Cross-validated: keyword only 51.2%, full pipeline 78.8%. With the thresholds the API uses (`eval/thresholds.json`): 81.3%.
-- Busy mode (10 windows, no highlights; only when 4+ answers are already in flight): 76.3% with the stored thresholds (DECISIONS → Engine).
+- Cross-validated: keyword only 51.2%, full pipeline 73.8%. With the thresholds the API uses (`eval/thresholds.json`): 80.0%. Single-question latency p50 98 ms, p95 135 ms.
+- Half-precision vectors changed no verdict (E10). Busy mode (10 windows, no highlights; only when 4+ answers are already in flight): 76.3% with the stored thresholds (DECISIONS → Engine).
+- The shared vector index needed iterative scans: with pgvector's defaults, other workspaces' passages left library questions 27 vector results instead of 50, and this table dropped to 61.3% at the merged stage before the fix (E16, DECISIONS → Engine).
 
 ## What does not work yet
 
-_pending_
+- **The production image has never been built.** The deployment kit was only checked statically (E18). Docker on this machine has 3 GB shared with another project's running containers, and an out-of-memory kill could have stopped them. The kit also assumes Linux (host networking), keeps sign-ups open until the nginx block is enabled, sends mail only through a local relay (no SMTP login) and leaves the sample workspace off (`SUTRA_SAMPLE=0`).
+- **One in six eval questions is still answered wrongly or missed:** 14 of 80 at the final stage (E3, listed by id). On real traffic most answers come back "partly sure" (634 of 930 in the load test, against 27 "sure"). The thresholds are deliberately cautious, so visitors often see up to three passages instead of one.
+- **Busy mode costs accuracy:** 76.3% instead of 80.0% with the stored thresholds, whenever 4 or more answers are already in flight. It is what keeps p95 under a second.
+- **Reading slows to a fifth while visitors ask:** 166–191 pages a minute against 864 when nobody asks (E14). That is the price of answers staying under a second. The switch was measured on macOS only; on Linux the reader relies on nice 19 and `cpu_shares`, which was not measured.
+- **The vector index is shared by every workspace.** Iterative scans make the top 50 exact today (E16). They stop after 20,000 index rows (`hnsw.max_scan_tuples`), so at around a million passages a small workspace could again get fewer vector results.
+- **Server speech (Whisper) costs about 0.9 GB once used.** On this 8 GB machine the API ran with `SUTRA_STT=0` for most of the build. Browsers with speech recognition do not need it.
+- **The first phone Lighthouse run after a server start scored 74** (TBT 1.38 s, machine load average about 5). The runs after it scored 96–100 (E4).
+- **The AI plugin was tested only against a local mock service.** The Playground's "Why this answer?" does not show its summary.
+- **OCR reads English only** (tesseract `eng`).
 
 ## What to build next
 
-_pending_
+1. A CI job that builds the image, starts `docker-compose.prod.yml` on Linux, waits for `/readyz` and asks one question, then the same with a restore from last night's backup.
+2. Thresholds per workspace, learned from 👍/👎 and from the passages owners pick when they teach; today one set fitted on the library serves everyone.
+3. An eval made of shop documents (price lists, policies, care cards) and Hinglish questions, next to the library one.
+4. Vector partitions per workspace once the index passes a few hundred thousand rows, with `src/cli/vector-recall.ts` in CI so recall cannot quietly fall again.
+5. A Linux version of the reader's step-back (a cgroup weight changed while answering), measured like E14.
+6. OCR in Hindi (Devanagari) and for images inside Word files; SMTP login; invite-only sign-up from the dashboard; the AI summary in the Playground trace.
 
 ## Evidence
 
 Command output, pasted as printed.
 
-**E1. Unit and API tests (14:43)**
+**E1. Unit and API tests (15:54)**
 
 ```
-$ npx vitest run packages/engine apps/api/test/api.test.ts apps/api/test/storage.test.ts
- ✓ apps/api/test/api.test.ts (22 tests) 8180ms
-   ✓ accounts and sessions > signs up, reads the session, signs out, and signs in again  324ms
-   ✓ documents > uploads a file, reads it, lists it with its thumbnail, and refuses unreadable files  1076ms
-   ✓ documents > renames, deletes with undo, and restores a document  484ms
-   ✓ secret keys and the REST API > uploads, reads, lists, answers from and deletes documents with a secret key  579ms
-   ✓ public answers with a publishable key > answers from an allowed website and refuses other websites, missing keys and unknown keys  339ms
-   ✓ when the models are unavailable > still answers from documents on keywords alone  371ms
-   ✓ tenant isolation > does not let A read B's bot, documents, categories, FAQs, questions, leads or thumbnails  361ms
-   ✓ tenant isolation > never shows B's FAQ or document content in A's answers  382ms
- ✓ apps/api/test/storage.test.ts (6 tests) 5732ms
-   ✓ deleting documents > keeps the stored file while any document uses it, and removes it with its thumbnail and passages after the last purge  336ms
-   ✓ resumable reading > continues an interrupted read from its checkpoint: no duplicate passages, same result as an uninterrupted read  1525ms
-   ✓ replacing a document > re-embeds only the passages that changed  548ms
- ✓ packages/engine/test/chunker.test.ts (12 tests) 112ms
- ✓ packages/engine/test/extract.test.ts (11 tests) 22ms
- ✓ packages/engine/test/text.test.ts (18 tests) 27ms
- ✓ packages/engine/test/answer-helpers.test.ts (19 tests) 8ms
- ✓ packages/engine/test/cards.test.ts (19 tests) 11ms
- ✓ packages/engine/test/suggest.test.ts (5 tests) 4ms
- Test Files  8 passed (8)
-      Tests  112 passed (112)
-   Duration  27.98s (transform 1.16s, setup 0ms, collect 10.95s, tests 14.09s, environment 2ms, prepare 719ms)
+$ npx vitest run --reporter=verbose
+✓ apps/api/test/uploads.test.ts > resumable uploads > sends a large file straight to storage in parts, resumes from the parts already there, and finishes it into a queued document
+✓ apps/api/test/uploads.test.ts > resumable uploads > gzips text sent in parts, like any text upload
+✓ apps/api/test/uploads.test.ts > resumable uploads > checks size and type when an upload starts, and the real type by its first bytes when it finishes
+✓ apps/api/test/uploads.test.ts > resumable uploads > cancels an upload and forgets its parts
+✓ apps/api/test/uploads.test.ts > resumable uploads > sends a new version of a document in parts: it keeps the title and category, the old version goes to the trash, and reading knows what it replaces
+✓ apps/api/test/uploads.test.ts > resumable uploads > keeps an upload private to its workspace: another workspace cannot list, sign, finish or cancel it
+✓ apps/api/test/uploads.test.ts > save space > shows what it frees, deletes the original, keeps the text, and the source viewer shows the text
+✓ apps/api/test/uploads.test.ts > save space > frees a file shared by two documents once, makes both text only, and refuses library books
+✓ apps/api/test/api.test.ts > accounts and sessions > signs up, reads the session, signs out, and signs in again
+✓ apps/api/test/api.test.ts > accounts and sessions > refuses a second account with the same email, a bad email and a short password
+✓ apps/api/test/api.test.ts > accounts and sessions > asks signed-out requests to sign in
+✓ apps/api/test/api.test.ts > CSRF protection > requires the custom header on sign-up, sign-in and every dashboard write
+✓ apps/api/test/api.test.ts > bots and settings > creates, lists, reads and renames a bot, keeping only valid allowed websites
+✓ apps/api/test/api.test.ts > bots and settings > validates settings: keeps valid values and ignores or cleans the rest
+✓ apps/api/test/api.test.ts > documents > uploads a file, reads it, lists it with its thumbnail, and refuses unreadable files
+✓ apps/api/test/api.test.ts > documents > renames, deletes with undo, and restores a document
+✓ apps/api/test/api.test.ts > FAQs > creates, edits, deletes and restores (undo) an FAQ, and answers with it
+✓ apps/api/test/api.test.ts > secret keys and the REST API > shows a secret key once, stores only its hash, and stops accepting it once revoked
+✓ apps/api/test/api.test.ts > secret keys and the REST API > uploads, reads, lists, answers from and deletes documents with a secret key
+✓ apps/api/test/api.test.ts > public answers with a publishable key > answers from an allowed website and refuses other websites, missing keys and unknown keys
+✓ apps/api/test/api.test.ts > public answers with a publishable key > stops accepting a publishable key as soon as it is rotated
+✓ apps/api/test/api.test.ts > public answers with a publishable key > limits how fast one visitor address can ask
+✓ apps/api/test/api.test.ts > when the models are unavailable > answers an FAQ on keywords alone
+✓ apps/api/test/api.test.ts > when the models are unavailable > still answers from documents on keywords alone
+✓ apps/api/test/api.test.ts > when the models are unavailable > matches an FAQ saved while the model was down, once the model is back
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A read B's bot, documents, categories, FAQs, questions, leads or thumbnails
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A change or delete anything of B's
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A's secret key reach B's bot, documents, categories or FAQs
+✓ apps/api/test/api.test.ts > tenant isolation > never shows B's FAQ or document content in A's answers
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A file an FAQ under B's category
+✓ apps/api/test/storage.test.ts > content-addressed storage > stores the same bytes once per workspace, however many bots and documents use them
+✓ apps/api/test/storage.test.ts > content-addressed storage > keeps workspaces apart: the same bytes in another workspace get their own file
+✓ apps/api/test/storage.test.ts > deleting documents > keeps the stored file while any document uses it, and removes it with its thumbnail and passages after the last purge
+✓ apps/api/test/storage.test.ts > deleting documents > does not purge a document deleted moments ago (the undo window)
+✓ apps/api/test/storage.test.ts > resumable reading > continues an interrupted read from its checkpoint: no duplicate passages, same result as an uninterrupted read
+✓ apps/api/test/storage.test.ts > replacing a document > re-embeds only the passages that changed
+✓ apps/api/test/storage.test.ts > housekeeping > removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period
+✓ apps/api/test/gaps.test.ts > grouping > compares wordings without greetings, "please" or text-speak
+✓ apps/api/test/gaps.test.ts > grouping > joins a group only when close to every member, so neighbours do not chain
+✓ apps/api/test/gaps.test.ts > grouping > offers close wordings from outside a group, closest first
+✓ apps/api/test/gaps.test.ts > knowledge gaps > groups similar wordings by meaning and keeps different ones apart
+✓ apps/api/test/gaps.test.ts > knowledge gaps > groups by wording alone while the model is not ready
+✓ apps/api/test/gaps.test.ts > knowledge gaps > leaves out the owner's playground questions, answered ones, handled ones and older ones
+✓ apps/api/test/gaps.test.ts > knowledge gaps > writes one FAQ for a whole group, marks every question in it handled, and undo reopens them
+✓ apps/api/test/gaps.test.ts > knowledge gaps > marks only the wordings the owner kept
+✓ apps/api/test/gaps.test.ts > knowledge gaps > checks what it is given
+✓ apps/api/test/gaps.test.ts > tenant isolation > never shows or changes another workspace's gaps
+✓ apps/api/test/ai-plugin.test.ts > switched off > never calls the service
+✓ apps/api/test/ai-plugin.test.ts > switched off > the answer path stays unchanged when the server switch is off (the default)
+✓ apps/api/test/ai-plugin.test.ts > switched off > stays off when switched on without an address or a model
+✓ apps/api/test/ai-plugin.test.ts > switched on > rewrites the passages into a short answer that cites them
+✓ apps/api/test/ai-plugin.test.ts > switched on > sends no key to a service that needs none (Ollama)
+✓ apps/api/test/ai-plugin.test.ts > switched on > falls back when the service is slower than the time limit
+✓ apps/api/test/ai-plugin.test.ts > switched on > on 429 rests that key and uses the next one, now and on later questions
+✓ apps/api/test/ai-plugin.test.ts > switched on > when every key is refused or rate-limited, falls back without further calls
+✓ apps/api/test/ai-plugin.test.ts > switched on > skips keys past their rotate-by date and warns by label only
+✓ apps/api/test/ai-plugin.test.ts > switched on > with only expired keys, never calls the service
+✓ apps/api/test/ai-plugin.test.ts > switched on > falls back on citations of passages that were not sent, and on other unusable replies
+✓ apps/api/test/ai-plugin.test.ts > switched on > pauses for a minute after three server errors in a row, so answers stay quick
+✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > keeps plain text and normalises citations
+✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > reads the key pool without ever echoing a key
+✓ packages/engine/test/chunker.test.ts > Chunker > keeps every chunk between the minimum and maximum word counts on ordinary prose (except the last)
+✓ packages/engine/test/chunker.test.ts > Chunker > never loses or duplicates text: the chunks joined give back every word in order
+✓ packages/engine/test/chunker.test.ts > Chunker > tiles the document text: offsets point at each chunk inside the joined text
+✓ packages/engine/test/chunker.test.ts > Chunker > cuts very long sentences on word boundaries without recursion errors and without losing words
+✓ packages/engine/test/chunker.test.ts > Chunker > tracks the heading path and title-cases ALL-CAPS headings
+✓ packages/engine/test/chunker.test.ts > Chunker > records the pages a chunk spans and where each following page starts inside its text
+✓ packages/engine/test/chunker.test.ts > Chunker > gives every spreadsheet row its own chunk
+✓ packages/engine/test/chunker.test.ts > Chunker > resumes from a saved state exactly as if it had never stopped (the basis of resumable ingest)
+✓ packages/engine/test/chunker.test.ts > Chunker > stays under the maximum when a short buffer is followed by one very long sentence
+✓ packages/engine/test/chunker.test.ts > splitBySentences > groups sentences into pieces of about the target size and never drops words
+✓ packages/engine/test/chunker.test.ts > displayHeading > title-cases ALL CAPS and leaves mixed case alone
+✓ packages/engine/test/chunker.test.ts > displayHeading > keeps Roman numerals upper-case when punctuation follows them
+✓ packages/engine/test/extract.test.ts > detectKind > reads the type from the first bytes, not from the extension
+✓ packages/engine/test/extract.test.ts > detectKind > tells Word from Excel inside the zip container
+✓ packages/engine/test/extract.test.ts > detectKind > refuses other zip archives with a friendly message
+✓ packages/engine/test/extract.test.ts > detectKind > recognises CSV, Markdown, HTML and plain text
+✓ packages/engine/test/extract.test.ts > detectKind > rejects images, legacy Office files and executables even when named like documents
+✓ packages/engine/test/extract.test.ts > detectKind > rejects other binary data and empty files
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks loopback, private, link-local, CGNAT, multicast and reserved IPv4
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > allows public IPv4
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks loopback, link-local, unique-local, multicast and mapped private IPv6
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > allows public IPv6
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks IPv4-mapped IPv6 in the hex form the URL parser produces
+✓ packages/engine/test/text.test.ts > normalizeQuestion > lower-cases, unifies quotes and dashes, and drops punctuation
+✓ packages/engine/test/text.test.ts > normalizeQuestion > treats the same question typed differently as one question
+✓ packages/engine/test/text.test.ts > rephrase > rewords "get X out of Y" so the search reads it as removal
+✓ packages/engine/test/text.test.ts > rephrase > leaves other questions alone
+✓ packages/engine/test/text.test.ts > words and contentWords > drops stop words but keeps the words that carry meaning
+✓ packages/engine/test/text.test.ts > sentenceSpans > splits sentences but not abbreviations or initials
+✓ packages/engine/test/text.test.ts > sentenceSpans > treats a blank line as a boundary and returns offsets into the original text
+✓ packages/engine/test/text.test.ts > cleanDisplay > removes Gutenberg emphasis marks and illustration notes, and tidies spaces
+✓ packages/engine/test/text.test.ts > hashing and helpers > hashes text the same way regardless of whitespace
+✓ packages/engine/test/text.test.ts > hashing and helpers > counts vocabulary terms for spelling correction
+✓ packages/engine/test/text.test.ts > hashing and helpers > clips at a word boundary with an ellipsis
+✓ packages/engine/test/text.test.ts > synonyms > parses the owner’s groups from lines with ~ , or =
+✓ packages/engine/test/text.test.ts > synonyms > expands query words with their equivalents, built-in and owner-defined
+✓ packages/engine/test/text.test.ts > synonyms > does not add a word that is already in the query
+✓ packages/engine/test/text.test.ts > resolveFollowUp > "What about silk?" borrows the previous question’s terms and category
+✓ packages/engine/test/text.test.ts > resolveFollowUp > leaves a full new question alone
+✓ packages/engine/test/text.test.ts > resolveFollowUp > does nothing without a previous question
+✓ packages/engine/test/text.test.ts > resolveFollowUp > treats a short complete question as a new question, and a fragment or pronoun as a follow-up
+✓ packages/engine/test/text.test.ts > resolveFollowUp > swaps a new subject into the earlier question, a new fabric for the fabric only, and keeps the subject for a new aspect
+✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > groups whole sentences into windows of about 45-90 words
+✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > covers every sentence, starts and ends on sentence boundaries, and overlaps windows of three or more sentences
+✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > never runs a window across a section heading, and leaves the heading line out
+✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > keeps a single sentence longer than the maximum as one window, and handles empty text
+✓ packages/engine/test/answer-helpers.test.ts > excerptFromWindow > drops the heading line (the card shows it separately), cleans emphasis and highlights the pinpointed words
+✓ packages/engine/test/answer-helpers.test.ts > excerptFromWindow > gives no highlight when there is no span or it lies outside the window
+✓ packages/engine/test/answer-helpers.test.ts > headingAt > finds the short section heading in force at an offset inside the chunk
+✓ packages/engine/test/answer-helpers.test.ts > headingAt > falls back to the chunk heading before the first inner heading, and does not repeat a heading
+✓ packages/engine/test/answer-helpers.test.ts > headingAt > does not take sentences, numbered lines or long lines for headings
+✓ packages/engine/test/answer-helpers.test.ts > questionIntent > reads contact and price questions
+✓ packages/engine/test/answer-helpers.test.ts > questionIntent > returns null for other questions
+✓ packages/engine/test/answer-helpers.test.ts > contactBlock > returns the run of lines with phone, email and address
+✓ packages/engine/test/answer-helpers.test.ts > contactBlock > returns null when there are no contact details
+✓ packages/engine/test/answer-helpers.test.ts > buildTsQuery > ORs the words, grouping each word with its synonyms
+✓ packages/engine/test/answer-helpers.test.ts > buildTsQuery > strips characters that would break a tsquery and drops one-letter words
+✓ packages/engine/test/answer-helpers.test.ts > levenshtein > counts edits, with a swap of neighbouring letters as one edit
+✓ packages/engine/test/answer-helpers.test.ts > levenshtein > never under-counts: "aba" and "bab" are two edits apart
+✓ packages/engine/test/answer-helpers.test.ts > stemWord > brings plural and verb forms together
+✓ packages/engine/test/answer-helpers.test.ts > preselectWindows > keeps every window when they fit the budget
+✓ packages/engine/test/answer-helpers.test.ts > preselectWindows > gives each leading passage its best window, then fills up with the best matches
+✓ packages/engine/test/answer-helpers.test.ts > looksLikeIndex > spots a book index but not prose, a price list or measurements
+✓ packages/engine/test/cards.test.ts > detectTable > turns "Key: value" lines (a spreadsheet row) into a one-row table
+✓ packages/engine/test/cards.test.ts > detectTable > refuses prose and single lines
+✓ packages/engine/test/cards.test.ts > detectSteps > reads numbered lines
+✓ packages/engine/test/cards.test.ts > detectSteps > reads bulleted lines
+✓ packages/engine/test/cards.test.ts > detectSteps > reads "first … then … finally" prose
+✓ packages/engine/test/cards.test.ts > detectSteps > reads inline numbering after an introduction
+✓ packages/engine/test/cards.test.ts > detectSteps > keeps the first step when the text starts with "(1)"
+✓ packages/engine/test/cards.test.ts > detectSteps > returns null for ordinary prose
+✓ packages/engine/test/cards.test.ts > listAround > returns the whole list when the excerpt sits inside it
+✓ packages/engine/test/cards.test.ts > listAround > returns null when the excerpt is outside any list
+✓ packages/engine/test/cards.test.ts > detectDefinition > finds "X means …" and "X is …"
+✓ packages/engine/test/cards.test.ts > detectDefinition > ignores pronoun subjects
+✓ packages/engine/test/cards.test.ts > detectContact > finds phones, emails and street addresses
+✓ packages/engine/test/cards.test.ts > detectContact > does not mistake years and prices for phone numbers
+✓ packages/engine/test/cards.test.ts > detectCard > shows a spreadsheet row as a table card
+✓ packages/engine/test/cards.test.ts > detectCard > shows contact details as a contact card
+✓ packages/engine/test/cards.test.ts > detectCard > shows the full list as a steps card even when the excerpt shows only part of it
+✓ packages/engine/test/cards.test.ts > detectCard > prefers the definition of a word from the question
+✓ packages/engine/test/cards.test.ts > detectCard > falls back to a plain answer card
+✓ packages/engine/test/suggest.test.ts > headingQuestion > turns a topic heading into a question, in sentence case where the passage writes the words in lower case
+✓ packages/engine/test/suggest.test.ts > headingQuestion > asks "How do I" for a how-to heading
+✓ packages/engine/test/suggest.test.ts > headingQuestion > joins a heading that continues its parent
+✓ packages/engine/test/suggest.test.ts > headingQuestion > skips headings that name a part of a book, citations and captions
+✓ packages/engine/test/suggest.test.ts > headingQuestion > lower-cases everything but acronyms without a passage
+Test Files  11 passed (11)
+Tests  148 passed (148)
+Duration  12.68s (transform 321ms, setup 0ms, collect 3.50s, tests 7.92s, environment 1ms, prepare 310ms)
 ```
 
-**E2. Widget size (14:36)**
+**E2. Widget size (15:37)**
 
 ```
 $ pnpm build:widget
-widget.js: 102.1 KB minified, 34.4 KB gzipped (budget 60.0 KB)
+widget.js: 103.1 KB minified, 34.7 KB gzipped (budget 60.0 KB)
 ```
 
-**E3. Eval (14:38; latency measured while other builds ran: load average 10, 12.2 GB of swap in use)**
+**E3. Eval (15:40)**
 
 ```
 $ pnpm eval --json eval/results/run-final.json
-Eval: 80 questions (66 answerable, 14 with no answer in the library), vectors=embedding, rerankTop=0, focusTop=12, focusWindows=20
+Eval: 80 questions (66 answerable, 14 with no answer in the library), vectors=halfvec, rerankTop=0, focusTop=12, focusWindows=20
+
 | Stage | Recall@5 | MRR@10 | Correct | Correctly not found | Wrong | Missed | Accuracy | Thresholds (sure / partial) |
 |---|---|---|---|---|---|---|---|---|
 | Keyword only (Postgres FTS) | 83.3% | 0.713 | 36 | 11 | 12 | 21 | 58.8% | 1.581 / 0.609 |
 | Merged (keyword + vector, RRF k=60) | 83.3% | 0.747 | 49 | 12 | 6 | 13 | 76.3% | 0.033 / 0.032 |
-| + Re-ranking sentence windows of the top 12 (cross-encoder) | 89.4% | 0.835 | 57 | 13 | 7 | 3 | 87.5% | 8.763 / -2.419 |
-| + Pinpointing: judged on the shown excerpt (extractive QA) | 89.4% | 0.835 | 53 | 13 | 11 | 3 | 82.5% | 8.763 / -2.419 |
-Single-question latency (sequential, full pipeline): p50 571 ms, p95 7932 ms
-Calibrated final-stage thresholds: rerankSure=8.763 rerankPartial=-2.419 spanMin=0
+| + Re-ranking sentence windows of the top 12 (cross-encoder) | 90.9% | 0.836 | 57 | 13 | 8 | 2 | 87.5% | 8.763 / -2.530 |
+| + Pinpointing: judged on the shown excerpt (extractive QA) | 90.9% | 0.836 | 53 | 13 | 12 | 2 | 82.5% | 8.763 / -2.530 |
+
+Single-question latency (sequential, full pipeline): p50 98 ms, p95 135 ms
+Calibrated final-stage thresholds: rerankSure=8.763 rerankPartial=-2.530 spanMin=0
+
 2-fold cross-validated (thresholds picked on one half, scored on the other):
   Keyword only: correct 29, correctly not found 12, wrong 10, missed 29, accuracy 51.2%
-  Full pipeline: correct 50, correctly not found 13, wrong 13, missed 4, accuracy 78.8%
+  Full pipeline: correct 46, correctly not found 13, wrong 13, missed 8, accuracy 73.8%
+
 With the stored thresholds (eval/thresholds.json, as the API answers):
-  Full pipeline: correct 52, correctly not found 13, wrong 11, missed 4, accuracy 81.3%
+  Full pipeline: correct 51, correctly not found 13, wrong 11, missed 5, accuracy 80.0%
+
 Not correct at the final stage (14): q02, q10, q14, q20, q30, q32, q35, q39, q41, q44, q45, q46, q51, n13
 ```
 
-**E4. Lighthouse 13.7.0 on the production build at http://localhost:4800/ (11:56)**
+**E4. Lighthouse 13.7.0 on the production build at http://localhost:4800/ (15:46–15:47; load average about 5 from other apps)**
 
 ```
-$ npx lighthouse http://localhost:4800/ [--preset=desktop] --output=json; summary of .tmp/lh-*.json
-mobile   lighthouse 13.7.0 http://localhost:4800/ at 2026-12-04T06:26:13.706Z: performance 95, accessibility 100, best-practices 100, seo 100; FCP 0.8 s, LCP 0.8 s, TBT 260 ms, CLS 0
-desktop  lighthouse 13.7.0 http://localhost:4800/ at 2026-12-04T06:26:26.460Z: performance 99, accessibility 100, best-practices 100, seo 100; FCP 0.2 s, LCP 0.2 s, TBT 110 ms, CLS 0.001
+$ npx lighthouse@13.7.0 http://localhost:4800/ --preset=desktop --output=json; summary of .tmp/lh-desktop.json
+desktop  lighthouse 13.7.0 http://localhost:4800/ at 2026-12-04T10:16:41.347Z: performance 100, accessibility 100, best-practices 100, seo 100; FCP 0.3 s, LCP 0.3 s, TBT 0 ms, CLS 0
+
+$ npx lighthouse@13.7.0 http://localhost:4800/ --output=json   (four times; the first right after `next start`)
+mobile run 1 at 2026-12-04T10:16:28.613Z: performance 74, accessibility 100, best-practices 100, seo 100; FCP 0.8 s, LCP 0.8 s, TBT 1,380 ms, CLS 0
+mobile run 2 at 2026-12-04T10:17:06.234Z: performance 100, accessibility 100, best-practices 100, seo 100; FCP 0.8 s, LCP 0.8 s, TBT 80 ms, CLS 0
+mobile run 3 at 2026-12-04T10:17:17.744Z: performance 96, accessibility 100, best-practices 100, seo 100; FCP 0.8 s, LCP 2.8 s, TBT 10 ms, CLS 0
+mobile run 4 at 2026-12-04T10:17:29.104Z: performance 100, accessibility 100, best-practices 100, seo 100; FCP 0.8 s, LCP 0.8 s, TBT 20 ms, CLS 0
+median performance of 4 mobile runs: 98
 ```
 
-**E5. axe-core on every public and dashboard page and the widget, dark then light (11:42)**
+**E5. axe-core on every public and dashboard page and the widget, dark then light (15:47)**
 
 ```
 $ node scripts/axe.mjs
+
 == dark
 ✓ /: 0 serious/critical, 0 moderate/minor, 44 rules passed
 ✓ /login: 0 serious/critical, 2 moderate/minor, 31 rules passed
 ✓ /signup: 0 serious/critical, 2 moderate/minor, 32 rules passed
 ✓ /design: 0 serious/critical, 1 moderate/minor, 46 rules passed
 ✓ /b/costume-atelier: 0 serious/critical, 1 moderate/minor, 37 rules passed
-✓ /no-such-page: 0 serious/critical, 2 moderate/minor, 25 rules passed
-✓ /source/<token>: 0 serious/critical, 2 moderate/minor, 32 rules passed
+✓ /no-such-page: 0 serious/critical, 2 moderate/minor, 24 rules passed
+✓ /source/<token>: 0 serious/critical, 2 moderate/minor, 31 rules passed
 ✓ /app: 0 serious/critical, 3 moderate/minor, 41 rules passed
-✓ /app/documents: 0 serious/critical, 1 moderate/minor, 42 rules passed
+✓ /app/documents: 0 serious/critical, 1 moderate/minor, 43 rules passed
 ✓ /app/categories: 0 serious/critical, 2 moderate/minor, 39 rules passed
 ✓ /app/faqs: 0 serious/critical, 2 moderate/minor, 39 rules passed
-✓ /app/unanswered: 0 serious/critical, 1 moderate/minor, 42 rules passed
+✓ /app/unanswered: 0 serious/critical, 1 moderate/minor, 43 rules passed
 ✓ /app/inbox: 0 serious/critical, 2 moderate/minor, 39 rules passed
 ✓ /app/playground: 0 serious/critical, 2 moderate/minor, 40 rules passed
 ✓ /app/appearance: 0 serious/critical, 2 moderate/minor, 41 rules passed
@@ -242,9 +397,9 @@ $ node scripts/axe.mjs
 ✓ /app/keys: 0 serious/critical, 2 moderate/minor, 41 rules passed
 ✓ /app/settings: 0 serious/critical, 2 moderate/minor, 41 rules passed
 ✓ /app/welcome?new=1: 0 serious/critical, 0 moderate/minor, 38 rules passed
-✓ demo shop, widget closed: 0 serious/critical, 1 moderate/minor, 36 rules passed
-✓ demo shop, widget open: 0 serious/critical, 1 moderate/minor, 45 rules passed
-✓ demo shop, widget answer card: 0 serious/critical, 1 moderate/minor, 47 rules passed
+✓ demo shop, widget closed: 0 serious/critical, 0 moderate/minor, 36 rules passed
+✓ demo shop, widget open: 0 serious/critical, 0 moderate/minor, 45 rules passed
+✓ demo shop, widget answer card: 0 serious/critical, 0 moderate/minor, 47 rules passed
 
 == light
 ✓ /: 0 serious/critical, 0 moderate/minor, 44 rules passed
@@ -252,13 +407,13 @@ $ node scripts/axe.mjs
 ✓ /signup: 0 serious/critical, 2 moderate/minor, 32 rules passed
 ✓ /design: 0 serious/critical, 1 moderate/minor, 46 rules passed
 ✓ /b/costume-atelier: 0 serious/critical, 1 moderate/minor, 37 rules passed
-✓ /no-such-page: 0 serious/critical, 2 moderate/minor, 25 rules passed
-✓ /source/<token>: 0 serious/critical, 2 moderate/minor, 32 rules passed
+✓ /no-such-page: 0 serious/critical, 2 moderate/minor, 24 rules passed
+✓ /source/<token>: 0 serious/critical, 2 moderate/minor, 31 rules passed
 ✓ /app: 0 serious/critical, 3 moderate/minor, 41 rules passed
-✓ /app/documents: 0 serious/critical, 1 moderate/minor, 42 rules passed
+✓ /app/documents: 0 serious/critical, 1 moderate/minor, 43 rules passed
 ✓ /app/categories: 0 serious/critical, 2 moderate/minor, 39 rules passed
 ✓ /app/faqs: 0 serious/critical, 2 moderate/minor, 39 rules passed
-✓ /app/unanswered: 0 serious/critical, 1 moderate/minor, 42 rules passed
+✓ /app/unanswered: 0 serious/critical, 1 moderate/minor, 43 rules passed
 ✓ /app/inbox: 0 serious/critical, 2 moderate/minor, 39 rules passed
 ✓ /app/playground: 0 serious/critical, 2 moderate/minor, 40 rules passed
 ✓ /app/appearance: 0 serious/critical, 2 moderate/minor, 41 rules passed
@@ -273,30 +428,30 @@ $ node scripts/axe.mjs
 Total serious/critical: 0
 ```
 
-**E6. End-to-end tests (11:36)**
+**E6. End-to-end tests (15:50)**
 
 ```
 $ pnpm e2e
 Running 4 tests using 1 worker
-
-  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (598ms)
-  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (247ms)
-  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (4.0s)
-  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (3.9s)
-
-  4 passed (9.3s)
+  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (1.1s)
+  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (293ms)
+  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (3.8s)
+  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (4.5s)
+  4 passed (11.0s)
 ```
 
-**E7. Services, first commit, API docs page, no explicit any (14:43)**
+**E7. Services, first commit, API docs page, no explicit any, type check (15:50)**
 
 ```
 $ docker ps; git log --reverse | head -1; curl http://localhost:4801/docs/; pnpm check:any
-sutra-postgres-1  pgvector/pgvector:pg16  Up 5 hours (healthy)  127.0.0.1:4810->5432/tcp
-sutra-minio-1  ghcr.io/intikhab49/minio-from-source:RELEASE.2025-10-15T17-29-55Z  Up 5 hours (healthy)  127.0.0.1:4811->9000/tcp, 127.0.0.1:4812->9001/tcp
-sutra-mailpit-1  axllent/mailpit:v1.31.2  Up 5 hours (healthy)  127.0.0.1:4813->1025/tcp, 127.0.0.1:4814->8025/tcp
+sutra-postgres-1  pgvector/pgvector:pg16  Up 6 hours (healthy)  127.0.0.1:4810->5432/tcp
+sutra-minio-1  ghcr.io/intikhab49/minio-from-source:RELEASE.2025-10-15T17-29-55Z  Up 6 hours (healthy)  127.0.0.1:4811->9000/tcp, 127.0.0.1:4812->9001/tcp
+sutra-mailpit-1  axllent/mailpit:v1.31.2  Up 6 hours (healthy)  127.0.0.1:4813->1025/tcp, 127.0.0.1:4814->8025/tcp
 7a84377 2026-12-04 09:47 Scaffold pnpm workspace, Docker services, library books, decisions and checklist
 GET http://localhost:4801/docs/ -> HTTP 200
-No explicit `any` in 139 TypeScript files.
+No explicit `any` in 141 TypeScript files.
+$ pnpm typecheck; echo "exit $?"
+exit 0
 ```
 
 **E8. Server speech (Whisper base.en), API started with speech on (15:00)**
@@ -422,7 +577,7 @@ $ wc -l .tmp/api.log; grep -c "<question of E11>" .tmp/api.log; grep -ci zardozi
 0
 ```
 
-**E14. Heavy-load test: a 500-page PDF read while 10 visitors ask back to back (15:09–15:29; API with cache and rate limits off)**
+**E14. Heavy-load test: a 500-page PDF read while 10 visitors ask back to back (15:09–15:45; API with cache and rate limits off)**
 
 ```
 $ node scripts/heavy-load.mjs        (first run, 15:09: reader at nice 10 only)
@@ -469,17 +624,118 @@ Heavy-load test: a 500-page PDF (0.7 MB) read while 0 visitors asked back to bac
   reader memory (footprint, sampled every 5 s): start 832 MB, peak 839 MB, end 839 MB
   passages 633 (1.27 a page); per page: original 1.43 KB, text 0.96 KB, keyword index 2.24 KB, vectors 2.41 KB as halfvec (4.65 KB at full precision), thumbnail 0.03 KB
   storage per page: 7.07 KB with halfvec, 9.31 KB with full-precision vectors
+
+$ node scripts/heavy-load.mjs        (15:42, final code: also with the vector-search settings of E16)
+Heavy-load test: a 500-page PDF (0.7 MB) read while 10 visitors asked back to back, via http://localhost:4801
+  status ready; uploaded in 0.1 s; ready after 193 s; pages read per minute: 166 (from the first page read: 181 s)
+  answers while reading: 2760 (14.31/s), errors {}
+  latency  p50 691 ms · p90 846 ms · p95 918 ms · p99 1098 ms · max 1360 ms
+  reader memory (footprint, sampled every 5 s): start 481 MB, peak 934 MB, end 794 MB
+  passages 631 (1.26 a page); per page: original 1.43 KB, text 0.95 KB, keyword index 2.16 KB, vectors 2.43 KB as halfvec (4.63 KB at full precision), thumbnail 0.03 KB
+  storage per page: 7.01 KB with halfvec, 9.21 KB with full-precision vectors
 ```
 
-**E15. `/v1/ask` with 10 visitors asking back to back and no file being read (15:07; cache and rate limits off, busy mode on)**
+**E15. `/v1/ask` with 10 visitors asking back to back and no file being read (15:41, final code; cache and rate limits off, busy mode on)**
 
 ```
 $ node scripts/load.mjs --base http://localhost:4801 --concurrency 10
-15:07:57
-Load test (gate: 10 visitors, cache off, busy mode on): 10 visitors asking back to back for 60 s via http://localhost:4801
-  answers 964 (15.99/s), errors {}, from cache 0
-  confidence {"partial":636,"none":300,"sure":28}
-  latency  p50 600 ms · p90 780 ms · p95 935 ms · p99 1111 ms · max 1567 ms
-  engine time reported by the API: p50 551 ms · p95 823 ms
-  api footprint: 810 MB
+15:41:16
+Load test (gate: 10 visitors, cache off, busy mode on): 10 visitors asking back to back for 61 s via http://localhost:4801
+  answers 930 (15.33/s), errors {}, from cache 0
+  confidence {"partial":634,"none":269,"sure":27}
+  latency  p50 638 ms · p90 775 ms · p95 874 ms · p99 999 ms · max 1134 ms
+  engine time reported by the API: p50 595 ms · p95 765 ms
+  api footprint: 839 MB
+```
+
+**E16. Vector search against an exact scan (15:40)**
+
+```
+$ cd apps/api && node ../../node_modules/tsx/dist/cli.mjs src/cli/vector-recall.ts
+80 questions; 1209 library passages among 4398 vectors in the index
+exact scan: median 1.1 ms, p95 3.3 ms
+pgvector defaults (no iterative scan, ef_search 40): 54.2% of the exact top 50 (27.1 rows a question), median 0.5 ms, p95 0.9 ms
+iterative strict_order, ef_search 100: 85.1% of the exact top 50 (50.0 rows a question), median 0.8 ms, p95 7.6 ms
+iterative strict_order, ef_search 200: 100.0% of the exact top 50 (50.0 rows a question), median 1.1 ms, p95 2.7 ms
+as the app connects (packages/db): 100.0% of the exact top 50 (50.0 rows a question), median 1.0 ms, p95 1.7 ms
+```
+
+**E17. Knowledge gaps and the AI plugin (15:35)**
+
+```
+$ npx vitest run apps/api/test/gaps.test.ts apps/api/test/ai-plugin.test.ts --reporter=verbose
+ ✓ apps/api/test/ai-plugin.test.ts > switched off > never calls the service
+ ✓ apps/api/test/ai-plugin.test.ts > switched off > the answer path stays unchanged when the server switch is off (the default)
+ ✓ apps/api/test/ai-plugin.test.ts > switched off > stays off when switched on without an address or a model
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > rewrites the passages into a short answer that cites them
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > sends no key to a service that needs none (Ollama)
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > falls back when the service is slower than the time limit
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > on 429 rests that key and uses the next one, now and on later questions
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > when every key is refused or rate-limited, falls back without further calls
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > skips keys past their rotate-by date and warns by label only
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > with only expired keys, never calls the service
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > falls back on citations of passages that were not sent, and on other unusable replies
+ ✓ apps/api/test/ai-plugin.test.ts > switched on > pauses for a minute after three server errors in a row, so answers stay quick
+ ✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > keeps plain text and normalises citations
+ ✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > reads the key pool without ever echoing a key
+ ✓ apps/api/test/gaps.test.ts > grouping > compares wordings without greetings, "please" or text-speak
+ ✓ apps/api/test/gaps.test.ts > grouping > joins a group only when close to every member, so neighbours do not chain
+ ✓ apps/api/test/gaps.test.ts > grouping > offers close wordings from outside a group, closest first
+ ✓ apps/api/test/gaps.test.ts > knowledge gaps > groups similar wordings by meaning and keeps different ones apart
+ ✓ apps/api/test/gaps.test.ts > knowledge gaps > groups by wording alone while the model is not ready
+ ✓ apps/api/test/gaps.test.ts > knowledge gaps > leaves out the owner's playground questions, answered ones, handled ones and older ones
+ ✓ apps/api/test/gaps.test.ts > knowledge gaps > writes one FAQ for a whole group, marks every question in it handled, and undo reopens them
+ ✓ apps/api/test/gaps.test.ts > knowledge gaps > marks only the wordings the owner kept
+ ✓ apps/api/test/gaps.test.ts > knowledge gaps > checks what it is given
+ ✓ apps/api/test/gaps.test.ts > tenant isolation > never shows or changes another workspace's gaps
+ Test Files  2 passed (2)
+      Tests  24 passed (24)
+
+$ python3 (demo sign-in, then the endpoints below)
+GET /api/ai-plugin without a session -> 401
+GET /api/ai-plugin, demo owner -> 200 {"enabled": false, "provider": null, "model": null}
+GET /api/bots/:id/gaps?days=7 -> 200: 6 groups
+  4 asks, 1 wordings: "How do I get candle wax out of a costume?"
+  3 asks, 1 wordings: "Who won the cricket world cup in 2011?"
+  2 asks, 1 wordings: "Do you sell motorcycle helmets?"
+POST /v1/ask (plugin off) -> 200: confidence partial, 3 cards, summary field present: False
+$ grep -c "AI plugin is on" .tmp/api.log
+0
+```
+
+**E18. Deployment kit, checked without running it (15:53)**
+
+```
+15:53:53
+$ docker compose -f docker-compose.prod.yml config -q && echo valid
+valid
+$ docker run --rm -v ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro nginx:1.28-alpine nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+$ docker run --rm -v .:/mnt -w /mnt koalaman/shellcheck:stable deploy/*.sh && echo clean
+clean
+$ docker run --rm -i hadolint/hadolint < Dockerfile && echo clean
+clean
+```
+
+**E19. Visual self-check on the final build (15:51–15:52)**
+
+```
+$ node scripts/shots.mjs --full / /login /signup /design /b/costume-atelier /no-such-page
+$ node scripts/shots.mjs --demo --full /app /app/documents /app/categories /app/faqs /app/unanswered /app/inbox /app/playground /app/appearance /app/install /app/keys /app/settings /app/welcome?new=1
+$ find demo-shots -name '*.png' -newermt '2026-12-04 15:50:55' | wc -l
+      72
+$ grep -B1 -A2 '^!' (the only pages with problems reported)
+! no-such-page-1440-dark.png
+    HTTP 404 /no-such-page
+    console: Failed to load resource: the server responded with a status of 404 (Not Found)
+! no-such-page-390-dark.png
+    HTTP 404 /no-such-page
+    console: Failed to load resource: the server responded with a status of 404 (Not Found)
+! no-such-page-1440-light.png
+    HTTP 404 /no-such-page
+    console: Failed to load resource: the server responded with a status of 404 (Not Found)
+! no-such-page-390-light.png
+    HTTP 404 /no-such-page
+    console: Failed to load resource: the server responded with a status of 404 (Not Found)
 ```
