@@ -2,7 +2,7 @@ import { Type } from '@sinclair/typebox';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Readable } from 'node:stream';
 import { createGunzip } from 'node:zlib';
-import { cleanDisplay, normalizeQuestion } from '@sutra/engine';
+import { cleanDisplay, headingAt, normalizeQuestion } from '@sutra/engine';
 import type { AskRequest } from '@sutra/shared';
 import { config } from '../config';
 import type { AppContext } from '../context';
@@ -42,6 +42,14 @@ export function requestOrigin(req: FastifyRequest): string | undefined {
   }
   if (req.headers['sec-fetch-site'] === 'same-origin') return config.publicUrl;
   return undefined;
+}
+
+/** Where the shown excerpt starts inside a passage's raw text; spacing and punctuation may differ, so words are matched. */
+export function excerptOffset(raw: string, excerpt: string): number {
+  const w = excerpt.match(/[\p{L}\p{N}]+/gu)?.slice(0, 8) ?? [];
+  if (!w.length) return 0;
+  const re = new RegExp(w.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^\\p{L}\\p{N}]+'), 'u');
+  return re.exec(raw)?.index ?? 0;
 }
 
 /**
@@ -253,17 +261,20 @@ export async function v1Routes(app: FastifyInstance, ctx: AppContext): Promise<v
 
   app.get('/v1/source/:token', { schema: { hide: true } }, async (req) => {
     const { v, doc } = await viewerData((req.params as { token: string }).token);
-    const [target] = await sql<{ id: number; ord: number; heading: string | null; page_start: number | null; page_end: number | null; text: string }[]>`
-      SELECT id, ord, heading, page_start, page_end, text FROM chunks WHERE id = ${v.c} AND file_id = ${doc.file_id}`;
+    const [target] = await sql<{ id: number; ord: number; heading: string | null; page_start: number | null; page_end: number | null; page_offsets: number[] | null; text: string }[]>`
+      SELECT id, ord, heading, page_start, page_end, page_offsets, text FROM chunks WHERE id = ${v.c} AND file_id = ${doc.file_id}`;
     if (!target) throw new HttpError(404, 'This passage changed since the answer was given. Ask again for a fresh link.', 'gone');
     const around = await sql<{ id: number; ord: number; heading: string | null; page_start: number | null; text: string }[]>`
       SELECT id, ord, heading, page_start, text FROM chunks
       WHERE file_id = ${doc.file_id} AND ord BETWEEN ${target.ord - 2} AND ${target.ord + 2} ORDER BY ord`;
-    const page = target.page_start;
+    // The heading and page where the shown excerpt starts (a passage can cross a heading or a page break).
+    const at = excerptOffset(target.text, v.t);
+    const page = target.page_start === null ? null : target.page_start + (target.page_offsets ?? []).filter((o) => at >= o).length;
+    const heading = headingAt(target.text, at + 1, target.heading);
     const pageUrl = doc.kind === 'url' && page && doc.meta.pages ? (doc.meta.pages[page - 1]?.url ?? doc.url) : doc.url;
     return {
       document: { id: doc.id, title: doc.title, kind: doc.kind, pageCount: doc.page_count, hasOriginal: !!doc.storage_key && doc.kind === 'pdf', url: pageUrl },
-      target: { chunkId: String(target.id), page, pageEnd: target.page_end, heading: target.heading, excerpt: v.t, highlight: v.h },
+      target: { chunkId: String(target.id), page, pageEnd: target.page_end, heading, excerpt: v.t, highlight: v.h },
       sections: around.map((c) => ({ chunkId: String(c.id), heading: c.heading, page: c.page_start, text: cleanDisplay(c.text), target: c.id === target.id })),
     };
   });

@@ -72,7 +72,7 @@ export function DocCard({
       aria-label={doc.title}
     >
       <div className="h-1.5 w-full" style={{ background: category ? swatchBackground(category.swatch) : 'var(--line)' }} title={category ? category.name : 'No category'} />
-      <div className="relative aspect-[4/3] overflow-hidden border-b border-line">
+      <div className="relative aspect-[16/9] overflow-hidden border-b border-line sm:aspect-[4/3]">
         {doc.hasThumb ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={`/api/documents/${doc.id}/thumb`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover object-top" />

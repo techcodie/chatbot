@@ -22,12 +22,12 @@ const OUTCOME: Record<string, { label: string; tone: 'success' | 'accent' | 'war
 
 function Stat({ label, value, detail, icon: Icon, href }: { label: string; value: string; detail: string; icon: typeof Mic; href?: string }) {
   const body = (
-    <Card className={`h-full p-5 ${href ? 'transition-colors hover:border-line-strong' : ''}`}>
+    <Card className={`h-full p-4 sm:p-5 ${href ? 'transition-colors hover:border-line-strong' : ''}`}>
       <div className="flex items-center justify-between">
         <p className="text-xs font-semibold text-muted">{label}</p>
         <Icon size={16} className="text-faint" aria-hidden="true" />
       </div>
-      <p className="mt-3 text-3xl font-semibold tabular-nums tracking-tight text-text">{value}</p>
+      <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-text sm:mt-3 sm:text-3xl">{value}</p>
       <p className="mt-1 text-xs text-faint">{detail}</p>
     </Card>
   );
@@ -64,15 +64,15 @@ export default function OverviewPage() {
       />
 
       {!d ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-32" />
           ))}
-          <Skeleton className="h-72 sm:col-span-2 lg:col-span-4" />
+          <Skeleton className="col-span-2 h-72 lg:col-span-4" />
         </div>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <Stat label="Questions asked" value={t!.total.toLocaleString('en-IN')} detail={t!.total ? `${t!.faq} from FAQs, ${t!.sure + t!.partial} from documents` : 'None yet in this period'} icon={ArrowRight} />
             <Stat label="Asked by voice" value={t!.voice.toLocaleString('en-IN')} detail={t!.total ? `${pct(t!.voice, t!.total)} of all questions` : 'Visitors can tap the microphone'} icon={Mic} />
             <Stat label="Not found" value={t!.none.toLocaleString('en-IN')} detail={t!.none ? 'Teach the answer once, from Unanswered' : 'Every question found an answer'} icon={ThumbsDown} href="/app/unanswered" />

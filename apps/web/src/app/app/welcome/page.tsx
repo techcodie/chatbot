@@ -18,14 +18,17 @@ const STEPS = ['Name it', 'Add a document', 'Reading', 'Ask it', 'Install'] as c
 
 function Stepper({ step }: { step: number }) {
   return (
-    <ol className="flex items-center gap-0" aria-label="Setup steps">
+    <ol className="flex items-center gap-0 sm:pb-6" aria-label="Setup steps">
       {STEPS.map((s, i) => (
         <li key={s} className="flex flex-1 items-center last:flex-none" aria-current={i === step ? 'step' : undefined}>
-          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-colors ${i < step ? 'border-accent bg-accent text-on-accent' : i === step ? 'border-accent text-accent-text' : 'border-line-strong text-faint'}`}>
+          <span className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-xs font-bold transition-colors ${i < step ? 'border-accent bg-accent text-on-accent' : i === step ? 'border-accent text-accent-text' : 'border-line-strong text-faint'}`}>
             {i < step ? <Check size={14} aria-hidden="true" /> : i + 1}
             <span className="sr-only">
               {s}
               {i < step ? ' (done)' : ''}
+            </span>
+            <span aria-hidden="true" className={`absolute top-full left-1/2 mt-1.5 hidden -translate-x-1/2 whitespace-nowrap text-2xs font-semibold sm:block ${i === step ? 'text-accent-text' : i < step ? 'text-muted' : 'text-faint'}`}>
+              {s}
             </span>
           </span>
           {i < STEPS.length - 1 && <span aria-hidden="true" className={`mx-1.5 h-0 flex-1 border-t-2 border-dashed ${i < step ? 'border-accent' : 'border-line-strong'}`} />}
