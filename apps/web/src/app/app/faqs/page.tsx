@@ -3,14 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { FaqEditor } from '@/components/dashboard/faq-editor';
 import { PageHeader } from '@/components/dashboard/shell';
 import { Button } from '@/components/ui/button';
 import { Badge, Swatch } from '@/components/ui/card';
 import { EmptyState, Skeleton } from '@/components/ui/empty';
-import { Field, Input, Select, Textarea } from '@/components/ui/field';
-import { Modal } from '@/components/ui/overlay';
+import { Input } from '@/components/ui/field';
 import { useToast } from '@/components/ui/toast';
-import { api, del, patch, post, timeAgo } from '@/lib/api';
+import { api, del, post, timeAgo } from '@/lib/api';
 import { keys, useBot } from '@/lib/bot-context';
 import type { Category, Faq } from '@/lib/types';
 
@@ -20,73 +20,6 @@ const ORIGIN: Record<string, { label: string; tone: 'neutral' | 'accent' | 'info
   api: { label: 'Added through the API', tone: 'info' },
   gap: { label: 'From a knowledge gap', tone: 'accent' },
 };
-
-function FaqEditor({ open, onClose, faq, categories, initialQuestion }: { open: boolean; onClose: () => void; faq: Faq | null; categories: Category[]; initialQuestion?: string }) {
-  const { bot } = useBot();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [question, setQuestion] = useState('');
-  const [answer, setAnswer] = useState('');
-  const [cat, setCat] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    setQuestion(faq?.question ?? initialQuestion ?? '');
-    setAnswer(faq?.answer ?? '');
-    setCat(faq?.category_id ?? '');
-  }, [open, faq, initialQuestion]);
-  const save = async () => {
-    setBusy(true);
-    try {
-      if (faq) await patch(`/api/faqs/${faq.id}`, { question, answer, categoryId: cat || null });
-      else await post(`/api/bots/${bot.id}/faqs`, { question, answer, categoryId: cat || null });
-      void qc.invalidateQueries({ queryKey: keys.faqs(bot.id) });
-      toast.success(faq ? 'FAQ saved' : 'FAQ added', 'Visitors asking this, in any wording, get this answer first.');
-      onClose();
-    } catch (e) {
-      toast.error('Could not save', (e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={faq ? 'Edit FAQ' : 'New FAQ'}
-      description="FAQs are checked before your documents. Similar wordings and small typos still match."
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button loading={busy} disabled={!question.trim() || !answer.trim()} onClick={save}>
-            {faq ? 'Save' : 'Add FAQ'}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
-        <Field label="Question">{(p) => <Input {...p} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Do you deliver costumes to a film set?" maxLength={300} />}</Field>
-        <Field label="Answer" hint={`${answer.length} / 4000`}>
-          {(p) => <Textarea {...p} value={answer} onChange={(e) => setAnswer(e.target.value)} rows={5} maxLength={4000} placeholder="Yes. Within Mumbai we deliver the same day for orders before 1 pm…" />}
-        </Field>
-        <Field label="Category">
-          {(p) => (
-            <Select {...p} value={cat} onChange={(e) => setCat(e.target.value)}>
-              <option value="">No category</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      </div>
-    </Modal>
-  );
-}
 
 export default function FaqsPage() {
   const { bot } = useBot();
