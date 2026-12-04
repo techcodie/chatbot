@@ -1,0 +1,722 @@
+[
+  {
+    "id": "q01",
+    "kind": "answerable",
+    "question": "chewing gum stuck in a rug",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "Ice.—If the material will not water-spot, rub the gum stain with ice. Then scrape and rub the hardened gum out of the cloth. This method is particularly good for rugs and other heavy materials.",
+    "answer": "rub the gum stain with ice"
+  },
+  {
+    "id": "q02",
+    "kind": "answerable",
+    "question": "I dripped candle wax on a costume. How do I get it out of the fabric?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "Blotting paper.—Place the stain between clean white blotters, cleansing tissues, or paper towels, and press with a warm iron, changing the blotters as they become soiled. Then sponge with carbon tetrachloride or other grease solvent.",
+    "answer": "press with a warm iron, changing the blotters as they become soiled"
+  },
+  {
+    "id": "q03",
+    "kind": "answerable",
+    "question": "If I'm mixing my own Javelle water, what goes in with the washing soda?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "To prepare Javelle water: Mix ½ pound washing soda in 1 quart of cold water. Add ¼ pound of bleaching powder (commonly called chloride of lime).",
+    "answer": "¼ pound of bleaching powder (commonly called chloride of lime)"
+  },
+  {
+    "id": "q04",
+    "kind": "answerable",
+    "question": "What does pepsin actually do to a stain?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "You can buy pepsin, the best known of the enzymes, at the drug store. It softens stains containing albumin (found in blood, gelatin, glues, certain medicines, eggs, milk, and ice cream), so that they wash out in water easily.",
+    "answer": "softens stains containing albumin"
+  },
+  {
+    "id": "q05",
+    "kind": "answerable",
+    "question": "fish slime stain removal",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "Soak or sponge the stain with a solution made of ½ cup salt and 1 cup vinegar in 2 quarts of water. Rinse well in water; then wash in warm soapsuds.",
+    "answer": "½ cup salt and 1 cup vinegar in 2 quarts of water"
+  },
+  {
+    "id": "q06",
+    "kind": "answerable",
+    "question": "What can take lead or solder marks out of clothing?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "Mercury or quicksilver removes lead or solder stains from rugs or clothing. First scrape off as much of the lead as possible with a dull knife.",
+    "answer": "Mercury or quicksilver"
+  },
+  {
+    "id": "q07",
+    "kind": "answerable",
+    "question": "I scorched a wool jacket with the iron. Can anything be done?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "You can usually remove light scorch stains from cotton and linen materials, but wool and silk can seldom be restored to their original condition. Brushing with emery paper may improve wool, however.",
+    "answer": "Brushing with emery paper may improve wool"
+  },
+  {
+    "id": "q08",
+    "kind": "answerable",
+    "question": "What should I do before laundering a lipstick mark on a washable collar?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "Glycerine, soap, and water.—If the material is washable, first loosen the stain as above with glycerine or petroleum jelly. Then launder. If soap or other alkalies are applied before the stain is loosened, they are apt to set it.",
+    "answer": "first loosen the stain as above with glycerine or petroleum jelly"
+  },
+  {
+    "id": "q09",
+    "kind": "answerable",
+    "question": "Brass buttons left tarnish marks on a costume. How do I remove them?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "The tarnish of copper, brass, tin, and other metals often stains textiles. To remove, apply vinegar, lemon juice, or a 10-percent solution of acetic acid. Rinse well as soon as the stain has dissolved.",
+    "answer": "apply vinegar, lemon juice, or a 10-percent solution of acetic acid"
+  },
+  {
+    "id": "q10",
+    "kind": "answerable",
+    "question": "How can I get a stale sweat smell out of the underarms of a costume?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "To remove perspiration odors, sponge the stained part with warm water to which a few drops of vinegar have been added, sprinkle powdered pepsin over the stain, work it well into the cloth, and let stand 1 to 2 hours, keeping the spot moist.",
+    "answer": "sprinkle powdered pepsin over the stain"
+  },
+  {
+    "id": "q11",
+    "kind": "answerable",
+    "question": "How do I get the printed lettering out of old flour sacks?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "Kerosene.—To remove printing from flour bags and other bags, soak in kerosene for several hours. Then wash thoroughly in soap and hot water and spread on the grass in the sun to dry.",
+    "answer": "soak in kerosene for several hours"
+  },
+  {
+    "id": "q12",
+    "kind": "answerable",
+    "question": "Why is it risky to use acetone or alcohol on acetate rayon?",
+    "book": "usda-stain-removal-from-fabrics.txt",
+    "category": "fabric-care",
+    "passage": "But acetate rayon is different. It dissolves in acetone, alcohol, or chloroform, so test a sample of any rayon material before using these liquids to remove a stain.",
+    "answer": "It dissolves in acetone, alcohol, or chloroform"
+  },
+  {
+    "id": "q13",
+    "kind": "answerable",
+    "question": "What fabric do tailors use to interline the collars and cuffs of coats?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "The heavy stiff piece is a _linen canvas_ and is used by tailors for the interlining of cuffs and collars of coats.",
+    "answer": "linen canvas"
+  },
+  {
+    "id": "q14",
+    "kind": "answerable",
+    "question": "Why does my wool skirt go shiny when I iron it?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "After steaming the garment all over on the right side, turn to the wrong side and press dry. Woolen goods will mark or shine if pressed on the right side without a cloth.",
+    "answer": "if pressed on the right side without a cloth"
+  },
+  {
+    "id": "q15",
+    "kind": "answerable",
+    "question": "Why is butcher's linen called that?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "This plain coarse linen is called _butchers' linen_, because it wears very well and butchers sometimes have their aprons made of it.",
+    "answer": "butchers sometimes have their aprons made of it"
+  },
+  {
+    "id": "q16",
+    "kind": "answerable",
+    "question": "When I do a burn test on a thread, what does wool smell like?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "The animal threads (which are they?) burned slowly, charred, and smelled like burned feathers. Silk burns to an ash, except when weighted. Then it burns more slowly.",
+    "answer": "smelled like burned feathers"
+  },
+  {
+    "id": "q17",
+    "kind": "answerable",
+    "question": "How is the watery pattern on moiré silk produced?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "It is marked in a watery pattern. The silk has been pressed between hot rollers which are stamped with a pattern to give that effect. It is called _moiré_ silk, and is used for trimmings and dresses.",
+    "answer": "pressed between hot rollers which are stamped with a pattern"
+  },
+  {
+    "id": "q18",
+    "kind": "answerable",
+    "question": "What is genuine Chinese pongee made from?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "The real Chinese pongee is hand-woven and is made from the silk of wild silkworms. It is woven 27 inches wide and costs $1 per yard up.",
+    "answer": "the silk of wild silkworms"
+  },
+  {
+    "id": "q19",
+    "kind": "answerable",
+    "question": "What's the difference between plush and velvet?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "This other thick piece with a pile is called plush. It has a longer pile than velvet. There are also cotton plushes.",
+    "answer": "It has a longer pile than velvet"
+  },
+  {
+    "id": "q20",
+    "kind": "answerable",
+    "question": "How can a costume's lines make the wearer look taller?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "Miss James says the best way to get an effect of height is to place the longest possible vertical lines through the center of the figure with no points of emphasis as trimming on the outer parts (Fig. 135).",
+    "answer": "place the longest possible vertical lines through the center of the figure"
+  },
+  {
+    "id": "q21",
+    "kind": "answerable",
+    "question": "Which hat brim flatters a long, thin face?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "For long faces, a brim worn slightly forward will cast a shadow and so tend to shorten the length of the face; and brims that are rolling and wide, counteract the effect of the long, thin face.",
+    "answer": "a brim worn slightly forward"
+  },
+  {
+    "id": "q22",
+    "kind": "answerable",
+    "question": "Can milk take an ink stain out of a white napkin?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "The ink stains are more difficult, because the composition of inks varies. Wash at once in cold water; this often removes some spots. Sour milk or several rinsings in sweet milk may cause the spot to disappear.",
+    "answer": "Sour milk or several rinsings in sweet milk"
+  },
+  {
+    "id": "q23",
+    "kind": "answerable",
+    "question": "Why should a stocking darn be shaped like a diamond?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "The darn is about diamond shape when finished. Why? This prevents the strain from coming on any one row of loops.",
+    "answer": "This prevents the strain from coming on any one row of loops"
+  },
+  {
+    "id": "q24",
+    "kind": "answerable",
+    "question": "How should a corset fit so that it doesn't harm your health?",
+    "book": "kinne-cooley-clothing-and-health.txt",
+    "category": "fabric-care",
+    "passage": "_Corsets_ are important. They may seriously affect health if not worn correctly. They should fit snugly over the hips but allow freedom at the waist line.",
+    "answer": "fit snugly over the hips but allow freedom at the waist line"
+  },
+  {
+    "id": "q25",
+    "kind": "answerable",
+    "question": "How do I keep sewing needles from going rusty?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "To keep needles from rusting, strew a little stone alum in the packets, and workers whose hands are apt to get damp, should have a small box of it handy, to powder their fingers with.",
+    "answer": "strew a little stone alum in the packets"
+  },
+  {
+    "id": "q26",
+    "kind": "answerable",
+    "question": "Why aren't silver thimbles recommended?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "Steel thimbles are the best; bone are very liable to break, and silver ones are not deeply enough pitted, to hold the needle. A thimble should be light, with a rounded top and flat rim.",
+    "answer": "silver ones are not deeply enough pitted, to hold the needle"
+  },
+  {
+    "id": "q27",
+    "kind": "answerable",
+    "question": "Which end of thread from a cotton reel should I put through the needle?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "if you use reeled cotton, thread your needle with the end that points to the reel, when you cut it; as the other end will split, and unravel, when twisted from left to right",
+    "answer": "the end that points to the reel"
+  },
+  {
+    "id": "q28",
+    "kind": "answerable",
+    "question": "How do I fasten a whalebone into its casing so it stays in place?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "Before slipping the whalebone into its case or fold of stuff, pierce holes in it, top and bottom, with a red hot stiletto. Through these holes, make your stitches, diverging like rays or crossing each other as shown in fig. 38.",
+    "answer": "pierce holes in it, top and bottom, with a red hot stiletto"
+  },
+  {
+    "id": "q29",
+    "kind": "answerable",
+    "question": "How can I stop a buttonhole in a fraying dress fabric from unravelling?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "BUTTON HOLES IN DRESS MATERIALS (fig. 30).—Mark out and cut them as above described; if however, the material be liable to fray, wet the slit as soon as you have cut it, with liquid gum",
+    "answer": "wet the slit as soon as you have cut it, with liquid gum"
+  },
+  {
+    "id": "q30",
+    "kind": "answerable",
+    "question": "For an invisible mend in wool cloth, what should I trim the edges of the tear with?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "Pare the edges of the rent, on the right sides, quite clean and even, with a razor, so that both rent and stitches may be lost in the hairy surface of the cloth.",
+    "answer": "with a razor"
+  },
+  {
+    "id": "q31",
+    "kind": "answerable",
+    "question": "gold embroidery thread too stiff",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "Gold thread which is stiff and difficult to work with, can be rendered soft and pliable by putting it into the oven, or any other warm place, for a short time.",
+    "answer": "putting it into the oven, or any other warm place, for a short time"
+  },
+  {
+    "id": "q32",
+    "kind": "answerable",
+    "question": "How should I clean an old piece of real lace that's yellowed and greasy?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "If stained or greasy, it should be left to soak for some hours or even days, in good olive oil. This restores to the thread that softness and smoothness which use and bad washing had impaired.",
+    "answer": "left to soak for some hours or even days, in good olive oil"
+  },
+  {
+    "id": "q33",
+    "kind": "answerable",
+    "question": "What's the best way to wash a length of ordinary lace trim?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "TO WASH ORDINARY LACE.—Wind it round a bottle the same width top and bottom and cover it entirely with muslin, fastened to the lace by a few stitches.",
+    "answer": "Wind it round a bottle the same width top and bottom"
+  },
+  {
+    "id": "q34",
+    "kind": "answerable",
+    "question": "Will washing embroidery cottons in vinegar keep the colours from running?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "We have come to the conclusion after several trials that this is a delusion, for the good dyes keep their colour without the aid of vinegar and the bad ones wash out in spite of it.",
+    "answer": "the good dyes keep their colour without the aid of vinegar"
+  },
+  {
+    "id": "q35",
+    "kind": "answerable",
+    "question": "How do I transfer an embroidary design onto velvet?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "The modes of copying, hitherto described, cannot be indiscriminately used for all kinds of stuff; for cloth, velvet and plush, for instance, they are not available and pouncing is the only way that answers.",
+    "answer": "pouncing is the only way that answers"
+  },
+  {
+    "id": "q36",
+    "kind": "answerable",
+    "question": "Can I use gum arabic to glue down appliqué pieces?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "Gum arabic ought never to be used for appliqué work, as it becomes so hard that it is impossible to get the needle through, whilst the saccharine it contains almost always causes ugly spots to appear in the stuff when it dries.",
+    "answer": "Gum arabic ought never to be used for appliqué work"
+  },
+  {
+    "id": "q37",
+    "kind": "answerable",
+    "question": "What kind of thread should I use for tambour work?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "Thread with a very strong twist, which the hook will not split, is the only suitable kind for tambouring.",
+    "answer": "Thread with a very strong twist, which the hook will not split"
+  },
+  {
+    "id": "q38",
+    "kind": "answerable",
+    "question": "Where does the word macramé come from?",
+    "book": "dillmont-encyclopedia-of-needlework.txt",
+    "category": "sewing-needlework",
+    "passage": "Macramé is an Arabic word, signifying an ornamental fringe or trimming, which has been adopted as the term for a certain kind of hand-work, known also as «knotted fringe» or «Mexican lace» and produced by the knotting, interweaving and tying together of threads.",
+    "answer": "an Arabic word, signifying an ornamental fringe or trimming"
+  },
+  {
+    "id": "q39",
+    "kind": "answerable",
+    "question": "What's the origin of the domino cloak worn at masked balls?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "Italian in conception, the domino is of ecclesiastical origin, and as such has retained its monkish aspect throughout the many changes rung by fashion.",
+    "answer": "the domino is of ecclesiastical origin"
+  },
+  {
+    "id": "q40",
+    "kind": "answerable",
+    "question": "I'm making a traditional man's domino for a masquerade. What should it be made of?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "A man's domino, as typical of to-day as of five hundred years ago, consists of a long, ample robe of scarlet cashmere gathered into a plain yoke piped with satin.",
+    "answer": "a long, ample robe of scarlet cashmere"
+  },
+  {
+    "id": "q41",
+    "kind": "answerable",
+    "question": "How did ancient Greek theatre masks help actors be heard?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "The eyes were deeply sunken, the nose exaggerated, and the mouth open. Inside the parted lips was a metal construction designed to make the voice carry a considerable distance--a necessary measure, as all performances took place in colossal open-air buildings.",
+    "answer": "a metal construction designed to make the voice carry a considerable distance"
+  },
+  {
+    "id": "q42",
+    "kind": "answerable",
+    "question": "When did France ban the wearing of masks except at Carnival?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "But the universal wearing of masks became such a public menace and incentive to crime that in 1535 an edict was issued in France prohibiting the fashion excepting during Carnival time.",
+    "answer": "in 1535 an edict was issued in France"
+  },
+  {
+    "id": "q43",
+    "kind": "answerable",
+    "question": "How was an 1850s skeleton crinolene built?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "The crinoline in those days was of the skeleton kind and formed of hoops of steel held together by perpendicular tapes, but it soon developed into a petticoat of calico with the steels running through it at intervals from hem to waist.",
+    "answer": "hoops of steel held together by perpendicular tapes"
+  },
+  {
+    "id": "q44",
+    "kind": "answerable",
+    "question": "Why should an actor wear an unfamiliar period costume for a few days before performing in it?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "Undoubtedly, it is wise for the player to accustom himself to unconventional clothes for some days before assuming them on the stage: it is only thus that he can hope to avoid self-consciousness and to escape inelegance of movement and gesture.",
+    "answer": "to avoid self-consciousness and to escape inelegance of movement and gesture"
+  },
+  {
+    "id": "q45",
+    "kind": "answerable",
+    "question": "How did Lily Hanbury make her Chorus draperies fall so well in Henry V?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "And the secret of the admirable conduct of her folds was that the white under-dress of crêpe de chine was wrung when wet, and round this were wound seventeen yards of blood-red crêpe.",
+    "answer": "the white under-dress of crêpe de chine was wrung when wet"
+  },
+  {
+    "id": "q46",
+    "kind": "answerable",
+    "question": "For a coronation scene, how long should a duchess's train be?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "That the robe or mantle of a Duchess be the same as before, only the cape powdered with four rows of ermine, the edging four inches and a half in breadth, the train four yards.",
+    "answer": "the train four yards"
+  },
+  {
+    "id": "q47",
+    "kind": "answerable",
+    "question": "What was a basquine?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "At the end of the fifteenth century the basquine was adopted, a corset of stout linen or cotton with a busk of wood or metal at the front.",
+    "answer": "a corset of stout linen or cotton"
+  },
+  {
+    "id": "q48",
+    "kind": "answerable",
+    "question": "Where does the word 'stays' for a corset come from?",
+    "book": "aria-costume-fanciful-historical-theatrical.txt",
+    "category": "costume-history",
+    "passage": "The origin of the word \"stays\" comes from stay, to support; the term \"corset\" may have been developed from \"corps\": the term \"corse,\" however, must not be confounded with it, and Planché considers this should apply merely to the bodice of a gown.",
+    "answer": "comes from stay, to support"
+  },
+  {
+    "id": "q49",
+    "kind": "answerable",
+    "question": "Why was the ruff supposedly invented?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "The ruff is said to have been first invented in the reign of Henry VI. by a Spanish lady of quality, to hide a wen which grew upon her neck.",
+    "answer": "to hide a wen which grew upon her neck"
+  },
+  {
+    "id": "q50",
+    "kind": "answerable",
+    "question": "What tools did Elizebethan launderers use to set starched ruffs?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "Setting-sticks, strutts, and poking-sticks were the tools used in the process of starching; the first made of wood or bone, and the latter of iron, which was heated in the fire.",
+    "answer": "Setting-sticks, strutts, and poking-sticks"
+  },
+  {
+    "id": "q51",
+    "kind": "answerable",
+    "question": "When did ruffs reach their biggest size?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "The \"divells cartwheele\" attained its greatest circumference in 1582, when that love of change, inherent in the feminine breast, or possibly the grave and reverend appearance of the ruff, occasioned a revolt amongst the younger women",
+    "answer": "attained its greatest circumference in 1582"
+  },
+  {
+    "id": "q52",
+    "kind": "answerable",
+    "question": "Napoleon's cravat at Waterloo",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "It appears that Napoleon invariably wore a black silk cravat, but at Waterloo it was observed that, contrary to his usual custom, he wore a white neckerchief with a flowing bow, although the day previous he appeared in his black cravat.",
+    "answer": "a white neckerchief with a flowing bow"
+  },
+  {
+    "id": "q53",
+    "kind": "answerable",
+    "question": "How many ways of tying a cravat did the 1828 manual list?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "From a singular little pocket-manual upon the art of tying the cravat, by H. Le Blanc, Esq., published in 1828, it would appear that there are no less than two-and-thirty different styles of tying the cravat.",
+    "answer": "no less than two-and-thirty different styles"
+  },
+  {
+    "id": "q54",
+    "kind": "answerable",
+    "question": "How did medieval shoes with extremely long pointed toes hold their shape?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "The reign of Richard II. was the period of abnormally long pointed toes, which occasionally reached the length of six inches and more, and assumed various shapes, the toes being stuffed with tow or other substance to keep them in shape.",
+    "answer": "the toes being stuffed with tow or other substance"
+  },
+  {
+    "id": "q55",
+    "kind": "answerable",
+    "question": "What do I need to add to a medieval hood to make it a fool's cap?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "The cap or hood worn by \"fools\" was simply the hood of the fashion of the particular period, with the addition of the cock's comb, the pair of ass's ears and the bells, occasionally worn all together, and often parti-coloured.",
+    "answer": "the cock's comb, the pair of ass's ears and the bells"
+  },
+  {
+    "id": "q56",
+    "kind": "answerable",
+    "question": "Which friar preached against steeple headdresses?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "Monstrelet, in his Chronicles, relates a story of one Thomas Conecte, a preaching friar, who attacked the steeple head-dresses with great zeal and resolution.",
+    "answer": "Thomas Conecte, a preaching friar"
+  },
+  {
+    "id": "q57",
+    "kind": "answerable",
+    "question": "What did Roman orators wear to protect their throats?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "The Romans made use of chin-cloths for the protection of the neck and throat, which were termed \"focalia.\" These were worn by public orators, who from professional considerations were fearful of taking cold",
+    "answer": "chin-cloths for the protection of the neck and throat"
+  },
+  {
+    "id": "q58",
+    "kind": "answerable",
+    "question": "Around 1800, what did the buckle-makers ask the Prince of Wales to do?",
+    "book": "rhead-chats-on-costume.txt",
+    "category": "costume-history",
+    "passage": "The buckle-makers of 1800, alarmed at their declining trade, petitioned the Prince of Wales to discard his new strings and adopt the buckle, but, although the Prince complied with the wishes of the petition, it was of no avail.",
+    "answer": "discard his new strings and adopt the buckle"
+  },
+  {
+    "id": "q59",
+    "kind": "answerable",
+    "question": "How much silk do I need for a full-size drawn bonnet?",
+    "book": "ladies-handbook-millinery-dressmaking.txt",
+    "category": "sewing-needlework",
+    "passage": "If the bonnet is a full-sized one, and is made of muslin the width of common print, the required quantity is one yard and a quarter; and if the material be silk or satin, two yards will be found necessary.",
+    "answer": "two yards will be found necessary"
+  },
+  {
+    "id": "q60",
+    "kind": "answerable",
+    "question": "Is whalebone better than cane for the slots in a bonnet?",
+    "book": "ladies-handbook-millinery-dressmaking.txt",
+    "category": "sewing-needlework",
+    "passage": "The canes are bought ready prepared, or you may use whalebone for the slots if you prefer it: it has one advantage, that is, it is not so liable to break as the canes are; of course it is much dearer.",
+    "answer": "it is not so liable to break as the canes are"
+  },
+  {
+    "id": "q61",
+    "kind": "answerable",
+    "question": "What material is a widow's cap made from?",
+    "book": "ladies-handbook-millinery-dressmaking.txt",
+    "category": "sewing-needlework",
+    "passage": "WIDOW’S CAP.--The making of this requires care. The material is white crape or book muslin. The pattern must be cut in paper, which is to be laid on the material.",
+    "answer": "white crape or book muslin"
+  },
+  {
+    "id": "q62",
+    "kind": "answerable",
+    "question": "What fabric is a morning helmet cap usually made of?",
+    "book": "ladies-handbook-millinery-dressmaking.txt",
+    "category": "sewing-needlework",
+    "passage": "A HELMET CAP.--This is made up for a morning dress, and is easily done. The usual material is tulle, or lisse. It is in three parts, and is made as follows.",
+    "answer": "tulle, or lisse"
+  },
+  {
+    "id": "q63",
+    "kind": "answerable",
+    "question": "What should I use for the foundation when making a turban?",
+    "book": "ladies-handbook-millinery-dressmaking.txt",
+    "category": "sewing-needlework",
+    "passage": "TURBANS.--The foundation of a turban is usually made of slight buckram or stiff muslin, cut so as to form a broad band for going round the head, with a peak or point to rise above the forehead.",
+    "answer": "slight buckram or stiff muslin"
+  },
+  {
+    "id": "q64",
+    "kind": "answerable",
+    "question": "Should flounces be cut on the bias or on the straight grain?",
+    "book": "ladies-handbook-millinery-dressmaking.txt",
+    "category": "sewing-needlework",
+    "passage": "In making flounces, you must remember that they must in all cases be cut on the cross, otherwise they will not hang with that degree of exactness and freedom which is desirable.",
+    "answer": "they must in all cases be cut on the cross"
+  },
+  {
+    "id": "q65",
+    "kind": "answerable",
+    "question": "How long should the pocket opening in a skirt seam be?",
+    "book": "ladies-handbook-millinery-dressmaking.txt",
+    "category": "sewing-needlework",
+    "passage": "An opening in one of the seams must be left for the pocket-hole, which must not exceed one quarter of a yard in length.",
+    "answer": "must not exceed one quarter of a yard in length"
+  },
+  {
+    "id": "q66",
+    "kind": "answerable",
+    "question": "Why does the hem of a gored skirt dip at the sides, and what's the fix?",
+    "book": "ladies-handbook-millinery-dressmaking.txt",
+    "category": "sewing-needlework",
+    "passage": "That you must remember that gored skirts hang lower at the bottom of the gores than either before or behind, and that the first turning in of the hem should be therefore laid in rather deeper at the sides of the skirt.",
+    "answer": "laid in rather deeper at the sides of the skirt"
+  },
+  {
+    "id": "n01",
+    "kind": "unanswerable",
+    "question": "How should I wash a polyester costume so it doesn't pill?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n02",
+    "kind": "unanswerable",
+    "question": "Can I put a spandex dance unitard in the tumble dryer?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n03",
+    "kind": "unanswerable",
+    "question": "What time does your costume shop open on Saturdays?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n04",
+    "kind": "unanswerable",
+    "question": "How much does it cost to rent a Victorian ball gown for a weekend?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n05",
+    "kind": "unanswerable",
+    "question": "Who designed the costumes for the Bollywood film Padmaavat?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n06",
+    "kind": "unanswerable",
+    "question": "How do I adjust the differential feed on my overlocker for stretchy knits?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n07",
+    "kind": "unanswerable",
+    "question": "Which pattern-drafting software is better for beginners, CLO 3D or Seamly2D?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n08",
+    "kind": "unanswerable",
+    "question": "Is perchloroethylene dry cleaning safe for a sequinned costume?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n09",
+    "kind": "unanswerable",
+    "question": "How long does shipping take if I order a costume to Canada?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n10",
+    "kind": "unanswerable",
+    "question": "What's your returns policy if a costume I bought doesn't fit?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n11",
+    "kind": "unanswerable",
+    "question": "Can I use iron-on heat transfer vinyl to add a logo to a cotton tunic?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n12",
+    "kind": "unanswerable",
+    "question": "How many layers of tulle does a classical ballet tutu need?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n13",
+    "kind": "unanswerable",
+    "question": "How do I get a water stain out of suede shoes?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  },
+  {
+    "id": "n14",
+    "kind": "unanswerable",
+    "question": "When did the cheongsam (qipao) become fashionable in Shanghai?",
+    "book": null,
+    "category": null,
+    "passage": null,
+    "answer": null
+  }
+]
