@@ -41,3 +41,14 @@ One line per decision: the choice, why, and what was rejected.
 - **Answers are cached only when all three answer models are loaded.** An answer made while the re-ranker was still loading was weaker and stayed cached until the documents changed.
 - **The crawler checks addresses at connect time** (a `lookup` hook on Node's http/https request) and decodes every IPv6 spelling of an IPv4 address (`::ffff:7f00:1`, NAT64, IPv4-compatible) before refusing private networks; every redirect hop is checked, robots.txt included. Found by the tests: `[::ffff:127.0.0.1]` used to get through.
 - **FAQ categories must belong to the FAQ's assistant** (dashboard and REST), checked on create and edit.
+
+## Front end
+- **Buttons are `type="button"` unless they submit.** The design-system `Button` defaults to it and every raw `<button>` carries it: the onboarding switch sat inside the name form and submitted it (found by the onboarding e2e test).
+- **Light-theme status colours are darker** (success `#246436`, warning `#714b07`, danger `#9c3526`) so badge text on its own 12–14 % tint passes 4.5:1 on every light surface; axe flagged the old ones at 4.2–4.4:1.
+- **The Appearance preview is a stand-in drawn with the widget's own colour rules** (instant, no network, nothing logged), labelled "the answer card above is an example". The real widget also accepts `data-preview="1"` and `Sutra.setAppearance()` if a live embed is wanted later. Rejected for now: an iframe with the real widget (slower to update, more moving parts).
+- **The sign-in pages' dress-form drawing is a small, faint corner mark**: at 70 % height it was wider than the panel and sat on top of the quote.
+
+## Tests and measurements
+- **Lighthouse is measured on the production build at the real address** (`next start` on port 4800): on another port the sample widget's origin check refused the page, so the landing page was measured without its widget.
+- **Load tests run with two switches**: `SUTRA_ANSWER_CACHE=off` (every request runs the whole pipeline) and `SUTRA_RATE_LIMITS=off` (one machine plays ten visitors; ignored when `NODE_ENV=production`). Numbers with the cache on are reported separately.
+- **Load tests use their own account and assistant** (`scripts/load.mjs` creates "Load test" with the library on first use; its random password stays in `.tmp/`): the sample workspace's numbers are real visitor questions and must stay that way.

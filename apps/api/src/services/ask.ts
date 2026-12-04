@@ -35,7 +35,11 @@ interface CacheEntry {
 const CACHE_MAX = 3000;
 const answerCache = new Map<string, CacheEntry>();
 
+/** `SUTRA_ANSWER_CACHE=off` makes every answer run the full pipeline (for honest load tests). */
+const cacheOff = process.env.SUTRA_ANSWER_CACHE === 'off';
+
 function cacheGet(key: string): EngineResult | null {
+  if (cacheOff) return null;
   const e = answerCache.get(key);
   if (!e) return null;
   answerCache.delete(key);
@@ -44,6 +48,7 @@ function cacheGet(key: string): EngineResult | null {
 }
 
 function cachePut(key: string, res: EngineResult): void {
+  if (cacheOff) return;
   answerCache.set(key, { res, at: Date.now() });
   if (answerCache.size > CACHE_MAX) {
     const first = answerCache.keys().next().value;

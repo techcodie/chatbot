@@ -1,3 +1,10 @@
+/**
+ * Load tests only: `SUTRA_RATE_LIMITS=off` lets one machine play many visitors. It is refused when
+ * NODE_ENV is production, so a deployed server always enforces its limits.
+ */
+const limitsOff = process.env.SUTRA_RATE_LIMITS === 'off' && process.env.NODE_ENV !== 'production';
+if (process.env.SUTRA_RATE_LIMITS === 'off' && process.env.NODE_ENV === 'production') console.warn('SUTRA_RATE_LIMITS=off is ignored in production.');
+
 /** In-memory token buckets (one API instance). Each key refills `perMinute` tokens per minute. */
 export class RateLimiter {
   private readonly buckets = new Map<string, { tokens: number; at: number }>();
@@ -11,6 +18,7 @@ export class RateLimiter {
 
   /** Returns 0 if allowed, otherwise seconds until a token is available. */
   take(key: string, cost = 1): number {
+    if (limitsOff) return 0;
     const now = Date.now();
     const b = this.buckets.get(key) ?? { tokens: this.burst, at: now };
     const refill = ((now - b.at) / 60_000) * this.perMinute;
