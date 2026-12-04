@@ -112,10 +112,10 @@ describe('header band', () => {
 describe('rootStyle', () => {
   const declarations = (style: string) => Object.fromEntries(style.split(';').map((d) => [d.slice(0, d.indexOf(':')), d.slice(d.indexOf(':') + 1)]));
 
-  it('writes the colour tokens, the soft radii and the text size for the original look, and nothing else', () => {
+  it('writes the colour tokens, the soft radii, the text size and the colour scheme for the original look, and nothing else', () => {
     const look = { preset: 'atelier-noir' as const, accent: '#C9A24A' };
     const d = declarations(rootStyle(look, null, SYSTEM_FONT, 1.1));
-    expect(d).toEqual({ ...themeTokens({ ...look, palette: null }, null), ...shapeVars('soft'), '--s': '1.1' });
+    expect(d).toEqual({ ...themeTokens({ ...look, palette: null }, null), ...shapeVars('soft'), '--s': '1.1', 'color-scheme': 'dark' });
   });
 
   it('adds the band colours, the corners and the font when chosen', () => {

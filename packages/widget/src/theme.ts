@@ -88,7 +88,9 @@ export const bandVars = bandTokens;
 /** The root element's inline style: colours, corner radii, fonts, the header band's colours and the visitor's text size. */
 export function rootStyle(look: Look, override: string | null, siteFont: string, scale: number): string {
   const colours = themeVars(look, override);
-  const vars = { ...colours, ...(look.header === 'band' ? bandVars(colours) : {}), ...shapeVars(look.corners), ...fontVars(look.font, siteFont), '--s': String(scale) };
+  // color-scheme draws the browser's own checkbox and scrollbars dark in a dark look, not as bright white boxes.
+  const scheme = isDarkTokens(colours) ? 'dark' : 'light';
+  const vars = { ...colours, ...(look.header === 'band' ? bandVars(colours) : {}), ...shapeVars(look.corners), ...fontVars(look.font, siteFont), '--s': String(scale), 'color-scheme': scheme };
   return Object.entries(vars)
     .map(([k, v]) => `${k}:${v}`)
     .join(';');
