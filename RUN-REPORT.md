@@ -62,7 +62,7 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 - [x] Read aloud with word highlighting; hands-free auto read when spoken (owner can turn off): `speak.ts` follows word boundaries; `demo-shots/widget-1440-dark-read-aloud.png`
 - [x] Answer actions: copy, read aloud, 👍/👎, Open source; branding (name, logo, accent, welcome, position)
 - [x] demo-site/index.html with the 3-line snippet: e2e demo-shop tests (E6)
-- [x] Dashboard onboarding wizard (< 3 min): the e2e test runs the whole flow (sign up → name → document → reading → ask in the preview → copy the snippet) in 4.0 s (E6)
+- [x] Dashboard onboarding wizard (< 3 min): the e2e test runs the whole flow (sign up → name → document → reading → ask in the preview → copy the snippet) in 3.2 s (E6)
 - [x] Dashboard pages: Overview, Documents, Categories, FAQs, Unanswered, Appearance, Install, API keys, Settings (plus Inbox, Playground, Welcome)
 - [x] Overview: answer-rate ring, questions over time, top questions, storage meter (real data, friendly empty states)
 - [x] Header search across documents, FAQs, past questions: one search over all three
@@ -125,7 +125,7 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 | Widget size gz | < 60 KB | 34.7 KB | E2 |
 | Lighthouse landing | ≥ 90 perf + a11y | desktop 100 / a11y 100; phone median 98 of 4 runs (74 on the first load after the server started, then 100, 96, 100), a11y 100 in every run | E4 |
 | axe widget + dashboard | 0 serious/critical | 0 in 44 scans (22 pages and widget states, dark and light) | E5 |
-| Tenant isolation + storage tests | pass | 148 of 148 tests pass, among them 6 tenant-isolation and 7 storage tests | E1 |
+| Tenant isolation + storage tests | pass | 155 of 155 tests pass, among them 6 tenant-isolation and 8 storage tests | E1 |
 
 ## Eval results
 
@@ -142,6 +142,35 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 - Cross-validated: keyword only 51.2%, full pipeline 73.8%. With the thresholds the API uses (`eval/thresholds.json`): 80.0%. Single-question latency p50 98 ms, p95 135 ms.
 - Half-precision vectors changed no verdict (E10). Busy mode (10 windows, no highlights; only when 4+ answers are already in flight): 76.3% with the stored thresholds (DECISIONS → Engine).
 - The shared vector index needed iterative scans: with pgvector's defaults, other workspaces' passages left library questions 27 vector results instead of 50, and this table dropped to 61.3% at the merged stage before the fix (E16, DECISIONS → Engine).
+
+## Self-review
+
+A second reader went through the code for bugs, security holes and wasted storage, leaving out the known gaps listed under "What does not work yet". I checked each finding against the code and fixed every one that held. Where a test can catch the problem, I added one and ran it once without the fix to see it fail (E20).
+
+| # | Found | Fixed (commit) | Proof |
+|---|---|---|---|
+| 1 | OCR: the idle stop could end Tesseract in the middle of a page. That page then waited for ever, because tesseract.js never settles a job whose worker stopped. The file stayed "processing" and kept a database connection | No idle stop while a page is being read; time limits on starting and on each page (2 min each); a stuck page is skipped and the worker replaced (`11cf8f3`) | `ocr.test.ts`, 4 tests (E1) |
+| 2 | OCR: a failed first start (language data not downloaded) left every later scanned page waiting for ever | A failed or slow start is forgotten and tried again with the next page (`11cf8f3`) | same |
+| 3 | A new version was compared with an old version that the purge had already deleted, 60–80 s after the upload. A slow read then embedded every passage again, and the card's changed/unchanged count was wrong | The purge keeps a replaced version until the new one has been read (`f500024`) | storage test "replacing a document while the old version is in the trash", which failed without the fix |
+| 4 | nginx's default access log kept source links, whose tokens carry passage text; conversation links; and what visitors typed into suggestions | A log format with the path only, no query string, and source and conversation tokens replaced by `[token]` (`506c41a`) | `nginx -t` (E18) |
+| 5 | A staged upload whose delete failed after finishing or cancelling stayed in storage for ever | Housekeeping also scans `uploads/` (`112a18c`) | storage test "housekeeping" (E1) |
+| 6 | Housekeeping aborted multipart uploads that had started more than a day earlier, even while an open upload was still using them | It leaves those that an open upload owns (`112a18c`) | same |
+| 7 | The answer cache key left out the earlier question's category, so a follow-up without its own category could get the answer remembered for another category | The key holds it (`4158895`) | API test: without the fix it got the other category's answer (E20) |
+| 8 | Ten or more uploads finished at once could hold every API database connection and wait on each other for good, after which every route hung | Upload locks hold at most a third of the pool (`4d2e3ee`) | upload test with 10 finishes on an 8-connection pool: passes in 335 ms; without the fix the run hung, with no result after 90 s (E20) |
+
+The reviewer could not confirm these five. I checked each:
+
+- **MinIO health check (production):** it needs curl in the third-party MinIO image. curl is there, and the image's own health check uses it too (E20). No change.
+- **MinIO image architecture:** the registry lists linux/amd64 and linux/arm64. `mc`, which the backup image copies, is in it (E20). No change.
+- **Library seed exit:** `seed-library.ts`, which init runs at every production start, had no fallback exit. It ends by itself in 1–2 s (E20); the fallback was added anyway (`7c60bbd`).
+- **Crash-looping file:** a file that crashes the reader was queued again for ever, with fresh tries at every restart. Confirmed by reading the code and fixed (`c17a4b6`). On the dev stack, a file left "processing" on its last try was marked failed at restart, its job failed, and no new job was queued (E20). The cost is in DECISIONS → Storage.
+- **Collecting a file during a re-upload:** collecting a stored file could race with an upload of the same bytes, deleting the original while the new document kept the file row. Fixed by deleting the row first and the objects only after it (`561e58e`). The race lasts milliseconds and has no test of its own; the storage tests pass (E1).
+
+**Fake data:** none is shown as real.
+- The landing page states no figures, customers or testimonials.
+- The sample workspace says on every dashboard page that "Costume Atelier is a made-up shop … its documents and FAQs are sample data". Its handbook says "Names, prices and policies in this handbook are invented".
+- The seed writes no visitor questions, so the sample's numbers come from questions actually asked during the build.
+- The chart specimens on `/design` are labelled as example data.
 
 ## What does not work yet
 
@@ -168,161 +197,169 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 
 Command output, pasted as printed.
 
-**E1. Unit and API tests (15:54)**
+**E1. Unit and API tests (16:18)**
 
 ```
 $ npx vitest run --reporter=verbose
-✓ apps/api/test/uploads.test.ts > resumable uploads > sends a large file straight to storage in parts, resumes from the parts already there, and finishes it into a queued document
-✓ apps/api/test/uploads.test.ts > resumable uploads > gzips text sent in parts, like any text upload
-✓ apps/api/test/uploads.test.ts > resumable uploads > checks size and type when an upload starts, and the real type by its first bytes when it finishes
-✓ apps/api/test/uploads.test.ts > resumable uploads > cancels an upload and forgets its parts
-✓ apps/api/test/uploads.test.ts > resumable uploads > sends a new version of a document in parts: it keeps the title and category, the old version goes to the trash, and reading knows what it replaces
-✓ apps/api/test/uploads.test.ts > resumable uploads > keeps an upload private to its workspace: another workspace cannot list, sign, finish or cancel it
-✓ apps/api/test/uploads.test.ts > save space > shows what it frees, deletes the original, keeps the text, and the source viewer shows the text
-✓ apps/api/test/uploads.test.ts > save space > frees a file shared by two documents once, makes both text only, and refuses library books
-✓ apps/api/test/api.test.ts > accounts and sessions > signs up, reads the session, signs out, and signs in again
-✓ apps/api/test/api.test.ts > accounts and sessions > refuses a second account with the same email, a bad email and a short password
-✓ apps/api/test/api.test.ts > accounts and sessions > asks signed-out requests to sign in
-✓ apps/api/test/api.test.ts > CSRF protection > requires the custom header on sign-up, sign-in and every dashboard write
-✓ apps/api/test/api.test.ts > bots and settings > creates, lists, reads and renames a bot, keeping only valid allowed websites
-✓ apps/api/test/api.test.ts > bots and settings > validates settings: keeps valid values and ignores or cleans the rest
-✓ apps/api/test/api.test.ts > documents > uploads a file, reads it, lists it with its thumbnail, and refuses unreadable files
-✓ apps/api/test/api.test.ts > documents > renames, deletes with undo, and restores a document
-✓ apps/api/test/api.test.ts > FAQs > creates, edits, deletes and restores (undo) an FAQ, and answers with it
-✓ apps/api/test/api.test.ts > secret keys and the REST API > shows a secret key once, stores only its hash, and stops accepting it once revoked
-✓ apps/api/test/api.test.ts > secret keys and the REST API > uploads, reads, lists, answers from and deletes documents with a secret key
-✓ apps/api/test/api.test.ts > public answers with a publishable key > answers from an allowed website and refuses other websites, missing keys and unknown keys
-✓ apps/api/test/api.test.ts > public answers with a publishable key > stops accepting a publishable key as soon as it is rotated
-✓ apps/api/test/api.test.ts > public answers with a publishable key > limits how fast one visitor address can ask
-✓ apps/api/test/api.test.ts > when the models are unavailable > answers an FAQ on keywords alone
-✓ apps/api/test/api.test.ts > when the models are unavailable > still answers from documents on keywords alone
-✓ apps/api/test/api.test.ts > when the models are unavailable > matches an FAQ saved while the model was down, once the model is back
-✓ apps/api/test/api.test.ts > tenant isolation > does not let A read B's bot, documents, categories, FAQs, questions, leads or thumbnails
-✓ apps/api/test/api.test.ts > tenant isolation > does not let A change or delete anything of B's
-✓ apps/api/test/api.test.ts > tenant isolation > does not let A's secret key reach B's bot, documents, categories or FAQs
-✓ apps/api/test/api.test.ts > tenant isolation > never shows B's FAQ or document content in A's answers
-✓ apps/api/test/api.test.ts > tenant isolation > does not let A file an FAQ under B's category
-✓ apps/api/test/storage.test.ts > content-addressed storage > stores the same bytes once per workspace, however many bots and documents use them
-✓ apps/api/test/storage.test.ts > content-addressed storage > keeps workspaces apart: the same bytes in another workspace get their own file
-✓ apps/api/test/storage.test.ts > deleting documents > keeps the stored file while any document uses it, and removes it with its thumbnail and passages after the last purge
-✓ apps/api/test/storage.test.ts > deleting documents > does not purge a document deleted moments ago (the undo window)
-✓ apps/api/test/storage.test.ts > resumable reading > continues an interrupted read from its checkpoint: no duplicate passages, same result as an uninterrupted read
-✓ apps/api/test/storage.test.ts > replacing a document > re-embeds only the passages that changed
-✓ apps/api/test/storage.test.ts > housekeeping > removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period
-✓ apps/api/test/gaps.test.ts > grouping > compares wordings without greetings, "please" or text-speak
-✓ apps/api/test/gaps.test.ts > grouping > joins a group only when close to every member, so neighbours do not chain
-✓ apps/api/test/gaps.test.ts > grouping > offers close wordings from outside a group, closest first
-✓ apps/api/test/gaps.test.ts > knowledge gaps > groups similar wordings by meaning and keeps different ones apart
-✓ apps/api/test/gaps.test.ts > knowledge gaps > groups by wording alone while the model is not ready
-✓ apps/api/test/gaps.test.ts > knowledge gaps > leaves out the owner's playground questions, answered ones, handled ones and older ones
-✓ apps/api/test/gaps.test.ts > knowledge gaps > writes one FAQ for a whole group, marks every question in it handled, and undo reopens them
-✓ apps/api/test/gaps.test.ts > knowledge gaps > marks only the wordings the owner kept
-✓ apps/api/test/gaps.test.ts > knowledge gaps > checks what it is given
-✓ apps/api/test/gaps.test.ts > tenant isolation > never shows or changes another workspace's gaps
-✓ apps/api/test/ai-plugin.test.ts > switched off > never calls the service
-✓ apps/api/test/ai-plugin.test.ts > switched off > the answer path stays unchanged when the server switch is off (the default)
-✓ apps/api/test/ai-plugin.test.ts > switched off > stays off when switched on without an address or a model
-✓ apps/api/test/ai-plugin.test.ts > switched on > rewrites the passages into a short answer that cites them
-✓ apps/api/test/ai-plugin.test.ts > switched on > sends no key to a service that needs none (Ollama)
-✓ apps/api/test/ai-plugin.test.ts > switched on > falls back when the service is slower than the time limit
-✓ apps/api/test/ai-plugin.test.ts > switched on > on 429 rests that key and uses the next one, now and on later questions
-✓ apps/api/test/ai-plugin.test.ts > switched on > when every key is refused or rate-limited, falls back without further calls
-✓ apps/api/test/ai-plugin.test.ts > switched on > skips keys past their rotate-by date and warns by label only
-✓ apps/api/test/ai-plugin.test.ts > switched on > with only expired keys, never calls the service
-✓ apps/api/test/ai-plugin.test.ts > switched on > falls back on citations of passages that were not sent, and on other unusable replies
-✓ apps/api/test/ai-plugin.test.ts > switched on > pauses for a minute after three server errors in a row, so answers stay quick
-✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > keeps plain text and normalises citations
-✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > reads the key pool without ever echoing a key
-✓ packages/engine/test/chunker.test.ts > Chunker > keeps every chunk between the minimum and maximum word counts on ordinary prose (except the last)
-✓ packages/engine/test/chunker.test.ts > Chunker > never loses or duplicates text: the chunks joined give back every word in order
-✓ packages/engine/test/chunker.test.ts > Chunker > tiles the document text: offsets point at each chunk inside the joined text
-✓ packages/engine/test/chunker.test.ts > Chunker > cuts very long sentences on word boundaries without recursion errors and without losing words
-✓ packages/engine/test/chunker.test.ts > Chunker > tracks the heading path and title-cases ALL-CAPS headings
-✓ packages/engine/test/chunker.test.ts > Chunker > records the pages a chunk spans and where each following page starts inside its text
-✓ packages/engine/test/chunker.test.ts > Chunker > gives every spreadsheet row its own chunk
-✓ packages/engine/test/chunker.test.ts > Chunker > resumes from a saved state exactly as if it had never stopped (the basis of resumable ingest)
-✓ packages/engine/test/chunker.test.ts > Chunker > stays under the maximum when a short buffer is followed by one very long sentence
-✓ packages/engine/test/chunker.test.ts > splitBySentences > groups sentences into pieces of about the target size and never drops words
-✓ packages/engine/test/chunker.test.ts > displayHeading > title-cases ALL CAPS and leaves mixed case alone
-✓ packages/engine/test/chunker.test.ts > displayHeading > keeps Roman numerals upper-case when punctuation follows them
-✓ packages/engine/test/extract.test.ts > detectKind > reads the type from the first bytes, not from the extension
-✓ packages/engine/test/extract.test.ts > detectKind > tells Word from Excel inside the zip container
-✓ packages/engine/test/extract.test.ts > detectKind > refuses other zip archives with a friendly message
-✓ packages/engine/test/extract.test.ts > detectKind > recognises CSV, Markdown, HTML and plain text
-✓ packages/engine/test/extract.test.ts > detectKind > rejects images, legacy Office files and executables even when named like documents
-✓ packages/engine/test/extract.test.ts > detectKind > rejects other binary data and empty files
-✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks loopback, private, link-local, CGNAT, multicast and reserved IPv4
-✓ packages/engine/test/extract.test.ts > isPrivateAddress > allows public IPv4
-✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks loopback, link-local, unique-local, multicast and mapped private IPv6
-✓ packages/engine/test/extract.test.ts > isPrivateAddress > allows public IPv6
-✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks IPv4-mapped IPv6 in the hex form the URL parser produces
-✓ packages/engine/test/text.test.ts > normalizeQuestion > lower-cases, unifies quotes and dashes, and drops punctuation
-✓ packages/engine/test/text.test.ts > normalizeQuestion > treats the same question typed differently as one question
-✓ packages/engine/test/text.test.ts > rephrase > rewords "get X out of Y" so the search reads it as removal
-✓ packages/engine/test/text.test.ts > rephrase > leaves other questions alone
-✓ packages/engine/test/text.test.ts > words and contentWords > drops stop words but keeps the words that carry meaning
-✓ packages/engine/test/text.test.ts > sentenceSpans > splits sentences but not abbreviations or initials
-✓ packages/engine/test/text.test.ts > sentenceSpans > treats a blank line as a boundary and returns offsets into the original text
-✓ packages/engine/test/text.test.ts > cleanDisplay > removes Gutenberg emphasis marks and illustration notes, and tidies spaces
-✓ packages/engine/test/text.test.ts > hashing and helpers > hashes text the same way regardless of whitespace
-✓ packages/engine/test/text.test.ts > hashing and helpers > counts vocabulary terms for spelling correction
-✓ packages/engine/test/text.test.ts > hashing and helpers > clips at a word boundary with an ellipsis
-✓ packages/engine/test/text.test.ts > synonyms > parses the owner’s groups from lines with ~ , or =
-✓ packages/engine/test/text.test.ts > synonyms > expands query words with their equivalents, built-in and owner-defined
-✓ packages/engine/test/text.test.ts > synonyms > does not add a word that is already in the query
-✓ packages/engine/test/text.test.ts > resolveFollowUp > "What about silk?" borrows the previous question’s terms and category
-✓ packages/engine/test/text.test.ts > resolveFollowUp > leaves a full new question alone
-✓ packages/engine/test/text.test.ts > resolveFollowUp > does nothing without a previous question
-✓ packages/engine/test/text.test.ts > resolveFollowUp > treats a short complete question as a new question, and a fragment or pronoun as a follow-up
-✓ packages/engine/test/text.test.ts > resolveFollowUp > swaps a new subject into the earlier question, a new fabric for the fabric only, and keeps the subject for a new aspect
-✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > groups whole sentences into windows of about 45-90 words
-✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > covers every sentence, starts and ends on sentence boundaries, and overlaps windows of three or more sentences
-✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > never runs a window across a section heading, and leaves the heading line out
-✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > keeps a single sentence longer than the maximum as one window, and handles empty text
-✓ packages/engine/test/answer-helpers.test.ts > excerptFromWindow > drops the heading line (the card shows it separately), cleans emphasis and highlights the pinpointed words
-✓ packages/engine/test/answer-helpers.test.ts > excerptFromWindow > gives no highlight when there is no span or it lies outside the window
-✓ packages/engine/test/answer-helpers.test.ts > headingAt > finds the short section heading in force at an offset inside the chunk
-✓ packages/engine/test/answer-helpers.test.ts > headingAt > falls back to the chunk heading before the first inner heading, and does not repeat a heading
-✓ packages/engine/test/answer-helpers.test.ts > headingAt > does not take sentences, numbered lines or long lines for headings
-✓ packages/engine/test/answer-helpers.test.ts > questionIntent > reads contact and price questions
-✓ packages/engine/test/answer-helpers.test.ts > questionIntent > returns null for other questions
-✓ packages/engine/test/answer-helpers.test.ts > contactBlock > returns the run of lines with phone, email and address
-✓ packages/engine/test/answer-helpers.test.ts > contactBlock > returns null when there are no contact details
-✓ packages/engine/test/answer-helpers.test.ts > buildTsQuery > ORs the words, grouping each word with its synonyms
-✓ packages/engine/test/answer-helpers.test.ts > buildTsQuery > strips characters that would break a tsquery and drops one-letter words
-✓ packages/engine/test/answer-helpers.test.ts > levenshtein > counts edits, with a swap of neighbouring letters as one edit
-✓ packages/engine/test/answer-helpers.test.ts > levenshtein > never under-counts: "aba" and "bab" are two edits apart
-✓ packages/engine/test/answer-helpers.test.ts > stemWord > brings plural and verb forms together
-✓ packages/engine/test/answer-helpers.test.ts > preselectWindows > keeps every window when they fit the budget
-✓ packages/engine/test/answer-helpers.test.ts > preselectWindows > gives each leading passage its best window, then fills up with the best matches
-✓ packages/engine/test/answer-helpers.test.ts > looksLikeIndex > spots a book index but not prose, a price list or measurements
-✓ packages/engine/test/cards.test.ts > detectTable > turns "Key: value" lines (a spreadsheet row) into a one-row table
-✓ packages/engine/test/cards.test.ts > detectTable > refuses prose and single lines
-✓ packages/engine/test/cards.test.ts > detectSteps > reads numbered lines
-✓ packages/engine/test/cards.test.ts > detectSteps > reads bulleted lines
-✓ packages/engine/test/cards.test.ts > detectSteps > reads "first … then … finally" prose
-✓ packages/engine/test/cards.test.ts > detectSteps > reads inline numbering after an introduction
-✓ packages/engine/test/cards.test.ts > detectSteps > keeps the first step when the text starts with "(1)"
-✓ packages/engine/test/cards.test.ts > detectSteps > returns null for ordinary prose
-✓ packages/engine/test/cards.test.ts > listAround > returns the whole list when the excerpt sits inside it
-✓ packages/engine/test/cards.test.ts > listAround > returns null when the excerpt is outside any list
-✓ packages/engine/test/cards.test.ts > detectDefinition > finds "X means …" and "X is …"
-✓ packages/engine/test/cards.test.ts > detectDefinition > ignores pronoun subjects
-✓ packages/engine/test/cards.test.ts > detectContact > finds phones, emails and street addresses
-✓ packages/engine/test/cards.test.ts > detectContact > does not mistake years and prices for phone numbers
-✓ packages/engine/test/cards.test.ts > detectCard > shows a spreadsheet row as a table card
-✓ packages/engine/test/cards.test.ts > detectCard > shows contact details as a contact card
-✓ packages/engine/test/cards.test.ts > detectCard > shows the full list as a steps card even when the excerpt shows only part of it
-✓ packages/engine/test/cards.test.ts > detectCard > prefers the definition of a word from the question
-✓ packages/engine/test/cards.test.ts > detectCard > falls back to a plain answer card
-✓ packages/engine/test/suggest.test.ts > headingQuestion > turns a topic heading into a question, in sentence case where the passage writes the words in lower case
-✓ packages/engine/test/suggest.test.ts > headingQuestion > asks "How do I" for a how-to heading
-✓ packages/engine/test/suggest.test.ts > headingQuestion > joins a heading that continues its parent
-✓ packages/engine/test/suggest.test.ts > headingQuestion > skips headings that name a part of a book, citations and captions
-✓ packages/engine/test/suggest.test.ts > headingQuestion > lower-cases everything but acronyms without a passage
-Test Files  11 passed (11)
-Tests  148 passed (148)
-Duration  12.68s (transform 321ms, setup 0ms, collect 3.50s, tests 7.92s, environment 1ms, prepare 310ms)
+✓ apps/api/test/uploads.test.ts > resumable uploads > sends a large file straight to storage in parts, resumes from the parts already there, and finishes it into a queued document 889ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > gzips text sent in parts, like any text upload 182ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > checks size and type when an upload starts, and the real type by its first bytes when it finishes 132ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > cancels an upload and forgets its parts 82ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > finishes more uploads at once than the database pool has connections 408ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > sends a new version of a document in parts: it keeps the title and category, the old version goes to the trash, and reading knows what it replaces 559ms
+✓ apps/api/test/uploads.test.ts > resumable uploads > keeps an upload private to its workspace: another workspace cannot list, sign, finish or cancel it 218ms
+✓ apps/api/test/uploads.test.ts > save space > shows what it frees, deletes the original, keeps the text, and the source viewer shows the text 552ms
+✓ apps/api/test/uploads.test.ts > save space > frees a file shared by two documents once, makes both text only, and refuses library books 154ms
+✓ apps/api/test/api.test.ts > accounts and sessions > signs up, reads the session, signs out, and signs in again 85ms
+✓ apps/api/test/api.test.ts > accounts and sessions > refuses a second account with the same email, a bad email and a short password 14ms
+✓ apps/api/test/api.test.ts > accounts and sessions > asks signed-out requests to sign in 1ms
+✓ apps/api/test/api.test.ts > CSRF protection > requires the custom header on sign-up, sign-in and every dashboard write 22ms
+✓ apps/api/test/api.test.ts > bots and settings > creates, lists, reads and renames a bot, keeping only valid allowed websites 17ms
+✓ apps/api/test/api.test.ts > bots and settings > validates settings: keeps valid values and ignores or cleans the rest 17ms
+✓ apps/api/test/api.test.ts > documents > uploads a file, reads it, lists it with its thumbnail, and refuses unreadable files 126ms
+✓ apps/api/test/api.test.ts > documents > renames, deletes with undo, and restores a document 69ms
+✓ apps/api/test/api.test.ts > FAQs > creates, edits, deletes and restores (undo) an FAQ, and answers with it 38ms
+✓ apps/api/test/api.test.ts > secret keys and the REST API > shows a secret key once, stores only its hash, and stops accepting it once revoked 30ms
+✓ apps/api/test/api.test.ts > secret keys and the REST API > uploads, reads, lists, answers from and deletes documents with a secret key 80ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > answers from an allowed website and refuses other websites, missing keys and unknown keys 24ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > answers a follow-up from the earlier question's category, not from a remembered answer for another category 30ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > stops accepting a publishable key as soon as it is rotated 20ms
+✓ apps/api/test/api.test.ts > public answers with a publishable key > limits how fast one visitor address can ask 40ms
+✓ apps/api/test/api.test.ts > when the models are unavailable > answers an FAQ on keywords alone 17ms
+✓ apps/api/test/api.test.ts > when the models are unavailable > still answers from documents on keywords alone 48ms
+✓ apps/api/test/api.test.ts > when the models are unavailable > matches an FAQ saved while the model was down, once the model is back 29ms
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A read B's bot, documents, categories, FAQs, questions, leads or thumbnails 58ms
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A change or delete anything of B's 28ms
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A's secret key reach B's bot, documents, categories or FAQs 12ms
+✓ apps/api/test/api.test.ts > tenant isolation > never shows B's FAQ or document content in A's answers 52ms
+✓ apps/api/test/api.test.ts > tenant isolation > does not let A file an FAQ under B's category 1ms
+✓ apps/api/test/storage.test.ts > content-addressed storage > stores the same bytes once per workspace, however many bots and documents use them 26ms
+✓ apps/api/test/storage.test.ts > content-addressed storage > keeps workspaces apart: the same bytes in another workspace get their own file 17ms
+✓ apps/api/test/storage.test.ts > deleting documents > keeps the stored file while any document uses it, and removes it with its thumbnail and passages after the last purge 95ms
+✓ apps/api/test/storage.test.ts > deleting documents > does not purge a document deleted moments ago (the undo window) 11ms
+✓ apps/api/test/storage.test.ts > resumable reading > continues an interrupted read from its checkpoint: no duplicate passages, same result as an uninterrupted read 309ms
+✓ apps/api/test/storage.test.ts > replacing a document > re-embeds only the passages that changed 95ms
+✓ apps/api/test/storage.test.ts > replacing a document while the old version is in the trash > keeps the old version until the new one has been read, even past the undo window 79ms
+✓ apps/api/test/storage.test.ts > housekeeping > removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period 48ms
+✓ apps/api/test/ocr.test.ts > OCR time limits > does not stop the worker while a page is being read, however long since the last one 518ms
+✓ apps/api/test/ocr.test.ts > OCR time limits > gives up on a start that never finishes, and the next page starts a new worker 106ms
+✓ apps/api/test/ocr.test.ts > OCR time limits > skips a page that never finishes and replaces the worker 117ms
+✓ apps/api/test/ocr.test.ts > OCR time limits > closes promptly even while a start is stuck 152ms
+✓ apps/api/test/gaps.test.ts > grouping > compares wordings without greetings, "please" or text-speak 1ms
+✓ apps/api/test/gaps.test.ts > grouping > joins a group only when close to every member, so neighbours do not chain 0ms
+✓ apps/api/test/gaps.test.ts > grouping > offers close wordings from outside a group, closest first 0ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > groups similar wordings by meaning and keeps different ones apart 5ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > groups by wording alone while the model is not ready 16ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > leaves out the owner's playground questions, answered ones, handled ones and older ones 25ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > writes one FAQ for a whole group, marks every question in it handled, and undo reopens them 19ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > marks only the wordings the owner kept 6ms
+✓ apps/api/test/gaps.test.ts > knowledge gaps > checks what it is given 4ms
+✓ apps/api/test/gaps.test.ts > tenant isolation > never shows or changes another workspace's gaps 49ms
+✓ apps/api/test/ai-plugin.test.ts > switched off > never calls the service 1ms
+✓ apps/api/test/ai-plugin.test.ts > switched off > the answer path stays unchanged when the server switch is off (the default) 1ms
+✓ apps/api/test/ai-plugin.test.ts > switched off > stays off when switched on without an address or a model 0ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > rewrites the passages into a short answer that cites them 13ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > sends no key to a service that needs none (Ollama) 2ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > falls back when the service is slower than the time limit 305ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > on 429 rests that key and uses the next one, now and on later questions 11ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > when every key is refused or rate-limited, falls back without further calls 3ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > skips keys past their rotate-by date and warns by label only 2ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > with only expired keys, never calls the service 0ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > falls back on citations of passages that were not sent, and on other unusable replies 4ms
+✓ apps/api/test/ai-plugin.test.ts > switched on > pauses for a minute after three server errors in a row, so answers stay quick 1ms
+✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > keeps plain text and normalises citations 1ms
+✓ apps/api/test/ai-plugin.test.ts > reply checks and key pool > reads the key pool without ever echoing a key 1ms
+✓ packages/engine/test/chunker.test.ts > Chunker > keeps every chunk between the minimum and maximum word counts on ordinary prose (except the last) 32ms
+✓ packages/engine/test/chunker.test.ts > Chunker > never loses or duplicates text: the chunks joined give back every word in order 29ms
+✓ packages/engine/test/chunker.test.ts > Chunker > tiles the document text: offsets point at each chunk inside the joined text 3ms
+✓ packages/engine/test/chunker.test.ts > Chunker > cuts very long sentences on word boundaries without recursion errors and without losing words 5ms
+✓ packages/engine/test/chunker.test.ts > Chunker > tracks the heading path and title-cases ALL-CAPS headings 1ms
+✓ packages/engine/test/chunker.test.ts > Chunker > records the pages a chunk spans and where each following page starts inside its text 0ms
+✓ packages/engine/test/chunker.test.ts > Chunker > gives every spreadsheet row its own chunk 0ms
+✓ packages/engine/test/chunker.test.ts > Chunker > resumes from a saved state exactly as if it had never stopped (the basis of resumable ingest) 10ms
+✓ packages/engine/test/chunker.test.ts > Chunker > stays under the maximum when a short buffer is followed by one very long sentence 0ms
+✓ packages/engine/test/chunker.test.ts > splitBySentences > groups sentences into pieces of about the target size and never drops words 0ms
+✓ packages/engine/test/chunker.test.ts > displayHeading > title-cases ALL CAPS and leaves mixed case alone 0ms
+✓ packages/engine/test/chunker.test.ts > displayHeading > keeps Roman numerals upper-case when punctuation follows them 0ms
+✓ packages/engine/test/extract.test.ts > detectKind > reads the type from the first bytes, not from the extension 1ms
+✓ packages/engine/test/extract.test.ts > detectKind > tells Word from Excel inside the zip container 2ms
+✓ packages/engine/test/extract.test.ts > detectKind > refuses other zip archives with a friendly message 1ms
+✓ packages/engine/test/extract.test.ts > detectKind > recognises CSV, Markdown, HTML and plain text 2ms
+✓ packages/engine/test/extract.test.ts > detectKind > rejects images, legacy Office files and executables even when named like documents 1ms
+✓ packages/engine/test/extract.test.ts > detectKind > rejects other binary data and empty files 0ms
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks loopback, private, link-local, CGNAT, multicast and reserved IPv4 0ms
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > allows public IPv4 0ms
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks loopback, link-local, unique-local, multicast and mapped private IPv6 3ms
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > allows public IPv6 0ms
+✓ packages/engine/test/extract.test.ts > isPrivateAddress > blocks IPv4-mapped IPv6 in the hex form the URL parser produces 0ms
+✓ packages/engine/test/text.test.ts > normalizeQuestion > lower-cases, unifies quotes and dashes, and drops punctuation 1ms
+✓ packages/engine/test/text.test.ts > normalizeQuestion > treats the same question typed differently as one question 0ms
+✓ packages/engine/test/text.test.ts > rephrase > rewords "get X out of Y" so the search reads it as removal 0ms
+✓ packages/engine/test/text.test.ts > rephrase > leaves other questions alone 0ms
+✓ packages/engine/test/text.test.ts > words and contentWords > drops stop words but keeps the words that carry meaning 1ms
+✓ packages/engine/test/text.test.ts > sentenceSpans > splits sentences but not abbreviations or initials 0ms
+✓ packages/engine/test/text.test.ts > sentenceSpans > treats a blank line as a boundary and returns offsets into the original text 0ms
+✓ packages/engine/test/text.test.ts > cleanDisplay > removes Gutenberg emphasis marks and illustration notes, and tidies spaces 0ms
+✓ packages/engine/test/text.test.ts > hashing and helpers > hashes text the same way regardless of whitespace 0ms
+✓ packages/engine/test/text.test.ts > hashing and helpers > counts vocabulary terms for spelling correction 0ms
+✓ packages/engine/test/text.test.ts > hashing and helpers > clips at a word boundary with an ellipsis 0ms
+✓ packages/engine/test/text.test.ts > synonyms > parses the owner’s groups from lines with ~ , or = 1ms
+✓ packages/engine/test/text.test.ts > synonyms > expands query words with their equivalents, built-in and owner-defined 0ms
+✓ packages/engine/test/text.test.ts > synonyms > does not add a word that is already in the query 0ms
+✓ packages/engine/test/text.test.ts > resolveFollowUp > "What about silk?" borrows the previous question’s terms and category 1ms
+✓ packages/engine/test/text.test.ts > resolveFollowUp > leaves a full new question alone 0ms
+✓ packages/engine/test/text.test.ts > resolveFollowUp > does nothing without a previous question 0ms
+✓ packages/engine/test/text.test.ts > resolveFollowUp > treats a short complete question as a new question, and a fragment or pronoun as a follow-up 1ms
+✓ packages/engine/test/text.test.ts > resolveFollowUp > swaps a new subject into the earlier question, a new fabric for the fabric only, and keeps the subject for a new aspect 1ms
+✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > groups whole sentences into windows of about 45-90 words 1ms
+✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > covers every sentence, starts and ends on sentence boundaries, and overlaps windows of three or more sentences 1ms
+✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > never runs a window across a section heading, and leaves the heading line out 0ms
+✓ packages/engine/test/answer-helpers.test.ts > sentenceWindows > keeps a single sentence longer than the maximum as one window, and handles empty text 0ms
+✓ packages/engine/test/answer-helpers.test.ts > excerptFromWindow > drops the heading line (the card shows it separately), cleans emphasis and highlights the pinpointed words 0ms
+✓ packages/engine/test/answer-helpers.test.ts > excerptFromWindow > gives no highlight when there is no span or it lies outside the window 0ms
+✓ packages/engine/test/answer-helpers.test.ts > headingAt > finds the short section heading in force at an offset inside the chunk 0ms
+✓ packages/engine/test/answer-helpers.test.ts > headingAt > falls back to the chunk heading before the first inner heading, and does not repeat a heading 0ms
+✓ packages/engine/test/answer-helpers.test.ts > headingAt > does not take sentences, numbered lines or long lines for headings 0ms
+✓ packages/engine/test/answer-helpers.test.ts > questionIntent > reads contact and price questions 0ms
+✓ packages/engine/test/answer-helpers.test.ts > questionIntent > returns null for other questions 0ms
+✓ packages/engine/test/answer-helpers.test.ts > contactBlock > returns the run of lines with phone, email and address 1ms
+✓ packages/engine/test/answer-helpers.test.ts > contactBlock > returns null when there are no contact details 0ms
+✓ packages/engine/test/answer-helpers.test.ts > buildTsQuery > ORs the words, grouping each word with its synonyms 0ms
+✓ packages/engine/test/answer-helpers.test.ts > buildTsQuery > strips characters that would break a tsquery and drops one-letter words 0ms
+✓ packages/engine/test/answer-helpers.test.ts > levenshtein > counts edits, with a swap of neighbouring letters as one edit 0ms
+✓ packages/engine/test/answer-helpers.test.ts > levenshtein > never under-counts: "aba" and "bab" are two edits apart 0ms
+✓ packages/engine/test/answer-helpers.test.ts > stemWord > brings plural and verb forms together 0ms
+✓ packages/engine/test/answer-helpers.test.ts > preselectWindows > keeps every window when they fit the budget 0ms
+✓ packages/engine/test/answer-helpers.test.ts > preselectWindows > gives each leading passage its best window, then fills up with the best matches 1ms
+✓ packages/engine/test/answer-helpers.test.ts > looksLikeIndex > spots a book index but not prose, a price list or measurements 0ms
+✓ packages/engine/test/cards.test.ts > detectTable > turns "Key: value" lines (a spreadsheet row) into a one-row table 1ms
+✓ packages/engine/test/cards.test.ts > detectTable > refuses prose and single lines 0ms
+✓ packages/engine/test/cards.test.ts > detectSteps > reads numbered lines 0ms
+✓ packages/engine/test/cards.test.ts > detectSteps > reads bulleted lines 0ms
+✓ packages/engine/test/cards.test.ts > detectSteps > reads "first … then … finally" prose 0ms
+✓ packages/engine/test/cards.test.ts > detectSteps > reads inline numbering after an introduction 0ms
+✓ packages/engine/test/cards.test.ts > detectSteps > keeps the first step when the text starts with "(1)" 0ms
+✓ packages/engine/test/cards.test.ts > detectSteps > returns null for ordinary prose 0ms
+✓ packages/engine/test/cards.test.ts > listAround > returns the whole list when the excerpt sits inside it 0ms
+✓ packages/engine/test/cards.test.ts > listAround > returns null when the excerpt is outside any list 0ms
+✓ packages/engine/test/cards.test.ts > detectDefinition > finds "X means …" and "X is …" 0ms
+✓ packages/engine/test/cards.test.ts > detectDefinition > ignores pronoun subjects 0ms
+✓ packages/engine/test/cards.test.ts > detectContact > finds phones, emails and street addresses 0ms
+✓ packages/engine/test/cards.test.ts > detectContact > does not mistake years and prices for phone numbers 0ms
+✓ packages/engine/test/cards.test.ts > detectCard > shows a spreadsheet row as a table card 0ms
+✓ packages/engine/test/cards.test.ts > detectCard > shows contact details as a contact card 0ms
+✓ packages/engine/test/cards.test.ts > detectCard > shows the full list as a steps card even when the excerpt shows only part of it 0ms
+✓ packages/engine/test/cards.test.ts > detectCard > prefers the definition of a word from the question 0ms
+✓ packages/engine/test/cards.test.ts > detectCard > falls back to a plain answer card 0ms
+✓ packages/engine/test/suggest.test.ts > headingQuestion > turns a topic heading into a question, in sentence case where the passage writes the words in lower case 1ms
+✓ packages/engine/test/suggest.test.ts > headingQuestion > asks "How do I" for a how-to heading 1ms
+✓ packages/engine/test/suggest.test.ts > headingQuestion > joins a heading that continues its parent 0ms
+✓ packages/engine/test/suggest.test.ts > headingQuestion > skips headings that name a part of a book, citations and captions 0ms
+✓ packages/engine/test/suggest.test.ts > headingQuestion > lower-cases everything but acronyms without a passage 0ms
+Test Files  12 passed (12)
+Tests  155 passed (155)
+Start at  16:18:25
+Duration  12.30s (transform 294ms, setup 0ms, collect 3.59s, tests 7.39s, environment 1ms, prepare 325ms)
 ```
 
 **E2. Widget size (15:37)**
@@ -428,16 +465,16 @@ $ node scripts/axe.mjs
 Total serious/critical: 0
 ```
 
-**E6. End-to-end tests (15:50)**
+**E6. End-to-end tests (16:20)**
 
 ```
 $ pnpm e2e
 Running 4 tests using 1 worker
-  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (1.1s)
-  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (293ms)
-  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (3.8s)
-  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (4.5s)
-  4 passed (11.0s)
+  ✓  1 [chromium] › e2e/demo-site.spec.ts:5:1 › demo shop: open the widget, ask, get an answer card that names its source (4.4s)
+  ✓  2 [chromium] › e2e/demo-site.spec.ts:19:1 › demo shop: a price question answers from the price list as a table (803ms)
+  ✓  3 [chromium] › e2e/onboarding.spec.ts:4:1 › onboarding: sign up, name the assistant, add a document, watch it read, ask in the live preview, copy the snippet (3.2s)
+  ✓  4 [chromium] › e2e/voice.spec.ts:40:1 › voice: speak a question (mocked SpeechRecognition), see live captions, get the answer (3.9s)
+  4 passed (14.1s)
 ```
 
 **E7. Services, first commit, API docs page, no explicit any, type check (15:50)**
@@ -738,4 +775,71 @@ $ grep -B1 -A2 '^!' (the only pages with problems reported)
 ! no-such-page-390-light.png
     HTTP 404 /no-such-page
     console: Failed to load resource: the server responded with a status of 404 (Not Found)
+```
+
+**E20. Self-review checks (16:09–16:17)**
+
+Each new test once without its fix (`git stash`), then with it; local paths and the host name are cut to `…`.
+
+```
+# Finding 7, answer cache key: without the fix
+$ npx vitest run apps/api/test/api.test.ts -t "follow-up from the earlier"
+   × public answers with a publishable key > answers a follow-up from the earlier question's category, not from a remembered answer for another category 101ms
+Expected: "Theatre sherwanis take a deposit of 500 rupees."
+Received: "Bridal sherwanis take a deposit of 2,000 rupees."
+      Tests  1 failed | 22 skipped (23)
+# with the fix
+$ npx vitest run apps/api/test/api.test.ts
+ Test Files  1 passed (1)
+      Tests  23 passed (23)
+
+# Finding 8, upload locks and the database pool: with the fix
+$ npx vitest run apps/api/test/uploads.test.ts -t "more uploads at once"
+   ✓ resumable uploads > finishes more uploads at once than the database pool has connections  335ms
+      Tests  1 passed | 8 skipped (9)
+# without the fix, stopped by an alarm after 90 s
+$ perl -e 'alarm 90; exec @ARGV' npx vitest run apps/api/test/uploads.test.ts -t "more uploads at once"; echo "exit $?"
+exit 142
+$ tail -c 1500 nofix.log
+ RUN  v3.2.7 …/Sutra-Chatbot-Brief
+
+# MinIO image: health check, curl, architecture, mc
+$ docker inspect sutra-minio-1 --format '{{json .Config.Healthcheck}} {{.Platform}} {{.Config.User}}'
+{"Test":["CMD-SHELL","curl -fsS http://localhost:9000/minio/health/live || exit 1"],"Interval":10000000000,"Timeout":5000000000,"StartPeriod":10000000000,"Retries":5} linux minio
+$ docker exec sutra-minio-1 sh -c 'command -v curl; command -v wget; uname -m'
+/usr/bin/curl
+/usr/bin/wget
+aarch64
+$ docker manifest inspect ghcr.io/intikhab49/minio-from-source:RELEASE.2025-10-15T17-29-55Z | grep -E '"architecture"|"os"|mediaType' | head -8
+   "mediaType": "application/vnd.oci.image.index.v1+json",
+         "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "architecture": "amd64",
+            "os": "linux"
+         "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "architecture": "arm64",
+            "os": "linux"
+         "mediaType": "application/vnd.oci.image.manifest.v1+json",
+$ docker exec sutra-minio-1 sh -c 'ls -la /usr/bin/mc && /usr/bin/mc --version | head -1'
+-rwxr-xr-x    1 root     root      28836000 Oct  1 16:22 /usr/bin/mc
+mc version RELEASE.2025-08-13T08-35-41Z (commit-id=7394ce0dd2a80935aded936b09fa12cbb3cb8096)
+
+# Library seed, before the fallback exit was added
+$ node ../../node_modules/tsx/dist/cli.mjs src/cli/seed-library.ts
+library files: 6, queued for reading: 0
+exit 0 after 2 s
+
+# Crash-looping file: with the reader stopped, a small upload is made to look interrupted on its last try
+$ psql: UPDATE pgboss.job SET state = 'active', retry_count = retry_limit, started_on = now() WHERE name = 'ingest' AND data->>'fileId' = '<file>'; UPDATE files SET status = 'processing' WHERE id = '<file>'
+UPDATE 1
+UPDATE 1
+# the reader starts with the fix
+$ tail .tmp/worker.log
+{"level":40,…,"name":"sutra-worker","fileId":"aa0202fd-3f48-4db9-802b-b6ce7a9966ff","msg":"stopped retrying a file that was being read whenever the reader stopped"}
+{"level":30,…,"name":"sutra-worker","jobs":1,"msg":"returned interrupted ingest jobs to the queue"}
+{"level":30,…,"name":"sutra-worker","concurrency":2,"threads":2,"msg":"worker ready"}
+$ psql: SELECT status, error FROM files WHERE id = '<file>'; SELECT state, retry_count FROM pgboss.job WHERE name = 'ingest' AND data->>'fileId' = '<file>' ORDER BY created_on
+failed|Reading this file was cut short several times. It may be damaged or too large to read: try a smaller copy.
+failed|5
+$ (the test document deleted)
+deleted: HTTP 200
 ```
