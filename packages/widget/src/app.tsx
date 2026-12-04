@@ -171,6 +171,16 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     body.scrollTo({ top: Math.max(0, el.offsetTop - 12), behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
 
+  /** Scrolls the conversation just enough to show what came in under an answer, never the page around the widget. */
+  const reveal = (selector: string) => {
+    const body = bodyRef.current;
+    const el = body?.querySelector<HTMLElement>(selector);
+    if (!body || !el) return;
+    // The box's fade overlaps the conversation's foot by 24px; keep a little air above it too.
+    const below = el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 44;
+    if (below > 0) body.scrollTo({ top: body.scrollTop + below, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  };
+
   const update = (id: string, patch: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch } : t)));
 
   const stopSpeaking = () => {
@@ -723,6 +733,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       const next = turn.fb === value ? 0 : value;
       update(turn.id, { fb: next });
       if (next) announce(next === 1 ? 'Thanks for the feedback.' : 'Thanks. We will use this to improve.');
+      // The thanks, or after a thumbs-down the next steps (a person, or rephrase), come in under the card: bring them clear of the box.
+      if (next) requestAnimationFrame(() => reveal(`#t-${turn.id} ${next === 1 ? '.thanks' : '.sorry'}`));
       if (turn.res?.id) {
         api.feedback(turn.res.id, next).catch(() => {
           update(turn.id, { fb: turn.fb });
@@ -1035,7 +1047,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         ) : (
           lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />
         )}
-        {turns.length > 0 && <div class="thread">{turns.map((t) => <TurnView key={t.id} turn={t} who={{ name, logo }} speaking={speaking} savedIds={savedIds} contact={contact} on={actions} />)}</div>}
+        {turns.length > 0 && <div class="thread">{turns.map((t, i) => <TurnView key={t.id} turn={t} who={{ name, logo }} first={i === 0} speaking={speaking} savedIds={savedIds} contact={contact} on={actions} />)}</div>}
       </>
     );
   }

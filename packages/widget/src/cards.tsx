@@ -47,12 +47,15 @@ export interface Who {
   logo: string | null;
 }
 
-/** Hidden from screen readers: the turn is already labelled, and the live region already names the source. */
-export function Byline({ who }: { who: Who }) {
+/**
+ * Hidden from screen readers: the turn is already labelled, and the live region already names the source. The name
+ * shows on a chat's first reply only; after that the face alone says who is speaking, as the header names it too.
+ */
+export function Byline({ who, named = true }: { who: Who; named?: boolean }) {
   return (
-    <p class="by" aria-hidden="true">
+    <p class={`by${named ? '' : ' face'}`} aria-hidden="true">
       <span class="av">{who.logo ? <img src={who.logo} alt="" /> : who.name.charAt(0).toUpperCase()}</span>
-      {who.name}
+      {named && who.name}
     </p>
   );
 }
@@ -169,17 +172,15 @@ function ContactBody({ c }: { c: ContactData }) {
   );
 }
 
-/** The passage a contact card came from: two quiet lines, opened on request (and while it is read aloud), so nothing shows twice. */
-/** The passage under a contact card. Folded, it shows nothing: its numbers and addresses are already the rows above. */
+/**
+ * The passage under a contact card, shown only while it is read aloud: its numbers and addresses are already the
+ * rows above, and the source chip opens the document at that passage, highlighted.
+ */
 function Passage({ card, spoken }: { card: AnswerCard; spoken: [number, number] | null }) {
-  const [all, setAll] = useState(false);
-  const open = all || !!spoken;
+  if (!spoken) return null;
   return (
-    <div class={`psg${open ? '' : ' fold'}`}>
-      {open && <Marked text={card.text} hl={card.highlight} spoken={spoken} />}
-      <button type="button" class="lnk" aria-expanded={open} onClick={() => setAll(!all)}>
-        {open ? 'Hide the passage' : 'Show the passage'}
-      </button>
+    <div class="psg">
+      <Marked text={card.text} hl={card.highlight} spoken={spoken} />
     </div>
   );
 }
@@ -268,6 +269,17 @@ function SourceChip({ card, onOpen }: { card: AnswerCard; onOpen(): void }) {
   );
 }
 
+/** Was this answer helpful: two quiet thumbs at the end of the card's action row, named as a group. */
+export interface Thumbs {
+  value: 1 | -1 | 0;
+  set(v: 1 | -1): void;
+}
+
+/**
+ * One answer: its body, then one foot row. The source is the card's signature on the left; copy, read aloud, save and
+ * the thumbs sit on the right as quiet icons. On a narrow card the source keeps a line of its own and the icons share
+ * the line under it, so an answer never carries more than two rows of controls.
+ */
 function CardView(p: {
   card: AnswerCard;
   i: number;
@@ -276,15 +288,17 @@ function CardView(p: {
   spoken: [number, number] | null;
   speaking: boolean;
   saved: boolean;
+  thumbs: Thumbs | null;
   onCopy(): void;
   onSpeak(): void;
   onSave(): void;
   onOpen(): void;
 }) {
-  const { card } = p;
+  const { card, thumbs } = p;
   const [copied, setCopied] = useState(false);
   return (
-    <section class={`card${p.active ? ' active' : ''}${p.alt ? ' alt' : ''}`} style={`--i:${p.i}`} aria-label={`${kindLabel(card)} from ${sourceLabel(card.source).title}`}>
+    // Focusable by a tap (not by Tab), so on a touch screen tapping an older answer brings back its actions.
+    <section class={`card${p.active ? ' active' : ''}${p.alt ? ' alt' : ''}`} style={`--i:${p.i}`} tabIndex={-1} aria-label={`${kindLabel(card)} from ${sourceLabel(card.source).title}`}>
       <div class="bd">
         <p class="kind">{kindLabel(card)}</p>
         <Body card={card} spoken={p.speaking ? p.spoken : null} />
@@ -292,27 +306,37 @@ function CardView(p: {
       <div class="cf">
         <SourceChip card={card} onOpen={p.onOpen} />
         <div class="acts">
-        <button
-          type="button"
-          class="ib"
-          aria-label={copied ? 'Copied' : 'Copy answer'}
-          title="Copy"
-          onClick={() => {
-            p.onCopy();
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
-          }}
-        >
-          <Icon name={copied ? 'check' : 'copy'} size={16} />
-        </button>
-        {canSpeak() && (
-          <button type="button" class="ib" aria-pressed={p.speaking} aria-label={p.speaking ? 'Stop reading aloud' : 'Read aloud'} title={p.speaking ? 'Stop' : 'Read aloud'} onClick={p.onSpeak}>
-            <Icon name={p.speaking ? 'stop' : 'speak'} size={16} />
+          <button
+            type="button"
+            class="ib"
+            aria-label={copied ? 'Copied' : 'Copy answer'}
+            title="Copy"
+            onClick={() => {
+              p.onCopy();
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1600);
+            }}
+          >
+            <Icon name={copied ? 'check' : 'copy'} size={16} />
           </button>
-        )}
-        <button type="button" class="ib" aria-pressed={p.saved} aria-label={p.saved ? 'Saved on this device. Remove' : 'Save on this device'} title={p.saved ? 'Saved' : 'Save'} onClick={p.onSave}>
-          <Icon name={p.saved ? 'saved' : 'save'} size={16} />
-        </button>
+          {canSpeak() && (
+            <button type="button" class="ib" aria-pressed={p.speaking} aria-label={p.speaking ? 'Stop reading aloud' : 'Read aloud'} title={p.speaking ? 'Stop' : 'Read aloud'} onClick={p.onSpeak}>
+              <Icon name={p.speaking ? 'stop' : 'speak'} size={16} />
+            </button>
+          )}
+          <button type="button" class="ib" aria-pressed={p.saved} aria-label={p.saved ? 'Saved on this device. Remove' : 'Save on this device'} title={p.saved ? 'Saved' : 'Save'} onClick={p.onSave}>
+            <Icon name={p.saved ? 'saved' : 'save'} size={16} />
+          </button>
+          {thumbs && (
+            <div class="fb" role="group" aria-label="Was this answer helpful?" title="Helpful?">
+              <button type="button" class="ib" aria-pressed={thumbs.value === 1} aria-label="Yes, helpful" title="Helpful" onClick={() => thumbs.set(1)}>
+                <Icon name="up1" size={15} />
+              </button>
+              <button type="button" class="ib" aria-pressed={thumbs.value === -1} aria-label="No, not helpful" title="Not helpful" onClick={() => thumbs.set(-1)}>
+                <Icon name="down1" size={15} />
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>
@@ -347,7 +371,7 @@ function SummaryView({ s, cards }: { s: Summary; cards: AnswerCard[] }) {
   );
 }
 
-export function TurnView({ turn, who, speaking, savedIds, contact, on }: { turn: Turn; who: Who; speaking: Speaking | null; savedIds: Set<string>; contact: boolean; on: TurnActions }) {
+export function TurnView({ turn, who, first, speaking, savedIds, contact, on }: { turn: Turn; who: Who; first: boolean; speaking: Speaking | null; savedIds: Set<string>; contact: boolean; on: TurnActions }) {
   const [more, setMore] = useState(false);
   // Only an answer that arrives while this view is open animates in; one restored or revisited is simply there.
   const [fresh] = useState(turn.status === 'loading');
@@ -379,7 +403,7 @@ export function TurnView({ turn, who, speaking, savedIds, contact, on }: { turn:
           </div>
         )}
       </div>
-      <Byline who={who} />
+      <Byline who={who} named={first} />
       {turn.status === 'loading' && <Stitching start={turn.at} scope={turn.category?.name ?? 'the documents'} />}
       {turn.status === 'error' && (
         <div class="none" role="alert">
@@ -430,7 +454,8 @@ export function TurnView({ turn, who, speaking, savedIds, contact, on }: { turn:
                   Showing answers for <b>{dym}</b>
                 </p>
               )}
-              {res.message && <p class="msg">{res.message}</p>}
+              {/* "Here is what I found." says nothing the card does not: an answer that is a card opens with the card. */}
+              {res.message && res.confidence !== 'partial' && <p class="msg">{res.message}</p>}
               {summary && <SummaryView s={summary} cards={cards} />}
               {shown.map((card, i) => (
                 <CardView
@@ -442,6 +467,7 @@ export function TurnView({ turn, who, speaking, savedIds, contact, on }: { turn:
                   spoken={speaking?.turnId === turn.id && speaking.card === i ? speaking.range : null}
                   speaking={speaking?.turnId === turn.id && speaking.card === i}
                   saved={savedIds.has(card.id)}
+                  thumbs={i === 0 ? { value: turn.fb, set: (v) => on.feedback(turn, v) } : null}
                   onCopy={() => on.copy(card)}
                   onSpeak={() => on.speak(turn, i)}
                   onSave={() => on.save(turn, card)}
@@ -454,20 +480,11 @@ export function TurnView({ turn, who, speaking, savedIds, contact, on }: { turn:
                   <Icon name="chev" size={14} />
                 </button>
               )}
-              <div class="fb" role="group" aria-label="Was this answer helpful?">
-                <span>Helpful?</span>
-                <button type="button" class="ib" aria-pressed={turn.fb === 1} aria-label="Yes, helpful" title="Helpful" onClick={() => on.feedback(turn, 1)}>
-                  <Icon name="up1" size={15} />
-                </button>
-                <button type="button" class="ib" aria-pressed={turn.fb === -1} aria-label="No, not helpful" title="Not helpful" onClick={() => on.feedback(turn, -1)}>
-                  <Icon name="down1" size={15} />
-                </button>
-                {turn.fb === 1 && (
-                  <span class="thanks">
-                    <Icon name="check" size={14} /> Thank you!
-                  </span>
-                )}
-              </div>
+              {turn.fb === 1 && (
+                <p class="thanks">
+                  <Icon name="check" size={14} /> Thank you!
+                </p>
+              )}
               {turn.fb === -1 && (
                 <div class="sorry">
                   <span>Sorry about that.</span>

@@ -18,7 +18,7 @@ function ground(p: Pattern): string {
  */
 export const CSS = `
 :host{all:initial}
-.root{--serif:"Fraunces","Cormorant Garamond","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--sans:"Manrope","Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--r-panel:22px;--r-card:15px;--r-btn:12px;--r-pill:999px;--r-launch:999px;--r-bub:calc(var(--r-card) + 2px);--r-sm:max(4px,calc(var(--r-btn) - 4px));--fs-cap:calc(11.5px*var(--s,1));--fs-sm:calc(12.5px*var(--s,1));--fs-ui:calc(13.5px*var(--s,1));--fs-body:calc(14.5px*var(--s,1));--e1:0 1px 1px rgba(0,0,0,.06),0 8px 22px -16px var(--shadow);--e2:0 18px 44px -18px var(--shadow),0 4px 14px -8px var(--shadow);--e3:0 36px 90px -24px var(--shadow),0 12px 30px -14px var(--shadow);--t1:.12s;--t2:.18s;--t3:.26s;--t4:.42s;--out:cubic-bezier(.2,.8,.2,1);--in:cubic-bezier(.4,0,1,1);--spring:cubic-bezier(.3,1.4,.5,1);font:400 calc(14.5px*var(--s,1))/1.5 var(--sans);color:var(--text);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-align:left}
+.root{--serif:"Fraunces","Cormorant Garamond","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;--sans:"Manrope","Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--r-panel:22px;--r-card:15px;--r-btn:12px;--r-pill:999px;--r-launch:999px;--r-bub:calc(var(--r-card) + 2px);--r-sm:max(4px,calc(var(--r-btn) - 4px));--fs-cap:calc(11.5px*var(--s,1));--fs-sm:calc(12.5px*var(--s,1));--fs-ui:calc(13.5px*var(--s,1));--fs-body:calc(15px*var(--s,1));--e1:0 1px 1px rgba(0,0,0,.06),0 8px 22px -16px var(--shadow);--e2:0 18px 44px -18px var(--shadow),0 4px 14px -8px var(--shadow);--e3:0 36px 90px -24px var(--shadow),0 12px 30px -14px var(--shadow);--t1:.12s;--t2:.18s;--t3:.26s;--t4:.42s;--out:cubic-bezier(.2,.8,.2,1);--in:cubic-bezier(.4,0,1,1);--spring:cubic-bezier(.3,1.4,.5,1);font:400 calc(14.5px*var(--s,1))/1.5 var(--sans);color:var(--text);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-align:left}
 .root *,.root *::before,.root *::after{box-sizing:border-box}
 .root button{font:inherit;color:inherit;cursor:pointer}
 .root a{color:var(--accent-strong)}
@@ -86,7 +86,7 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .page .field{min-height:56px;border-radius:calc(var(--r-card) + 8px)}
 .page .field:focus-within{box-shadow:0 0 0 3px var(--accent-soft),var(--e2)}
 .page .inp{font-size:calc(16px*var(--s,1))}
-.page .txt,.page .msg,.page .def-m{font-size:calc(16px*var(--s,1));line-height:1.6}
+.page .txt,.page .msg,.page .def-m,.page .steps li,.page .kv,.page .contact a{font-size:calc(16px*var(--s,1))}
 @media (min-width:860px) and (max-width:959px),(min-width:1200px){.page .by{margin-left:-32px}.page .has-pane .by{margin-left:0}}
 .page .ta,.page .sheet{left:max(12px,calc(50% - 366px));right:max(12px,calc(50% - 366px))}
 .page .menu{right:max(12px,calc(50% - 366px))}
@@ -258,16 +258,13 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .sum-l{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--muted);margin:0 0 6px}
 .sum-t{font-size:calc(14px*var(--s,1));line-height:1.55;margin:0;overflow-wrap:anywhere}
 .sum-s{font-size:calc(12px*var(--s,1));color:var(--muted);margin:7px 0 0}
-.card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 14px 8px;margin:0 0 8px;box-shadow:var(--e1)}
-/* the answer that matters most wears the stitch ring of the launcher and avatar, inside its edge */
-.card.active::before{content:"";position:absolute;inset:4px;border:1px dashed var(--accent-line);border-radius:max(2px,calc(var(--r-card) - 4px));pointer-events:none}
+.card{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 16px 10px;margin:0 0 8px;box-shadow:var(--e1)}
 .card.alt{padding-top:12px;box-shadow:none}
 .card.alt .kind{display:none}
 /* a new answer inks in from top to bottom, like a streamed reply, then carries no mask at all */
 .fresh .card.active .bd{animation:ink .52s var(--out) backwards}
-.kind{display:flex;align-items:center;gap:7px;font:700 calc(10px*var(--s,1))/1 var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--accent-strong);margin:0 0 9px}
-.kind::before{content:"";width:16px;border-top:1.5px dashed currentColor}
-.txt{font-size:calc(14.5px*var(--s,1));line-height:1.62;white-space:pre-line;overflow-wrap:anywhere;margin:0}
+.kind{font:600 calc(12px*var(--s,1))/1.2 var(--sans);letter-spacing:.02em;color:var(--muted);margin:0 0 8px}
+.txt{font-size:var(--fs-body);line-height:1.6;white-space:pre-line;overflow-wrap:anywhere;margin:0}
 .hlw{position:relative;z-index:0}
 /* one pen stroke across the run: each word starts as the one before it ends, its time set by its length */
 .hlw::before{content:"";position:absolute;left:0;right:0;top:.14em;bottom:.04em;background:var(--marker);z-index:-1;transform-origin:left center;animation:sweep var(--hd,.34s) linear both;animation-delay:calc(var(--ha,0ms) + 420ms)}
@@ -276,10 +273,10 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .h-both::before{border-radius:3px}
 .spk{background:var(--spoken);border-radius:3px;box-shadow:0 0 0 2px var(--spoken)}
 .steps{list-style:none;margin:2px 0 4px;padding:0;counter-reset:st}
-.steps li{position:relative;padding:1px 0 13px 36px;counter-increment:st;font-size:calc(14px*var(--s,1));line-height:1.55}
+.steps li{position:relative;padding:1px 0 13px 36px;counter-increment:st;font-size:var(--fs-body);line-height:1.55}
 .steps li::before{content:counter(st);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;border:1.5px solid var(--accent);color:var(--accent-strong);background:var(--surface);font:750 11.5px/21px var(--sans);text-align:center}
 .steps li:not(:last-child)::after{content:"";position:absolute;left:11.25px;top:27px;bottom:3px;border-left:1.5px dashed var(--accent-line)}
-.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;margin:2px 0 6px;font-size:calc(13.5px*var(--s,1))}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 16px;margin:2px 0 6px;font-size:var(--fs-body)}
 .kv dt{color:var(--muted)}
 .kv dd{margin:0;font-weight:650;overflow-wrap:anywhere}
 .kv dd.big{font:600 calc(19px*var(--s,1))/1.2 var(--serif);color:var(--accent-strong)}
@@ -289,7 +286,7 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .tbl th{color:var(--muted);font-weight:650}
 .row-t{font:600 calc(18px*var(--s,1))/1.25 var(--serif);margin:0 0 8px}
 .steps li.on{color:var(--accent-strong)}
-.thanks{display:inline-flex;align-items:center;gap:4px;font-weight:650;color:var(--accent-strong);margin-left:4px;animation:pop var(--t2) var(--spring) both}
+.thanks{display:flex;align-items:center;gap:5px;font-size:var(--fs-sm);font-weight:650;color:var(--accent-strong);margin:2px 0 0;padding-left:14px;animation:rise var(--t2) var(--out) both}
 .lnk{border:0;background:transparent;padding:4px 6px;color:var(--accent-strong);font:650 12.5px/1 var(--sans);text-decoration:underline;text-underline-offset:3px}
 .turn .lnk{font:650 var(--fs-sm)/1.2 var(--sans)}
 .turn .also{display:inline-flex;align-items:center;gap:2px;color:var(--muted);text-decoration:none;padding:4px 6px 4px 14px;margin:0 0 4px}
@@ -299,19 +296,17 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .sorry .lnk{margin:0 -6px}
 .psg{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 .psg .txt{font-size:var(--fs-ui);color:var(--muted)}
-.psg.fold .txt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.psg .lnk{padding:6px 0 2px}
 .def-t{font:600 calc(21px*var(--s,1))/1.2 var(--serif);margin:0 0 5px}
-.def-m{font-size:calc(14.5px*var(--s,1));line-height:1.6;margin:0}
+.def-m{font-size:var(--fs-body);line-height:1.6;margin:0}
 .def-x{color:var(--muted);font-size:calc(13px*var(--s,1));margin:8px 0 0;line-height:1.55}
 .contact{list-style:none;margin:2px 0 6px;padding:0;display:grid;gap:8px}
-.contact a,.contact span{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--text);font-weight:600;font-size:calc(14px*var(--s,1));overflow-wrap:anywhere}
+.contact a,.contact span{display:flex;align-items:center;gap:11px;text-decoration:none;color:var(--text);font-weight:600;font-size:var(--fs-body);overflow-wrap:anywhere}
 .ci{width:32px;height:32px;border-radius:calc(var(--r-btn) - 2px);display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-strong);flex:none}
 /* the card's foot: its source as a citation on the left, the quiet actions on the right */
 /* when the citation and the actions do not fit side by side, the actions take a row of their own under it, so the
    citation is read whole rather than cut */
 .cf{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;margin:12px -6px 0 0;min-width:0}
-.cf .sc{display:inline-flex;align-items:center;gap:7px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:var(--r-btn);padding:5px 9px 5px 7px;font:500 var(--fs-sm)/1.25 var(--sans);color:var(--muted);transition:border-color var(--t1),color var(--t1)}
+.cf .sc{display:inline-flex;align-items:center;gap:7px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:var(--r-btn);padding:5px 10px 5px 7px;font:500 var(--fs-ui)/1.25 var(--sans);color:var(--muted);transition:border-color var(--t1),color var(--t1)}
 .cf button.sc:hover{border-color:var(--accent-line2);color:var(--text)}
 .dot{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
 /* a long title gives way before the place in the document, which is the part that tells answers apart */
@@ -322,9 +317,13 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .where b{color:var(--text);font-weight:650}
 .acts{display:flex;margin-left:auto;flex:none}
 .acts .ib{width:32px;height:32px}
-.fb{display:flex;align-items:center;gap:2px;font-size:var(--fs-sm);color:var(--muted);padding-left:14px}
-.fb>span:first-child{margin-right:4px}
-.fb .ib{width:28px;height:28px}
+.fb{display:flex;margin-left:4px;padding-left:4px;border-left:1px solid var(--line)}
+/* older answers keep only their source in sight; their actions come back on hover, or when the card is tapped or focused */
+.turn:not(:last-child) .acts .ib:not([aria-pressed="true"]){opacity:0;transition:opacity var(--t2)}
+.turn:not(:last-child) .fb{border-color:transparent}
+.turn:not(:last-child):hover .acts .ib,.turn:not(:last-child) .card:focus-within .acts .ib{opacity:1}
+.turn:not(:last-child):hover .fb,.turn:not(:last-child) .card:focus-within .fb{border-color:var(--line)}
+@media (hover:none){.turn:not(:last-child) .card:not(:focus-within) .acts{display:none}}
 .more{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
 .more .lbl{width:100%;margin:0 0 2px}
 .more .chip{display:inline-flex;align-items:center;gap:6px;padding:7px 10px 7px 13px;font:550 var(--fs-ui)/1.35 var(--sans)}
@@ -397,7 +396,7 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .composer.jump-row .jump{top:20px}
 .jump-row .ctx{margin-right:48px}
 /* thumbs and card actions big enough for a finger on touch screens */
-@media (pointer:coarse){.fb .ib,.acts .ib,.rail .rx{width:36px;height:36px}.fb,.acts{gap:4px}}
+@media (pointer:coarse){.acts .ib,.rail .rx{width:36px;height:36px}}
 /* 16px text in fields on touch screens: iOS Safari zooms the whole page into anything smaller */
 @media (pointer:coarse){.inp,.form input[type],.form textarea{font-size:max(16px,calc(14.5px*var(--s,1)))}}
 .vbar{display:flex;align-items:center;gap:12px;margin:0 4px 8px;font-size:var(--fs-sm);color:var(--muted);animation:fade var(--t2) var(--out) both}
