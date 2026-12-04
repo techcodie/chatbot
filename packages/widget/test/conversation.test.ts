@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchParts, segments, waitLabel } from '../src/util';
+import { matchParts, placeIn, segments, sourceLine, waitLabel } from '../src/util';
 
 describe('segments', () => {
   it('rounds only the two ends of the pinpointed answer, so the marker reads as one stroke', () => {
@@ -34,5 +34,20 @@ describe('matchParts', () => {
 
   it('returns the suggestion whole when nothing was typed', () => {
     expect(matchParts('Store hours', '')).toEqual([{ t: 'Store hours', typed: false }]);
+  });
+});
+
+describe('placeIn', () => {
+  it('keeps only the last part of a heading path, never the title again', () => {
+    expect(placeIn('Shop Guide', 'Costume Atelier: Shop Guide › Contact')).toBe('Contact');
+    expect(placeIn('Shop Guide', 'Costume Atelier: Shop Guide')).toBe('');
+    expect(placeIn('Shop Guide', 'Shop Guide')).toBe('');
+    expect(placeIn('Price List', 'Silk')).toBe('Silk');
+    expect(placeIn('Price List', 'Returns: within 7 days')).toBe('Returns: within 7 days');
+    expect(placeIn('Price List', null)).toBe('');
+  });
+
+  it('gives saved answers the short line too', () => {
+    expect(sourceLine({ title: 'Shop Guide', heading: 'Costume Atelier: Shop Guide › Contact', kind: 'pdf' } as Parameters<typeof sourceLine>[0])).toBe('Shop Guide, Contact');
   });
 });

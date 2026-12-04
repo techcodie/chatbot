@@ -13,10 +13,22 @@ export interface Chat {
 export const MAX_CHATS = 12;
 export const MAX_TURNS = 20;
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object';
+
+/** Every field a card is drawn from: a card stored in an older or different shape would throw while it renders. */
+const isCard = (c: unknown): boolean =>
+  isObj(c) && typeof c.id === 'string' && typeof c.kind === 'string' && typeof c.text === 'string' && isObj(c.source) && typeof c.source.title === 'string';
+
 const isTurn = (t: unknown): t is Turn => {
-  const x = t as Partial<Turn> | null;
-  return !!x && typeof x === 'object' && typeof x.id === 'string' && typeof x.q === 'string' && x.status === 'done' && !!x.res && typeof x.res === 'object' && Array.isArray(x.res.cards);
+  if (!isObj(t) || typeof t.id !== 'string' || typeof t.q !== 'string' || t.status !== 'done') return false;
+  const res = t.res;
+  return isObj(res) && typeof res.confidence === 'string' && Array.isArray(res.suggestions) && Array.isArray(res.cards) && res.cards.every(isCard);
 };
+
+/** Answered turns kept in storage, each with the shape the conversation draws: anything else is dropped. */
+export function readTurns(raw: unknown): Turn[] {
+  return Array.isArray(raw) ? raw.filter(isTurn) : [];
+}
 
 const isChat = (c: unknown): c is Chat => {
   const x = c as Partial<Chat> | null;
@@ -55,4 +67,10 @@ export function keepChat(list: Chat[], id: string, turns: Turn[], now = Date.now
 /** The list without one chat. */
 export function dropChat(list: Chat[], id: string): Chat[] {
   return list.filter((c) => c.id !== id);
+}
+
+/** The welcome's earlier questions without those asked in chats being deleted, so none of their words stay behind. */
+export function forgetAsked(recent: string[], gone: Chat[]): string[] {
+  const asked = new Set(gone.flatMap((c) => c.turns.map((t) => t.q.toLowerCase())));
+  return recent.filter((q) => !asked.has(q.toLowerCase()));
 }

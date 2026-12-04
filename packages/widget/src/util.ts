@@ -1,10 +1,25 @@
 import type { AnswerCard, AskResponse, SourceRef, TableData } from '@sutra/shared';
 import { wordsOf } from './relevance';
 
+/**
+ * The place in the document, from a heading path: "Costume Atelier: Shop Guide › Contact" under the title "Shop
+ * Guide" is just "Contact". The path's earlier parts and any part naming the document again only repeat the title
+ * beside it, and they push the place itself out of a narrow chip.
+ */
+export function placeIn(title: string, heading: string | null | undefined): string {
+  const same = (t: string) => t.toLowerCase() === title.trim().toLowerCase();
+  const parts = (heading ?? '')
+    .split(/\s*[›»]\s*/)
+    .map((t) => t.trim())
+    .filter((t) => t && !same(t) && !same(t.replace(/^[^:]*:\s*/, '')));
+  return parts[parts.length - 1] ?? '';
+}
+
 /** "Price List · Silk · p. 3" */
 export function sourceLabel(s: SourceRef): { title: string; rest: string } {
   const bits: string[] = [];
-  if (s.heading && s.heading.toLowerCase() !== s.title.toLowerCase()) bits.push(s.heading);
+  const place = placeIn(s.title, s.heading);
+  if (place) bits.push(place);
   if (s.page) bits.push(s.kind === 'url' ? `page ${s.page}` : `p. ${s.page}`);
   return { title: s.kind === 'faq' ? 'Frequently asked' : s.title, rest: bits.join(' · ') };
 }
