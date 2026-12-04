@@ -107,6 +107,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const [roomy, setRoomy] = useState(() => matches(ROOMY));
   const [drawer, setDrawer] = useState(false);
   const [pane, setPane] = useState<{ token: string; card: AnswerCard } | null>(null);
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
 
   const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -424,6 +425,40 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     const t = setTimeout(() => (coarse() ? titleRef.current?.focus({ preventScroll: true }) : inputRef.current?.focus({ preventScroll: true })), 60);
     return () => clearTimeout(t);
   }, [open, !!config]);
+
+  // Phones: the on-screen keyboard shrinks only the visual viewport, so the full-screen chat follows it and the
+  // header and the question box stay in view above the keyboard. Nothing changes while the keyboard is down.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const el = rootRef.current;
+    if (!open || !vv || !el || !coarse() || (!page && (embedded || !matches('(max-width: 480px)')))) return;
+    const fit = () => {
+      // A pinch-zoom also shrinks the visual viewport, but changes its scale: only the keyboard is followed.
+      const up = vv.scale < 1.01 && vv.height < window.innerHeight - 1;
+      el.style.setProperty('--vvh', up ? `${Math.round(vv.height)}px` : '');
+      el.style.setProperty('--vvt', up ? `${Math.round(vv.offsetTop)}px` : '');
+    };
+    fit();
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+    return () => {
+      vv.removeEventListener('resize', fit);
+      vv.removeEventListener('scroll', fit);
+      el.style.removeProperty('--vvh');
+      el.style.removeProperty('--vvt');
+    };
+  }, [open]);
+
+  // The frame says when the connection has gone, and stops saying it once it is back.
+  useEffect(() => {
+    const on = () => setOffline(navigator.onLine === false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', on);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', on);
+    };
+  }, []);
 
   useEffect(() => {
     if (open && view.name === 'person') setUnread(false);
@@ -1062,6 +1097,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             </button>
           )}
         </div>
+        {offline && (
+          <p class="off">
+            <Icon name="info" size={15} />
+            You are offline. I will be ready when you reconnect.
+          </p>
+        )}
         {menu && config && (
           <Menu
             menuRef={menuRef}
