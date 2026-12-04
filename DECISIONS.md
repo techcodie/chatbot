@@ -93,6 +93,19 @@ One line per decision: the choice, why, and what was rejected.
 - **Write FAQ adds the FAQ and closes the gap in one transaction, and Undo finds those questions by the transaction's timestamp** (their `resolved_at` equals the FAQ's `created_at`), so no list of ids travels back to the page. Undo soft-deletes the FAQ, reopens exactly those questions, and says plainly when the FAQ is already gone.
 - **Write FAQ also closes older repeats of a ticked wording** (the same normalised text from before the 7 days), as Teach does, so the Unanswered list does not keep a question the new FAQ answers.
 
+## Theme matching
+- **Colours are worked out in OKLCH, and every text colour is checked on both the background and the card surface.** Text reaches 7:1; muted text, links and errors reach 4.6:1. Rejected: checking each against one surface only, which left links on cards as low as 3.96:1 with a custom accent on the dark presets.
+- **Words on the accent use a warm ink (#1A1208) or white, and pure black when neither reaches 4.5:1** on a mid-tone accent.
+- **"Match my website" reads the owner's page, up to four stylesheets, the web manifest and one icon**, through the crawler's guarded GET, which checks every redirect hop for private addresses. One scan has 30 s; a workspace gets six scans a minute.
+- **A hostile page cannot hold up the server.** A scan reads at most 1,000 `<style>` blocks and 40,000 rules, and stops reading CSS after 3,000,000 characters of declarations (counted after `var()` is filled in) or 100,000 colour tries. Icons over 2,048 px are never decoded, and a JPEG whose size hides behind a marker without a length is skipped. Rejected: a worker thread; with these bounds the reviewers' hostile pages take under 100 ms.
+- **A near-grey brand colour gives a near-grey palette** instead of a tint with an arbitrary hue.
+- **The colour reader also understands `oklch()`, `#rgba` and bare `H S% L%` triplets**, which shadcn/ui and Tailwind v4 sites keep in `--primary`.
+- **"Follow the page" works only where it makes sense.** `data-theme="follow"` always follows. The owner's follow setting applies only when the script comes from another origin than the page, so Sutra's own pages (the hosted chat page, the landing page, the welcome preview) keep the saved look. Rejected: switching it off in page mode, which customers can embed too.
+- **Only a real preset id in `data-theme` overrides the owner's colours**, and preset ids are checked against the table's own keys, so `toString` or `constructor` can no longer be saved.
+- **The pill button's accessible name starts with its visible words** ("Ask us: Open chat with …"), as WCAG 2.5.3 (label in name) asks. Rejected: the spec's unchanged label.
+- **The chat button and the send button draw their icons in the accent's text colour.** The widget's button reset used to win over both and draw them in the body text colour (as low as 1.2:1 on some accents).
+- **The hosted chat page takes its colours from the same tokens as the widget**, so a website palette reaches the page around the chat too.
+
 ## Tests and measurements
 - **Lighthouse is measured on the production build at the real address** (`next start` on port 4800): on another port the sample widget's origin check refused the page, so the landing page was measured without its widget.
 - **Load tests run with two switches**: `SUTRA_ANSWER_CACHE=off` (every request runs the whole pipeline) and `SUTRA_RATE_LIMITS=off` (one machine plays ten visitors; ignored when `NODE_ENV=production`). Numbers with the cache on are reported separately.

@@ -207,6 +207,30 @@ A second review, of these fixes themselves, found three faults in them. One more
 5. A Linux version of the reader's step-back (a cgroup weight changed while answering), measured like E14.
 6. OCR in Hindi (Devanagari) and for images inside Word files; SMTP login; invite-only sign-up from the dashboard; the AI summary in the Playground trace.
 
+## Added after the build: website theme matching
+
+The widget can now take on the look of the shop's own website.
+- **Match my website** (Appearance) reads the brand colour, font and logo from the shop's address and builds a palette whose text colours all pass contrast checks.
+- **Follow the page** (`data-theme="follow"`, or the owner's switch) wears the colours of the page the widget sits on as it opens; `demo-site/green.html` shows it.
+- **Three new fabric presets:** Mehendi, Peacock and Rani Pink (seven in all).
+- **Style touches:** round, pill or logo chat button; greeting bubble; soft, round or square corners; woven, bandhani, block-print, ikat or plain background; a colour band across the header.
+
+**Checks.** `pnpm typecheck` clean; no explicit `any` in 158 files; `pnpm test` 19 files, 256 tests passed; widget 40.6 KB gzipped (budget 60 KB).
+
+**Review.** A security, accessibility and correctness review found 18 problems. 17 are fixed, each security fix with a test that fails without it:
+- a JPEG that could hide its size;
+- CSS that could cost seconds of CPU;
+- a scan deadline missed between redirect hops;
+- the chat and send icons in the wrong colour;
+- follow mode on Sutra's own pages.
+
+The 18th, the pill button's accessible name, differs from the spec on purpose (DECISIONS, Theme matching).
+
+**Still open.**
+- The widget's button reset still beats some one-class button styles: quick links and "Open source" draw in the text colour at 400 weight, while the dashboard preview shows them in the accent at their own weight. Fixing it restyles many buttons and needs a visual and axe pass of its own.
+- The scan's DNS lookup has no deadline of its own. The deadline is checked before and after it.
+- The widget has no test harness at App level, so the greeting bubble with storage blocked is tested only through its helpers.
+
 ## Evidence
 
 Command output, pasted as printed.

@@ -87,7 +87,7 @@ Also in the "…" menu: saved answers, larger or smaller text (A− / A+) and th
 ![Documents](demo-shots/app-documents-1440-dark.png)
 ![A scanned PDF read by OCR](demo-shots/app-documents-ocr-card.png)
 
-**Appearance.** Change the look on a mock shop page, phone or desktop, with four presets: Atelier Noir, Ivory Silk, Marigold, Indigo Block-print.
+**Appearance.** Change the look on a mock shop page, phone or desktop. Pick one of seven fabric presets (Atelier Noir, Ivory Silk, Marigold, Indigo Block-print, Mehendi, Peacock, Rani Pink), or use **Match my website**: type the shop's address and Sutra reads its brand colour, font and logo, then builds a palette whose every text colour passes a contrast check. The widget can also wear the colours of whatever page it sits on as it opens (`data-theme="follow"`; open `demo-site/green.html` to see the same assistant turn green). Style touches: a round, pill or logo chat button; a greeting bubble; soft, round or square corners; a woven, bandhani, block-print or ikat background; and a colour band across the header.
 
 ![Appearance](demo-shots/app-appearance-1440-dark.png)
 
