@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveFollowUp } from '../src/followup';
 import { buildSynonymMap, expandTerms, parseOwnerSynonyms } from '../src/synonyms';
-import { canonical, clip, cleanDisplay, contentWords, normalizeQuestion, sentenceSpans, splitSentences, termFrequencies, textHash, words } from '../src/text';
+import { canonical, clip, cleanDisplay, contentWords, normalizeQuestion, rephrase, sentenceSpans, splitSentences, termFrequencies, textHash, words } from '../src/text';
 
 describe('normalizeQuestion', () => {
   it('lower-cases, unifies quotes and dashes, and drops punctuation', () => {
@@ -11,6 +11,21 @@ describe('normalizeQuestion', () => {
 
   it('treats the same question typed differently as one question', () => {
     expect(normalizeQuestion('How do I remove WAX?')).toBe(normalizeQuestion('how do i remove wax'));
+  });
+});
+
+describe('rephrase', () => {
+  it('rewords "get X out of Y" so the search reads it as removal', () => {
+    expect(rephrase('how do i get candle wax out of a costume')).toBe('how do i remove candle wax from a costume');
+    expect(rephrase('how can i take a wine stain off a silk saree')).toBe('how can i remove a wine stain from a silk saree');
+    expect(rephrase('how do i get rid of moths')).toBe('how do i remove moths');
+    expect(rephrase('how do i get candle wax out')).toBe('how do i remove candle wax');
+  });
+
+  it('leaves other questions alone', () => {
+    expect(rephrase('how do i get a fitting')).toBe('how do i get a fitting');
+    expect(rephrase('what time do you get out of the shop')).toBe('what time do you get out of the shop');
+    expect(rephrase('price of a silk dupatta')).toBe('price of a silk dupatta');
   });
 });
 

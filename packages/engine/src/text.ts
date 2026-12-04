@@ -25,6 +25,22 @@ export function normalizeQuestion(q: string): string {
     .trim();
 }
 
+/**
+ * Plain rewording of a few everyday phrasings that the re-ranker and keyword search read badly, applied to the
+ * normalised question before searching ("get candle wax out of a costume" → "remove candle wax from a costume").
+ * The visitor's own wording is kept for display, "Did you mean" and the answer cache.
+ */
+const REPHRASE: [RegExp, string][] = [
+  [/\b(?:get|take|clean)\s+rid\s+of\b/g, 'remove'],
+  [/\b(?:get|take)\s+(.{1,40}?)\s+(?:out\s+of|off\s+of|off)\s+(?=\S)/g, 'remove $1 from '],
+  [/\b(?:get|take)\s+(.{1,40}?)\s+out\s*$/g, 'remove $1'],
+];
+export function rephrase(normalized: string): string {
+  let out = normalized;
+  for (const [re, to] of REPHRASE) out = out.replace(re, to);
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 /** Word tokens (letters/digits, apostrophes stripped at the edges). */
 export function words(text: string): string[] {
   const out: string[] = [];

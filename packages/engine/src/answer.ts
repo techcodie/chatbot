@@ -4,7 +4,7 @@ import { detectCard, detectContact } from './cards';
 import { resolveFollowUp } from './followup';
 import type { ModelHub, SpanResult } from './models';
 import { expandTerms, type SynonymMap } from './synonyms';
-import { clip, cleanDisplay, contentWords, countWords, normalizeQuestion, sentenceSpans, words } from './text';
+import { clip, cleanDisplay, contentWords, countWords, normalizeQuestion, rephrase, sentenceSpans, words } from './text';
 import { locate } from './models';
 
 /** What one bot may search: its ready files, and which files belong to each category. */
@@ -395,10 +395,11 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
   const files = scopeFiles(scope, categoryId);
   const terms = [...new Set(contentWords(normalized))];
   const fixes = await correctSpelling(sql, files, terms, scope.synonyms);
-  const fixedTerms = terms.map((t) => fixes.get(t) ?? t);
+  // Words added by rewording ("remove") are searched as they are, never spell-corrected.
+  const fixedTerms = [...new Set([...terms.map((t) => fixes.get(t) ?? t), ...contentWords(rephrase(normalized))])];
   const corrected = fixes.size ? words(normalized).map((w) => fixes.get(w) ?? w).join(' ') : null;
   const syn = expandTerms(fixedTerms, scope.synonyms);
-  const searchText = corrected ?? normalized;
+  const searchText = rephrase(corrected ?? normalized);
   timings.clean = now() - t0;
 
   const empty = (): EngineResult => ({
