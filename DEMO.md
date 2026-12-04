@@ -11,7 +11,7 @@ Costume Atelier is a made-up costume house. Its handbook, shop guide, price list
 
 ## 1. Ask as a visitor (about 2 minutes)
 
-**Open the chat.** Click the round brass button at the bottom right of the shop. The welcome shows the assistant's greeting, its categories as fabric swatches, four suggested questions and, once you have asked something, your recent questions.
+**Open the chat.** Click the round brass button at the bottom right of the shop. The welcome shows the assistant's greeting, four questions to start with, its categories as fabric swatches and, on a later visit, your recent questions. It steps aside once you ask, so the conversation starts at the top.
 
 ![Widget welcome](demo-shots/widget-1440-dark-welcome.png)
 
@@ -60,9 +60,14 @@ Costume Atelier is a made-up costume house. Its handbook, shop guide, price list
 ![Handoff form](demo-shots/widget-1440-dark-handoff.png)
 ![Owner's reply in the chat](demo-shots/widget-1440-dark-person.png)
 
-Also in the "…" menu: saved answers, larger or smaller text (A− / A+) and the conversation as a PDF.
+Also in the "…" menu: saved answers, larger or smaller text (A− / A+), the conversation as a PDF, a new chat and the shop's quick links.
 
 ![Saved answers](demo-shots/widget-1440-dark-saved.png)
+
+**More room.** On a computer, the arrows next to the "…" button open a larger chat window, and the widget remembers the choice. The share page, `http://localhost:4800/b/costume-atelier` (linked from the shop's footer), is the same assistant as a full-page chat: a left rail with a new chat button, the visitor's recent chats (kept only in their own browser, with a delete button on each), the collections and quick links; the conversation in a centred column; and on a wide screen the source opens beside the answer instead of replacing it. On a phone the rail folds into a drawer behind the menu button.
+
+![Larger window](demo-shots/widget-1440-dark-wide.png)
+![Full-page chat](demo-shots/b-costume-atelier-1440-dark-chat.png)
 
 ---
 
