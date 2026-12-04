@@ -177,6 +177,17 @@ export function DocCard({
                 <ScanText size={11} aria-hidden="true" /> {doc.ocrPages} page{doc.ocrPages === 1 ? '' : 's'} read by OCR
               </Badge>
             )}
+            {canSaveSpace && (
+              <button
+                type="button"
+                onClick={onSaveSpace}
+                className="inline-flex items-center gap-1 rounded-full border border-line-strong px-2 py-0.5 text-2xs font-bold tracking-wide text-muted transition-colors hover:border-accent/60 hover:text-accent-text"
+                aria-label={`Save space: keep only the text of ${doc.title}`}
+                title="Keep the text, delete the original file"
+              >
+                <Shrink size={11} aria-hidden="true" /> Save space
+              </button>
+            )}
           </div>
         )}
         {status === 'ready' && textOnly && <p className="text-2xs leading-snug text-muted">Original deleted to save space. It cannot be read again; to change it, upload the file again.</p>}
@@ -196,11 +207,6 @@ export function DocCard({
           <button type="button" onClick={() => setEditing(true)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text" aria-label={`Rename ${doc.title}`} title="Rename">
             <Pencil size={14} />
           </button>
-          {canSaveSpace && (
-            <button type="button" onClick={onSaveSpace} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-accent-soft hover:text-accent-text" aria-label={`Save space: keep only the text of ${doc.title}`} title="Save space: keep the text, delete the original">
-              <Shrink size={14} />
-            </button>
-          )}
           <button type="button" onClick={onDelete} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-danger/10 hover:text-danger" aria-label={`Delete ${doc.title}`} title="Delete">
             <Trash2 size={14} />
           </button>
