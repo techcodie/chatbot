@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchParts, placeIn, segments, sourceLine, waitLabel } from '../src/util';
+import { matchParts, placeIn, segments, sourceLine, sourceTrouble, waitLabel } from '../src/util';
 
 describe('segments', () => {
   it('rounds only the two ends of the pinpointed answer, so the marker reads as one stroke', () => {
@@ -49,5 +49,16 @@ describe('placeIn', () => {
 
   it('gives saved answers the short line too', () => {
     expect(sourceLine({ title: 'Shop Guide', heading: 'Costume Atelier: Shop Guide › Contact', kind: 'pdf' } as Parameters<typeof sourceLine>[0])).toBe('Shop Guide, Contact');
+  });
+});
+
+describe('sourceTrouble', () => {
+  it('speaks of the document, not the assistant, and offers a retry only when it could help', () => {
+    expect(sourceTrouble(new TypeError('Failed to fetch'))).toEqual({ text: 'The full document could not be opened right now.', retry: true });
+    expect(sourceTrouble({ status: 500, code: 'error' })).toEqual({ text: 'The full document could not be opened right now.', retry: true });
+    expect(sourceTrouble({ status: 410, code: 'expired' }).retry).toBe(false);
+    expect(sourceTrouble({ status: 410, code: 'expired' }).text).toMatch(/expired/);
+    expect(sourceTrouble({ status: 404, code: 'gone' })).toEqual({ text: 'The full document is no longer available.', retry: false });
+    expect(sourceTrouble(null).retry).toBe(true);
   });
 });

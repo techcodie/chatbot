@@ -1,7 +1,7 @@
 import { contrast, mix, parseColor, THEME_PRESETS, themeTokens, toHex, type RGB } from '@sutra/shared';
 import { describe, expect, it } from 'vitest';
 import { CSS } from '../src/styles';
-import { bandVars, fontStack, fontVars, rootStyle, shapeVars, SYSTEM_FONT, textOf } from '../src/theme';
+import { bandVars, followLook, fontStack, fontVars, rootStyle, shapeVars, SYSTEM_FONT, textOf } from '../src/theme';
 
 function rgb(css: string): RGB {
   const c = parseColor(css);
@@ -38,6 +38,12 @@ describe('fonts', () => {
   it('uses one face for headings and text with the system or the site font', () => {
     expect(fontVars('system', '"Poppins",sans-serif')).toEqual({ '--sans': SYSTEM_FONT, '--serif': SYSTEM_FONT });
     expect(fontVars('site', '"Poppins",sans-serif')).toEqual({ '--sans': '"Poppins",sans-serif', '--serif': '"Poppins",sans-serif' });
+  });
+
+  it("takes the page's heading face for the titles with the site font, when the page has one", () => {
+    expect(fontVars('site', '"Inter",sans-serif', '"Archivo Black",sans-serif')).toEqual({ '--sans': '"Inter",sans-serif', '--serif': '"Archivo Black",sans-serif' });
+    expect(fontVars('system', '"Inter",sans-serif', '"Archivo Black",sans-serif')).toEqual({ '--sans': SYSTEM_FONT, '--serif': SYSTEM_FONT });
+    expect(fontVars('brand', '"Inter",sans-serif', '"Archivo Black",sans-serif')).toEqual({});
   });
 
   it("quotes the page's font names and keeps keywords bare", () => {
@@ -152,5 +158,19 @@ describe('the stylesheet', () => {
   it("keeps the greeting bubble's own type and its muted dismiss button", () => {
     expect(rules.find((r) => r.selectors.includes('.nudge .nudge-t'))?.body).toMatch(/font:500 /);
     expect(ruleFor('.nudge .nudge-x', 'color:var(--muted)')).toBeDefined();
+  });
+});
+
+describe('followLook', () => {
+  const palette = { bg: '#F4F1E8', surface: '#FFFFFF', text: '#1D2A1A', muted: '#5B6656', line: '#DAD6C8' } as never;
+  it("wears the page's colours and its type, unless the owner chose a font", () => {
+    const saved = { preset: 'atelier-noir', accent: '#C9A24A', font: 'brand', corners: 'round' } as const;
+    expect(followLook(saved, { accent: '#2F7D32', palette })).toEqual({ preset: 'atelier-noir', accent: '#2F7D32', palette, font: 'site', corners: 'round' });
+    expect(followLook({ ...saved, font: undefined }, { accent: '#2F7D32', palette }).font).toBe('site');
+    expect(followLook({ ...saved, font: 'system' }, { accent: '#2F7D32', palette }).font).toBe('system');
+  });
+  it('leaves the saved look alone until the page has been read', () => {
+    const saved = { preset: 'rani', accent: '#A3215F' } as const;
+    expect(followLook(saved, null)).toBe(saved);
   });
 });

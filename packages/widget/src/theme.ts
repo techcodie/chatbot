@@ -67,12 +67,34 @@ export function readSiteFont(): string {
   }
 }
 
-/** 'brand' keeps the stylesheet's Fraunces and Manrope stacks; 'site' and 'system' use one face for headings and text. */
-export function fontVars(font: unknown, siteFont: string): Record<string, string> {
+/** The face of the page's own headings (its first h1 or h2), so the chat's titles match them; null when there is none. */
+export function readHeadingFont(): string | null {
+  try {
+    const h = document.querySelector('h1,h2');
+    return h ? fontStack(getComputedStyle(h).fontFamily) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 'brand' keeps the stylesheet's Fraunces and Manrope stacks; 'system' uses one face for headings and text; 'site'
+ * takes the page's text font, and its heading font for the chat's titles when the page has one.
+ */
+export function fontVars(font: unknown, siteFont: string, headFont: string | null = null): Record<string, string> {
   const choice = oneOf(FONT_CHOICES, font, 'brand');
   if (choice === 'brand') return {};
-  const stack = choice === 'site' ? siteFont : SYSTEM_FONT;
-  return { '--sans': stack, '--serif': stack };
+  if (choice === 'system') return { '--sans': SYSTEM_FONT, '--serif': SYSTEM_FONT };
+  return { '--sans': siteFont, '--serif': headFont ?? siteFont };
+}
+
+/**
+ * The saved look while following the page: the page's colours, and its type too, since the chat's serif titles
+ * would otherwise keep another brand's voice on the page. An owner who chose a font keeps it.
+ */
+export function followLook<T extends Look>(saved: T, page: Partial<Look> | null): T {
+  if (!page) return saved;
+  return { ...saved, ...page, font: !saved.font || saved.font === 'brand' ? 'site' : saved.font };
 }
 
 // ------------------------------------------------------------------ header band
@@ -86,11 +108,11 @@ export const bandVars = bandTokens;
 // ------------------------------------------------------------------ all together
 
 /** The root element's inline style: colours, corner radii, fonts, the header band's colours and the visitor's text size. */
-export function rootStyle(look: Look, override: string | null, siteFont: string, scale: number): string {
+export function rootStyle(look: Look, override: string | null, siteFont: string, scale: number, headFont: string | null = null): string {
   const colours = themeVars(look, override);
   // color-scheme draws the browser's own checkbox and scrollbars dark in a dark look, not as bright white boxes.
   const scheme = isDarkTokens(colours) ? 'dark' : 'light';
-  const vars = { ...colours, ...(look.header === 'band' ? bandVars(colours) : {}), ...shapeVars(look.corners), ...fontVars(look.font, siteFont), '--s': String(scale), 'color-scheme': scheme };
+  const vars = { ...colours, ...(look.header === 'band' ? bandVars(colours) : {}), ...shapeVars(look.corners), ...fontVars(look.font, siteFont, headFont), '--s': String(scale), 'color-scheme': scheme };
   return Object.entries(vars)
     .map(([k, v]) => `${k}:${v}`)
     .join(';');

@@ -24,6 +24,18 @@ export function sourceLabel(s: SourceRef): { title: string; rest: string } {
   return { title: s.kind === 'faq' ? 'Frequently asked' : s.title, rest: bits.join(' · ') };
 }
 
+/**
+ * Why the full document behind an answer did not open, in words about the document rather than "the assistant". The
+ * passage itself is still shown from the answer card, so this is one quiet line under it; `retry` says whether trying
+ * again could help (not for an expired link or a removed document).
+ */
+export function sourceTrouble(err: unknown): { text: string; retry: boolean } {
+  const e = err as { status?: number; code?: string } | null;
+  if (e?.code === 'expired' || e?.status === 410) return { text: 'The link to the full document has expired. Ask the question again to open it.', retry: false };
+  if (e?.code === 'gone') return { text: 'The full document is no longer available.', retry: false };
+  return { text: 'The full document could not be opened right now.', retry: true };
+}
+
 export function sourceLine(s: SourceRef): string {
   const { title, rest } = sourceLabel(s);
   return rest ? `${title}, ${rest}` : title;
