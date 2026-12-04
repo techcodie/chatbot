@@ -85,3 +85,18 @@ pnpm typecheck
 - `DECISIONS.md`: every choice made during the build, one line each, with the measurements behind them
 - `RUN-REPORT.md`: the checklist, quality gates and measured results
 - `DEMO.md`: a guided tour with screenshots
+- `DEPLOY.md`: putting Sutra on a Linux server
+
+## Put it on a server
+
+`DEPLOY.md` takes a new Linux server to Sutra on its own domain, step by step. It uses one Docker image for the API, the document reader and the web app, plus `docker-compose.prod.yml` and nginx with Let's Encrypt. It also covers nightly backups of the database and the stored files, and how to restore them.
+
+## Optional AI plugin
+
+Off by default: Sutra needs no AI service, and nothing is sent anywhere while the plugin is off. Only whoever runs the server can switch it on, in `.env`. Workspace owners cannot.
+
+When it is on, a language model from any OpenAI-compatible service (Ollama, Groq, OpenRouter, Gemini) rewrites the passages Sutra found into a short answer that cites them. The widget shows it above the passages, labelled "Summary written by AI from the sources below". On any failure, visitors get the normal answer.
+
+The keys take turns from a pool with "rotate by" dates. The settings are `AI_PLUGIN_ENABLED`, `AI_PLUGIN_BASE_URL`, `AI_PLUGIN_MODEL`, `AI_PLUGIN_KEYS` and `AI_PLUGIN_TIMEOUT_MS`. `DEPLOY.md` section 12 has the details.
+
+> **Privacy warning.** Visitor questions and the matching passages from your documents are sent to the provider's host. Free hosted tiers may keep or train on what they receive. While the plugin is on, every owner's Settings page shows this warning with the host's name.

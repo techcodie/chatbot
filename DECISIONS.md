@@ -85,3 +85,35 @@ One line per decision: the choice, why, and what was rejected.
 - **Load tests run with two switches**: `SUTRA_ANSWER_CACHE=off` (every request runs the whole pipeline) and `SUTRA_RATE_LIMITS=off` (one machine plays ten visitors; ignored when `NODE_ENV=production`). Numbers with the cache on are reported separately.
 - **Load tests use their own account and assistant** (`scripts/load.mjs` creates "Load test" with the library on first use; its random password stays in `.tmp/`): the sample workspace's numbers are real visitor questions and must stay that way.
 - **`/v1/ask` load tests go straight to the API (port 4801).** In production, nginx sends `/v1/` to the API without passing through Next. Through the Next dev server, the proxy added its own delays, and dropped requests while the machine was swapping.
+
+## AI plugin
+- **One switch, set only in the server's environment** (`AI_PLUGIN_ENABLED`: `true`, `on`, `1` or `yes`; anything else, or nothing, is off). With the switch on but no base URL or model, the plugin stays off and logs why. Signed-in owners can read the state, provider host and model (`GET /api/ai-plugin`), never the keys. Rejected: a per-workspace switch (the brief: "a server-wide switch that only we control").
+- **Summaries only for visitors' answers** (widget, share page, REST API) that are sure or partly sure and show cards. FAQ hits keep the owner's own words, and "could not find" has nothing to summarize. The dashboard's Playground stays as it was.
+- **A reply is shown only if every citation names a card that was shown.** It also needs at least one citation and 12 to 700 characters, with markup stripped; `NO_ANSWER`, a cut-off reply or anything else falls back to the normal answer. Rejected: repairing a reply with a wrong citation, since the model has strayed from the passages.
+- **A summary is remembered on the cached answer object (a WeakMap), not in a cache of its own.** The answer cache is per assistant, so a summary can never reach another assistant. A repeated question costs no second call, and the summary goes when the answer leaves the cache. Rejected: a summary cache keyed by question text, which could cross assistants.
+- **Key pool: keys take turns.**
+  - A 401, 403 or 429 rests the key, and the same call goes on with the next key.
+  - A 429 rests for its Retry-After (5 s to 10 min, 60 s if missing); a 401 or 403 rests for 30 min.
+  - Keys past `rotateBy` are skipped.
+  - Warnings name the label at 7 days before `rotateBy` and after it, checked at start and every 12 h.
+  - After 3 failures in a row from the service, summaries pause for 60 s, so visitors don't each wait for the timeout.
+- **Request settings.**
+  - Temperature 0.1, at most 220 tokens back, and each passage cut to 1,200 characters.
+  - The timeout is 4 s (`AI_PLUGIN_TIMEOUT_MS`), and replies over 256 KB are refused.
+
+## Deployment
+- **The app's containers use the host's network** (api, worker, web, init and nginx). The API binds 127.0.0.1 and trusts `X-Forwarded-For` only from 127.0.0.1, and the web app's rewrites point at 127.0.0.1:4801. With the host's network, the same addresses work unchanged in production. Postgres and MinIO stay on the compose network and publish on 127.0.0.1 only. This needs a Linux host. Rejected: a bridge network, which needs other bind addresses and proxy trust in the API's startup code.
+- **One image runs the API, the worker and the web app.** The API and worker run through tsx, as in development, so there is no second build to drift. The code is owned by root; the app user can write only `/models`, `/app/.tmp` and the web app's `.next`.
+- **A one-shot `init` service downloads the models before the API and worker start, and leaves a marker in the models volume.** transformers.js writes a download straight to its final path, so two processes downloading at once, or a cut-off download, can leave a broken model. Without the marker, init starts from an empty folder. Rejected: models in the image (200 MB more in every build, and the brief puts them in `MODELS_DIR`).
+- **nginx's certificate path holds a variable** (`map $ssl_server_name`), so one config serves the ACME challenge before the first certificate exists. The cost is that nginx's worker reads the key when a visitor connects, so `deploy/certbot.sh`'s deploy hook makes the files readable by group 101; `ssl_certificate_cache` keeps them parsed for an hour. Rejected: an HTTP-only config to swap by hand, and a self-signed placeholder certificate.
+- **Large uploads reach MinIO through nginx at `/sutra/`** (`S3_PUBLIC_ENDPOINT` is the site's own address), with the Host header passed as sent. Presigned URLs stay valid, the browser stays on one origin (no CORS), and no second hostname or certificate is needed. The path follows `S3_BUCKET`.
+- **Backups are dated folders whose objects are hard links to the previous night's.** Stored files are content-addressed and never change, so a night costs only its new files. Each folder is still a complete copy that matches its own dump.
+  - Tested: unchanged files share inodes; a replaced object gets a new file, because mc writes through a temporary file, so older folders keep the old bytes.
+  - Uploads in progress (`uploads/`) are skipped.
+  - Rejected: a single rolling mirror (no copy matches an older dump), and full copies every night (14 times the disk).
+- **The backup image is the same pgvector Postgres 16 image, with `mc` copied from the MinIO image.** pg_dump matches the server's major version, and the build downloads nothing. Rejected: Debian with PGDG packages.
+- **Restore drops and recreates the database instead of restoring over it.** It runs only after `RESTORE` is typed, and refuses while anything is connected. `--remove` makes the bucket match the folder, leaving `uploads/` alone.
+- **The sample workspace is off in production** (`SUTRA_SAMPLE=0` from `deploy/make-env.sh`): anyone can open it with one click and change it. `1` turns on the landing page's live demo for a public showcase.
+- **nginx 1.28 (the stable branch) in production.** The config also passes `nginx -t` on 1.27; `ssl_certificate_cache` needs 1.27.4 or newer.
+- **nginx adds HSTS, nosniff and a referrer policy, but no CSP, COEP or CORP**, because the widget loads on other sites. The apps' own copies of the two shared headers are hidden, so each is sent once.
+- **Production pins some settings in `docker-compose.prod.yml`, whatever `.env` says.** The ports are fixed (4800 and 4801), `ALLOW_PRIVATE_CRAWL=0` keeps the crawler off this server's private network, and `NODE_ENV=production`. The web container gets no secrets.
