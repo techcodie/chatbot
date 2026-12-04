@@ -350,6 +350,25 @@ describe('resumable uploads', () => {
     expect(await db().store.listMultipartUploads(`uploads/${a.workspaceId}/${up.uploadId}`)).toEqual([]);
   });
 
+  it('finishes more uploads at once than the database pool has connections', async () => {
+    const a = await signup('many');
+    const botId = await newBot(a, 'Many at once');
+    // The test pool has 8 connections; each finish holds one for its lock while it works with the others.
+    // Ten is also the most unfinished uploads a workspace may have.
+    const ups: UploadOut[] = [];
+    for (let i = 0; i < 10; i++) {
+      const content = makePdf(prose(400 + i, 1));
+      const s = await start(a, botId, `batch-${i}.pdf`, content.length);
+      expect(s.statusCode, s.body).toBe(200);
+      const up = json<UploadOut>(s);
+      await putParts(a, up, content, [1]);
+      ups.push(up);
+    }
+    const done = await Promise.all(ups.map((up) => call(a, 'POST', `/api/uploads/${up.uploadId}/complete`, {})));
+    expect(done.map((r) => r.statusCode)).toEqual(ups.map(() => 200));
+    expect((await docs(a, botId)).length).toBe(10);
+  }, 30_000);
+
   it('sends a new version of a document in parts: it keeps the title and category, the old version goes to the trash, and reading knows what it replaces', async () => {
     const a = await signup('replace');
     const botId = await newBot(a, 'Replace bot');

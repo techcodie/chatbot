@@ -106,22 +106,50 @@ export async function uploadRoutes(app: FastifyInstance, ctx: AppContext, boss: 
   const { sql, store, log } = ctx;
 
   /**
+   * Each lock keeps one connection while fn() works with the rest of the pool, so locks may hold at most a third
+   * of it: with every connection held by a lock, no fn() could ever run. Further finishes wait their turn here.
+   */
+  const lockSlots = (() => {
+    let free = Math.max(1, Math.floor(sql.options.max / 3));
+    const waiting: (() => void)[] = [];
+    return {
+      take: (): Promise<void> => {
+        if (free > 0) {
+          free--;
+          return Promise.resolve();
+        }
+        return new Promise<void>((resolve) => waiting.push(resolve));
+      },
+      give: (): void => {
+        const next = waiting.shift();
+        if (next) next();
+        else free++;
+      },
+    };
+  })();
+
+  /**
    * One request at a time may finish or cancel an upload. A session advisory lock is released by
    * Postgres if this process dies mid-way, so the upload stays "uploading" and can be finished again
    * (or is cleaned up by housekeeping after 24 hours).
    */
   async function withUploadLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
-    const conn = await sql.reserve();
+    await lockSlots.take();
     try {
-      const [l] = await conn<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${`upload:${id}`})) AS ok`;
-      if (!l?.ok) throw new HttpError(409, 'This upload is being finished. Try again in a moment.', 'busy');
+      const conn = await sql.reserve();
       try {
-        return await fn();
+        const [l] = await conn<{ ok: boolean }[]>`SELECT pg_try_advisory_lock(hashtext(${`upload:${id}`})) AS ok`;
+        if (!l?.ok) throw new HttpError(409, 'This upload is being finished. Try again in a moment.', 'busy');
+        try {
+          return await fn();
+        } finally {
+          await conn`SELECT pg_advisory_unlock(hashtext(${`upload:${id}`}))`;
+        }
       } finally {
-        await conn`SELECT pg_advisory_unlock(hashtext(${`upload:${id}`}))`;
+        conn.release();
       }
     } finally {
-      conn.release();
+      lockSlots.give();
     }
   }
 
