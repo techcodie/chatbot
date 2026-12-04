@@ -1,0 +1,85 @@
+/**
+ * The document reader. Runs as its own process at lower OS priority, with at most two files at a
+ * time and fewer model threads, so visitors' answers stay fast while a big book is being read.
+ */
+import { setPriority } from 'node:os';
+import type PgBoss from 'pg-boss';
+import { config } from './config';
+import { createContext } from './context';
+import { ingestFile, markFailed } from './ingest/pipeline';
+import { enqueueIngest, Q_HOUSEKEEPING, Q_INGEST, startBoss, type IngestJob } from './jobs';
+import { purgeDeleted } from './services/files';
+import { runHousekeeping } from './services/housekeeping';
+import { createOcr } from './services/ocr';
+
+try {
+  setPriority(10);
+} catch {
+  // Not permitted on some systems; the job limit still protects answers.
+}
+
+const ctx = await createContext({ role: 'worker', models: ['embed'], threads: config.workerThreads, poolSize: 6 });
+const { sql, log } = ctx;
+const boss = await startBoss('worker', log);
+const ocr = createOcr(log);
+
+/** Jobs that were mid-file when the previous worker stopped are handed back for retry; they resume from their checkpoint. */
+async function recoverInterrupted(b: PgBoss): Promise<void> {
+  const active = await sql<{ id: string }[]>`SELECT id FROM pgboss.job WHERE name = ${Q_INGEST} AND state = 'active'`;
+  if (active.length) {
+    await b.fail(Q_INGEST, active.map((r) => r.id));
+    log.info({ jobs: active.length }, 'returned interrupted ingest jobs to the queue');
+  }
+  // Files left "queued/processing" without any live job (e.g. the queue was cleared): enqueue again.
+  const orphans = await sql<{ id: string }[]>`
+    SELECT f.id FROM files f
+    WHERE f.status IN ('queued', 'processing')
+      AND NOT EXISTS (SELECT 1 FROM pgboss.job j WHERE j.name = ${Q_INGEST} AND j.state IN ('created', 'retry', 'active') AND j.data->>'fileId' = f.id::text)`;
+  for (const o of orphans) await enqueueIngest(b, o.id);
+  if (orphans.length) log.info({ files: orphans.length }, 're-queued files without a job');
+}
+
+await recoverInterrupted(boss);
+
+const controllers = new Set<AbortController>();
+for (let i = 0; i < config.ingestConcurrency; i++) {
+  await boss.work<IngestJob>(Q_INGEST, { batchSize: 1, pollingIntervalSeconds: 1, includeMetadata: true }, async ([job]) => {
+    if (!job) return;
+    const ctrl = new AbortController();
+    controllers.add(ctrl);
+    try {
+      await ingestFile({ ...ctx, ocr }, job.data.fileId, ctrl.signal);
+    } catch (err) {
+      if (job.retryCount >= job.retryLimit) {
+        await markFailed(sql, job.data.fileId, 'Something went wrong while reading this file. Please upload it again.');
+        return;
+      }
+      throw err;
+    } finally {
+      controllers.delete(ctrl);
+    }
+  });
+}
+
+await boss.work(Q_HOUSEKEEPING, { batchSize: 1, pollingIntervalSeconds: 30 }, async () => {
+  await runHousekeeping(ctx);
+});
+await boss.schedule(Q_HOUSEKEEPING, '17 * * * *');
+
+// Deleted documents are purged once their undo window has passed.
+const purgeTimer = setInterval(() => {
+  purgeDeleted(sql, ctx.store, 60).catch((err: Error) => log.error({ err: err.message }, 'purge failed'));
+}, 20_000);
+
+log.info({ concurrency: config.ingestConcurrency, threads: config.workerThreads }, 'worker ready');
+
+async function shutdown(signal: string): Promise<void> {
+  log.info({ signal }, 'worker stopping');
+  clearInterval(purgeTimer);
+  for (const c of controllers) c.abort();
+  await boss.stop({ graceful: true, timeout: 5000 }).catch(() => undefined);
+  await sql.end({ timeout: 2 }).catch(() => undefined);
+  process.exit(0);
+}
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
