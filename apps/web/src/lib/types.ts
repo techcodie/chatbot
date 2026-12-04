@@ -161,3 +161,28 @@ export interface SaveSpacePreview {
   shared: { id: string; title: string; botName: string; inTrash: boolean }[];
   usage: { total: number; quota: number };
 }
+
+/** A knowledge gap: similar unanswered or not-helpful visitor questions (GET /api/bots/:id/gaps). */
+export interface Gap {
+  id: string;
+  /** The most asked wording. */
+  label: string;
+  count: number;
+  /** Every distinct wording, most asked first, with its question ids. */
+  wordings: { text: string; count: number; ids: number[] }[];
+  notFound: number;
+  notHelpful: number;
+  lastAsked: string;
+  questionIds: number[];
+  /** Close wordings outside the group, offered (unticked) when writing its FAQ. */
+  related?: { text: string; count: number; ids: number[] }[];
+}
+
+export interface GapsOut {
+  days: number;
+  /** "wording" while the meaning model is still loading. */
+  method: 'meaning' | 'wording';
+  questions: number;
+  groups: number;
+  gaps: Gap[];
+}
