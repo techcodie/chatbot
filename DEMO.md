@@ -15,7 +15,7 @@ Costume Atelier is a made-up costume house. Its handbook, shop guide, price list
 
 ![Widget welcome](demo-shots/widget-1440-dark-welcome.png)
 
-**Type, and it suggests.** Start typing "velv…". Five matching questions appear as you type, and misspellings are forgiven. A question with a typo gets a "Did you mean …?".
+**Type, and it suggests.** Type "do you rent jewelery", misspelling and all. As you type it offers "Did you mean do you rent jewellery?" and the matching FAQ. Up to five questions can appear: the shop's FAQs and questions it has already answered well, so the list grows as visitors ask. A question sent with a typo gets a "Did you mean …?" too.
 
 ![Type-ahead](demo-shots/widget-1440-dark-typeahead.png)
 
