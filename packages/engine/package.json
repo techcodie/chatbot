@@ -3,11 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./*": "./src/*.ts" },
-  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
-    "@napi-rs/canvas": "1.2.1",
+    "@napi-rs/canvas": "^0.1.100",
+    "@sutra/db": "workspace:*",
     "@sutra/shared": "workspace:*",
     "csv-parse": "^6.2.1",
     "exceljs": "4.4.0",

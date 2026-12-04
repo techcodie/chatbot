@@ -1,0 +1,690 @@
+import { toVector, type Sql } from '@sutra/db';
+import type { AskTrace, CardKind, Confidence, ContactData, DocKind, TableData, TracePassage, TraceStep } from '@sutra/shared';
+import { detectCard } from './cards';
+import { resolveFollowUp } from './followup';
+import type { ModelHub, SpanResult } from './models';
+import { expandTerms, type SynonymMap } from './synonyms';
+import { clip, cleanDisplay, contentWords, countWords, normalizeQuestion, sentenceSpans, words } from './text';
+import { locate } from './models';
+
+/** What one bot may search: its ready files, and which files belong to each category. */
+export interface BotScope {
+  botId: string;
+  workspaceId: string;
+  fileIds: string[];
+  categoryFiles: Map<string, string[]>;
+  synonyms: SynonymMap;
+}
+
+export interface Stages {
+  faq: boolean;
+  keyword: boolean;
+  vector: boolean;
+  rerank: boolean;
+  pinpoint: boolean;
+}
+
+export const ALL_STAGES: Stages = { faq: true, keyword: true, vector: true, rerank: true, pinpoint: true };
+
+/** Chunk-level re-ranking depth and sentence-window ("focus") depth; chosen on the eval (see RUN-REPORT.md). */
+export const DEFAULT_RERANK_TOP = Number(process.env.SUTRA_RERANK_TOP ?? 0);
+export const DEFAULT_FOCUS_TOP = Number(process.env.SUTRA_FOCUS_TOP ?? 12);
+
+/** Decision thresholds; calibrated on the eval set (see RUN-REPORT.md). */
+export interface Thresholds {
+  /** Re-ranker logit for "sure" and "partly sure". */
+  rerankSure: number;
+  rerankPartial: number;
+  /** Fused (RRF) score thresholds when re-ranking is off. */
+  fusedSure: number;
+  fusedPartial: number;
+  /** Keyword rank (ts_rank_cd) thresholds for the keyword-only stage. */
+  keywordSure: number;
+  keywordPartial: number;
+  /** QA span probability below which a "sure" answer is downgraded to "partly sure". */
+  spanMin: number;
+  /** FAQ match. */
+  faqEmbed: number;
+  faqFuzzy: number;
+}
+
+export const DEFAULT_THRESHOLDS: Thresholds = {
+  rerankSure: 3.0,
+  rerankPartial: -2.0,
+  fusedSure: 0.03,
+  fusedPartial: 0.022,
+  keywordSure: 0.08,
+  keywordPartial: 0.02,
+  spanMin: 0.02,
+  faqEmbed: 0.9,
+  faqFuzzy: 0.62,
+};
+
+export interface AskInput {
+  question: string;
+  categoryId?: string | null;
+  previous?: { question: string; categoryId?: string | null } | null;
+  stages?: Stages;
+  thresholds?: Thresholds;
+  /** Re-rank this many fused candidates (brief: ~30). */
+  rerankTop?: number;
+  /** Re-read this many leading passages window by window (0 turns it off). */
+  focusTop?: number;
+  trace?: boolean;
+}
+
+export interface EngineCard {
+  chunkId: number | null;
+  faqId: string | null;
+  kind: CardKind;
+  text: string;
+  highlight: [number, number] | null;
+  score: number;
+  documentId: string | null;
+  title: string;
+  heading: string | null;
+  page: number | null;
+  docKind: DocKind | 'faq';
+  url: string | null;
+  categoryId: string | null;
+  steps?: string[];
+  table?: TableData;
+  definition?: { term: string; meaning: string };
+  contact?: ContactData;
+  /** Character range of the shown excerpt inside the chunk (for the source viewer). */
+  excerptRange: [number, number] | null;
+  /** Probability of the pinpointed span, when one was found. */
+  spanScore: number | null;
+}
+
+export interface EngineResult {
+  confidence: Confidence;
+  cards: EngineCard[];
+  suggestions: string[];
+  normalized: string;
+  corrected: string | null;
+  didYouMean: string | null;
+  followUpOf: string | null;
+  categoryId: string | null;
+  faqHit: string | null;
+  topScore: number | null;
+  /** Ranked chunk ids with their scores after each stage (used by the eval). */
+  ranked: { keyword: Scored[]; vector: Scored[]; fused: Scored[]; reranked: Scored[]; rerankedChunks: Scored[] };
+  trace: AskTrace | null;
+  timings: Record<string, number>;
+}
+
+export interface Scored {
+  id: number;
+  score: number;
+}
+
+interface Candidate {
+  id: number;
+  keywordRank: number | null;
+  vectorRank: number | null;
+  keywordScore: number;
+  fused: number;
+  rerank: number | null;
+}
+
+interface ChunkDetail {
+  id: number;
+  file_id: string;
+  text: string;
+  heading: string | null;
+  page_start: number | null;
+  page_offsets: number[] | null;
+  chunk_kind: string;
+  doc_id: string;
+  title: string;
+  category_id: string | null;
+  file_kind: DocKind;
+  url: string | null;
+  pages: { url: string; title: string }[] | null;
+}
+
+const RRF_K = 60;
+
+function tsTerm(w: string): string | null {
+  const t = w.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return t.length >= 2 ? t : null;
+}
+
+/** Builds an OR query over the question's words, each with its synonyms. */
+export function buildTsQuery(terms: string[], syn: Map<string, string[]>): string {
+  const groups: string[] = [];
+  for (const t of terms) {
+    const alts = [t, ...(syn.get(t) ?? [])].map(tsTerm).filter((x): x is string => !!x);
+    if (!alts.length) continue;
+    groups.push(alts.length === 1 ? alts[0]! : `(${alts.join(' | ')})`);
+  }
+  return groups.join(' | ');
+}
+
+function scopeFiles(scope: BotScope, categoryId: string | null | undefined): string[] {
+  if (categoryId && scope.categoryFiles.has(categoryId)) return scope.categoryFiles.get(categoryId)!;
+  return scope.fileIds;
+}
+
+/** Corrects unknown words to the closest word that really occurs in the bot's documents. */
+async function correctSpelling(sql: Sql, fileIds: string[], terms: string[], syn: SynonymMap): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const candidates = terms.filter((t) => /^\p{L}{4,}$/u.test(t) && !syn.has(t));
+  if (!candidates.length || !fileIds.length) return out;
+  const known = await sql<{ term: string }[]>`
+    SELECT DISTINCT term FROM file_terms WHERE file_id = ANY(${fileIds}::uuid[]) AND term = ANY(${candidates}::text[])`;
+  const knownSet = new Set(known.map((k) => k.term));
+  const unknown = candidates.filter((t) => !knownSet.has(t));
+  for (const w of unknown.slice(0, 4)) {
+    const rows = await sql<{ term: string; s: number; f: number }[]>`
+      SELECT term, similarity(term, ${w}) AS s, sum(freq)::int AS f
+      FROM file_terms WHERE file_id = ANY(${fileIds}::uuid[]) AND term % ${w}
+      GROUP BY term ORDER BY s DESC, f DESC LIMIT 1`;
+    const best = rows[0];
+    if (best && best.s >= 0.4 && levenshtein(best.term, w) <= (w.length >= 8 ? 3 : 2)) out.set(w, best.term);
+  }
+  return out;
+}
+
+export function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  const m = a.length;
+  const n = b.length;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + cost);
+      // Transposition (Damerau).
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j]!, (prev[j - 1] ?? 0) - cost + 1);
+    }
+    prev = cur;
+  }
+  return prev[n]!;
+}
+
+/** Picks 1-3 sentences around the answer span; returns the excerpt and the span inside it. */
+/**
+ * Overlapping windows of whole sentences, about 45-90 words each, used to re-read a passage closely.
+ * Windows of three or more sentences share their last sentence with the next window.
+ */
+export function sentenceWindows(text: string, minWords = 45, maxWords = 90): [number, number][] {
+  const spans = sentenceSpans(text);
+  if (!spans.length) return text.trim() ? [[0, text.length]] : [];
+  const wc = spans.map(([a, b]) => countWords(text.slice(a, b)));
+  const out: [number, number][] = [];
+  let i = 0;
+  while (i < spans.length) {
+    let j = i;
+    let w = wc[i]!;
+    while (j + 1 < spans.length && w < minWords && w + wc[j + 1]! <= maxWords) {
+      j++;
+      w += wc[j]!;
+    }
+    out.push([spans[i]![0], spans[j]![1]]);
+    if (j + 1 >= spans.length) break;
+    i = j - i >= 2 ? j : j + 1;
+  }
+  return out;
+}
+
+/** The excerpt is the focused window itself; the pinpointed words inside it are highlighted. */
+export function excerptFromWindow(text: string, range: [number, number], span: [number, number] | null): { excerpt: string; highlight: [number, number] | null; range: [number, number] } {
+  const excerpt = cleanDisplay(text.slice(range[0], range[1]));
+  let highlight: [number, number] | null = null;
+  if (span && span[0] >= range[0] && span[1] <= range[1]) highlight = locate(excerpt, cleanDisplay(text.slice(span[0], span[1])));
+  return { excerpt, highlight, range };
+}
+
+export function excerptAround(text: string, span: [number, number] | null, query: string): { excerpt: string; highlight: [number, number] | null; range: [number, number] } {
+  const spans = sentenceSpans(text);
+  if (!spans.length) return { excerpt: clip(text, 400), highlight: null, range: [0, Math.min(text.length, 400)] };
+  let idx = 0;
+  if (span) {
+    idx = Math.max(0, spans.findIndex(([a, b]) => span[0] >= a && span[0] < b));
+  } else {
+    // No span: the sentence sharing the most words with the question.
+    const qw = new Set(contentWords(query));
+    let best = -1;
+    spans.forEach(([a, b], i) => {
+      const sw = contentWords(text.slice(a, b));
+      const score = sw.filter((w) => qw.has(w)).length / Math.sqrt(sw.length + 1);
+      if (score > best) {
+        best = score;
+        idx = i;
+      }
+    });
+  }
+  let lo = idx;
+  let hi = idx;
+  const wc = (a: number, b: number) => text.slice(spans[a]![0], spans[b]![1]).split(/\s+/).length;
+  // Grow to neighbours while short: at most 3 sentences, about 75 words.
+  if (hi + 1 < spans.length && wc(lo, hi + 1) <= 75) hi++;
+  if (lo - 1 >= 0 && wc(lo - 1, hi) <= 75 && hi - lo < 2) lo--;
+  if (hi - lo < 2 && hi + 1 < spans.length && wc(lo, hi + 1) <= 60) hi++;
+  const start = spans[lo]![0];
+  const end = spans[hi]![1];
+  const raw = text.slice(start, end);
+  const excerpt = cleanDisplay(raw);
+  let highlight: [number, number] | null = null;
+  if (span) {
+    const spanText = cleanDisplay(text.slice(span[0], span[1]));
+    highlight = locate(excerpt, spanText);
+  }
+  return { excerpt, highlight, range: [start, end] };
+}
+
+function headingQuestion(h: string): string | null {
+  const last = h.split(' › ').pop()?.replace(/[.:]+$/, '').trim() ?? '';
+  if (last.length < 3 || last.length > 60) return null;
+  if (/^(chapter|part|book|section)\s+[\divxlc]+$/i.test(last) || /^footnotes?$/i.test(last) || /^(contents|index|preface|introduction)$/i.test(last)) return null;
+  return `Tell me about ${last.charAt(0).toLowerCase() === last.charAt(0) ? last : last.replace(/^(The|A|An)\s+/, (m) => m.toLowerCase())}`;
+}
+
+const now = () => performance.now();
+
+/** The whole question-to-answer pipeline. */
+export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope: BotScope, input: AskInput): Promise<EngineResult> {
+  const { sql, models } = deps;
+  const stages = input.stages ?? ALL_STAGES;
+  const th = input.thresholds ?? DEFAULT_THRESHOLDS;
+  const timings: Record<string, number> = {};
+  const steps: TraceStep[] = [];
+  const t0 = now();
+
+  // 1. Clean up: follow-ups, normalisation, spelling, synonyms.
+  const follow = resolveFollowUp(input.question, input.previous);
+  const asked = follow ? follow.merged : input.question;
+  const categoryId = input.categoryId ?? follow?.categoryId ?? null;
+  const normalized = normalizeQuestion(asked);
+  const files = scopeFiles(scope, categoryId);
+  const terms = [...new Set(contentWords(normalized))];
+  const fixes = await correctSpelling(sql, files, terms, scope.synonyms);
+  const fixedTerms = terms.map((t) => fixes.get(t) ?? t);
+  const corrected = fixes.size ? words(normalized).map((w) => fixes.get(w) ?? w).join(' ') : null;
+  const syn = expandTerms(fixedTerms, scope.synonyms);
+  const searchText = corrected ?? normalized;
+  timings.clean = now() - t0;
+
+  const empty = (): EngineResult => ({
+    confidence: 'none',
+    cards: [],
+    suggestions: [],
+    normalized,
+    corrected,
+    didYouMean: corrected,
+    followUpOf: follow?.basedOn ?? null,
+    categoryId,
+    faqHit: null,
+    topScore: null,
+    ranked: { keyword: [], vector: [], fused: [], reranked: [], rerankedChunks: [] },
+    trace: null,
+    timings,
+  });
+  if (!fixedTerms.length && !files.length) return empty();
+
+  // Query embedding (shared by the FAQ check and vector search).
+  let qvec: Float32Array | null = null;
+  if ((stages.vector || stages.faq) && models.ready('embed')) {
+    const te = now();
+    qvec = (await models.embed([searchText], 'query'))[0] ?? null;
+    timings.embed = now() - te;
+  }
+
+  // 2. FAQs and pinned answers first.
+  type FaqRow = { id: string; question: string; answer: string; category_id: string | null; sim: number | null; trgm: number };
+  let faqRows: FaqRow[] = [];
+  if (stages.faq) {
+    const tf = now();
+    faqRows = qvec
+      ? await sql<FaqRow[]>`
+          SELECT id, question, answer, category_id, 1 - (embedding <=> ${toVector(qvec)}::vector) AS sim, similarity(question_norm, ${normalized}) AS trgm
+          FROM faqs WHERE bot_id = ${scope.botId} AND deleted_at IS NULL AND embedding IS NOT NULL
+            AND (${categoryId}::uuid IS NULL OR category_id IS NULL OR category_id = ${categoryId}::uuid)
+          ORDER BY embedding <=> ${toVector(qvec)}::vector LIMIT 6`
+      : await sql<FaqRow[]>`
+          SELECT id, question, answer, category_id, NULL::float8 AS sim, similarity(question_norm, ${normalized}) AS trgm
+          FROM faqs WHERE bot_id = ${scope.botId} AND deleted_at IS NULL AND question_norm % ${normalized}
+          ORDER BY similarity(question_norm, ${normalized}) DESC LIMIT 6`;
+    timings.faq = now() - tf;
+    const best = faqRows
+      .map((f) => ({ f, score: f.sim !== null ? Math.max(f.sim, 0.55 * f.sim + 0.45 * f.trgm) : f.trgm }))
+      .sort((a, b) => b.score - a.score)[0];
+    const hit = best && ((best.f.sim !== null && best.score >= th.faqEmbed) || best.f.trgm >= th.faqFuzzy) ? best : null;
+    steps.push({ name: 'faq', fired: !!hit, ms: timings.faq, detail: hit ? `Matched FAQ “${clip(hit.f.question, 60)}” (${Math.round(hit.score * 100)}%)` : best ? `Closest FAQ ${Math.round(best.score * 100)}%, below the bar` : 'No FAQs yet' });
+    if (hit) {
+      const suggestions = faqRows.filter((f) => f.id !== hit.f.id).slice(0, 3).map((f) => f.question);
+      const res: EngineResult = {
+        ...empty(),
+        confidence: 'sure',
+        faqHit: hit.f.id,
+        topScore: hit.score,
+        cards: [
+          {
+            chunkId: null,
+            faqId: hit.f.id,
+            kind: 'faq',
+            text: hit.f.answer,
+            highlight: null,
+            score: hit.score,
+            documentId: null,
+            title: hit.f.question,
+            heading: null,
+            page: null,
+            docKind: 'faq',
+            url: null,
+            categoryId: hit.f.category_id,
+            excerptRange: null,
+            spanScore: null,
+            ...faqCardShape(hit.f.answer),
+          },
+        ],
+        suggestions,
+      };
+      res.trace = input.trace ? buildTrace(normalized, corrected, syn, follow?.basedOn ?? null, steps, [], new Map(), null, th, hit.score) : null;
+      timings.total = now() - t0;
+      return res;
+    }
+  }
+
+  if (!files.length) return empty();
+
+  // 3. Retrieve with both methods.
+  const kwIds: { id: number; rank: number }[] = [];
+  if (stages.keyword) {
+    const tk = now();
+    const tsq = buildTsQuery(fixedTerms, syn);
+    if (tsq) {
+      const rows = await sql<{ id: number; rank: number }[]>`
+        SELECT c.id, ts_rank_cd(c.tsv, q, 1) AS rank
+        FROM chunks c, to_tsquery('english', ${tsq}) q
+        WHERE c.file_id = ANY(${files}::uuid[]) AND c.tsv @@ q
+        ORDER BY rank DESC LIMIT 50`;
+      kwIds.push(...rows);
+    }
+    timings.keyword = now() - tk;
+    steps.push({ name: 'keyword', fired: kwIds.length > 0, ms: timings.keyword, detail: kwIds.length ? `${kwIds.length} passages share words with the question` : 'No passage shares words with the question' });
+  }
+  const vecIds: { id: number; dist: number }[] = [];
+  if (stages.vector && qvec) {
+    const tv = now();
+    const rows = await sql<{ id: number; dist: number }[]>`
+      SELECT c.id, c.embedding <=> ${toVector(qvec)}::vector AS dist
+      FROM chunks c
+      WHERE c.file_id = ANY(${files}::uuid[]) AND c.embedding IS NOT NULL
+      ORDER BY c.embedding <=> ${toVector(qvec)}::vector LIMIT 50`;
+    vecIds.push(...rows.sort((a, b) => a.dist - b.dist));
+    timings.vector = now() - tv;
+    steps.push({ name: 'vector', fired: vecIds.length > 0, ms: timings.vector, detail: vecIds.length ? `Closest meaning match ${Math.round((1 - vecIds[0]!.dist) * 100)}% similar` : 'No meaning matches' });
+  } else if (stages.vector) {
+    steps.push({ name: 'vector', fired: false, ms: 0, detail: 'Meaning search unavailable: running on keywords only' });
+  }
+
+  // Reciprocal Rank Fusion (k = 60).
+  const cands = new Map<number, Candidate>();
+  kwIds.forEach((r, i) => {
+    cands.set(r.id, { id: r.id, keywordRank: i + 1, vectorRank: null, keywordScore: r.rank, fused: 1 / (RRF_K + i + 1), rerank: null });
+  });
+  vecIds.forEach((r, i) => {
+    const c = cands.get(r.id) ?? { id: r.id, keywordRank: null, vectorRank: null, keywordScore: 0, fused: 0, rerank: null };
+    c.vectorRank = i + 1;
+    c.fused += 1 / (RRF_K + i + 1);
+    cands.set(r.id, c);
+  });
+  let ranked = [...cands.values()].sort((a, b) => b.fused - a.fused);
+  if (stages.keyword && stages.vector) steps.push({ name: 'fusion', fired: ranked.length > 0, ms: 0, detail: `Merged ${kwIds.length} keyword and ${vecIds.length} meaning results` });
+
+  // 4. Re-rank the top ~30 with the cross-encoder.
+  const rerankTop = input.rerankTop ?? DEFAULT_RERANK_TOP;
+  const focusTop = input.focusTop ?? DEFAULT_FOCUS_TOP;
+  const pool = ranked.slice(0, rerankTop);
+  const details = await fetchDetails(sql, scope.botId, categoryId, ranked.slice(0, Math.max(rerankTop, focusTop, 5)).map((c) => c.id));
+  let reranked: Candidate[] = [];
+  if (rerankTop > 0 && stages.rerank && models.ready('rerank') && pool.length) {
+    const tr = now();
+    const texts = pool.map((c) => {
+      const d = details.get(c.id);
+      return d ? (d.heading ? `${d.heading}. ${d.text}` : d.text) : '';
+    });
+    const scores = await models.rerank(searchText, texts, 256);
+    pool.forEach((c, i) => (c.rerank = scores[i] ?? -99));
+    reranked = [...pool].sort((a, b) => (b.rerank ?? -99) - (a.rerank ?? -99));
+    timings.rerank = now() - tr;
+    steps.push({ name: 'rerank', fired: true, ms: timings.rerank, detail: `Re-read the top ${pool.length} passages closely; kept the best 5` });
+    ranked = [...reranked, ...ranked.slice(rerankTop)];
+  }
+
+  // 4b. Focus: re-read the leading passages a few sentences at a time. A short window that holds the
+  // answer scores far higher than a long passage that merely contains it, so the best window both
+  // re-orders the leaders and becomes the excerpt that is shown.
+  const windows = new Map<number, { range: [number, number]; score: number }>();
+  const chunkLevel = reranked.map((c) => ({ id: c.id, score: c.rerank ?? -99 }));
+  if (focusTop > 0 && stages.rerank && models.ready('rerank') && ranked.length) {
+    const tf = now();
+    const leaders = (reranked.length ? reranked : ranked).slice(0, focusTop);
+    const pairs: { id: number; range: [number, number]; text: string }[] = [];
+    for (const c of leaders) {
+      const d = details.get(c.id);
+      if (!d || d.chunk_kind === 'row') continue;
+      for (const r of sentenceWindows(d.text)) pairs.push({ id: c.id, range: r, text: (d.heading ? `${d.heading}. ` : '') + d.text.slice(r[0], r[1]) });
+    }
+    if (pairs.length) {
+      const scores = await models.rerank(searchText, pairs.map((p) => p.text), 160);
+      pairs.forEach((p, i) => {
+        const sc = scores[i] ?? -99;
+        const cur = windows.get(p.id);
+        if (!cur || sc > cur.score) windows.set(p.id, { range: p.range, score: sc });
+      });
+      for (const c of leaders) {
+        const w = windows.get(c.id);
+        if (w && w.score > (c.rerank ?? -99)) c.rerank = w.score;
+      }
+      leaders.sort((a, b) => (b.rerank ?? -99) - (a.rerank ?? -99));
+      const lead = new Set(leaders.map((c) => c.id));
+      reranked = [...leaders, ...reranked.filter((c) => !lead.has(c.id))];
+      ranked = [...reranked, ...ranked.filter((c) => !lead.has(c.id) && c.rerank === null)];
+    }
+    timings.focus = now() - tf;
+    steps.push({ name: 'focus', fired: pairs.length > 0, ms: timings.focus, detail: `Re-read the best ${leaders.length} passages closely, a few sentences at a time (${pairs.length} windows)` });
+  }
+
+  const top = ranked.filter((c) => details.has(c.id)).slice(0, 5);
+
+  // 6. How sure are we?
+  let topScore: number | null = null;
+  let confidence: Confidence = 'none';
+  const lead = top[0];
+  if (lead) {
+    if (stages.rerank && lead.rerank !== null) {
+      topScore = lead.rerank;
+      confidence = topScore >= th.rerankSure ? 'sure' : topScore >= th.rerankPartial ? 'partial' : 'none';
+    } else if (stages.vector && stages.keyword) {
+      topScore = lead.fused;
+      confidence = topScore >= th.fusedSure ? 'sure' : topScore >= th.fusedPartial ? 'partial' : 'none';
+    } else if (stages.vector) {
+      topScore = lead.vectorRank !== null ? 1 - (vecIds[lead.vectorRank - 1]?.dist ?? 1) : 0;
+      confidence = topScore >= 0.8 ? 'sure' : topScore >= 0.72 ? 'partial' : 'none';
+    } else {
+      topScore = lead.keywordScore;
+      confidence = topScore >= th.keywordSure ? 'sure' : topScore >= th.keywordPartial ? 'partial' : 'none';
+    }
+  }
+
+  // 5. Pinpoint the answer span.
+  const shown = confidence === 'sure' ? top.slice(0, 1) : confidence === 'partial' ? top.slice(0, 3) : [];
+  const spans = new Map<number, SpanResult>();
+  let bestSpan: SpanResult | null = null;
+  if (stages.pinpoint && models.ready('qa') && shown.length) {
+    const tp = now();
+    // Read the focused window when there is one (shorter, and it is what will be shown).
+    const offsets = shown.map((c) => windows.get(c.id)?.range[0] ?? 0);
+    const ctx = shown.map((c) => {
+      const d = details.get(c.id)!;
+      const w = windows.get(c.id);
+      return w ? d.text.slice(w.range[0], w.range[1]) : d.text;
+    });
+    const res = await models.pinpoint(searchText, ctx, 384);
+    for (const r0 of res) {
+      const off = offsets[r0.context] ?? 0;
+      const r = { ...r0, start: r0.start + off, end: r0.end + off };
+      spans.set(shown[r.context]!.id, r);
+      if (r.context === 0) bestSpan = r;
+    }
+    timings.pinpoint = now() - tp;
+    steps.push({ name: 'pinpoint', fired: res.length > 0, ms: timings.pinpoint, detail: bestSpan ? `Found the exact words (${Math.round(bestSpan.score * 100)}% sure)` : 'Could not single out exact words' });
+    // A confident passage whose exact answer cannot be found is shown with more context.
+    if (confidence === 'sure' && bestSpan && bestSpan.score < th.spanMin && top.length > 1) {
+      confidence = 'partial';
+    }
+  }
+
+  const finalShown = confidence === 'sure' ? top.slice(0, 1) : confidence === 'partial' ? top.slice(0, 3) : [];
+  const cards: EngineCard[] = finalShown.map((c, i) => {
+    const d = details.get(c.id)!;
+    const sp = spans.get(c.id) ?? null;
+    const w = windows.get(c.id);
+    const { excerpt, highlight, range } =
+      d.chunk_kind === 'row'
+        ? { excerpt: d.text, highlight: null, range: [0, d.text.length] as [number, number] }
+        : w
+          ? excerptFromWindow(d.text, w.range, sp ? [sp.start, sp.end] : null)
+          : excerptAround(d.text, sp ? [sp.start, sp.end] : null, searchText);
+    const shape = detectCard(d.text, excerpt, d.chunk_kind);
+    const page = pageForOffset(d, range[0]);
+    const pageUrl = d.file_kind === 'url' && d.pages && page ? d.pages[page - 1]?.url ?? d.url : d.url;
+    const score = c.rerank !== null ? 1 / (1 + Math.exp(-c.rerank / 2)) : Math.min(1, c.fused * 30);
+    return {
+      chunkId: c.id,
+      faqId: null,
+      kind: shape.kind,
+      text: excerpt,
+      highlight: i === 0 || sp ? highlight : null,
+      score,
+      documentId: d.doc_id,
+      title: d.title,
+      heading: d.heading,
+      page,
+      docKind: d.file_kind,
+      url: pageUrl,
+      categoryId: d.category_id,
+      excerptRange: range,
+      spanScore: sp ? sp.score : null,
+      ...(shape.steps ? { steps: shape.steps } : {}),
+      ...(shape.table ? { table: shape.table } : {}),
+      ...(shape.definition ? { definition: shape.definition } : {}),
+      ...(shape.contact ? { contact: shape.contact } : {}),
+    };
+  });
+
+  // 7. Three follow-up suggestions: similar FAQ titles, then headings near the answer.
+  const suggestions: string[] = [];
+  for (const f of faqRows) if (suggestions.length < 3 && (f.sim ?? 0) > 0.6) suggestions.push(f.question);
+  for (const c of top.slice(confidence === 'none' ? 0 : 1)) {
+    const d = details.get(c.id);
+    if (!d?.heading || suggestions.length >= 3) continue;
+    const q = headingQuestion(d.heading);
+    if (q && !suggestions.includes(q)) suggestions.push(q);
+  }
+
+  timings.total = now() - t0;
+  const trace = input.trace ? buildTrace(normalized, corrected, syn, follow?.basedOn ?? null, steps, ranked.slice(0, 8), details, bestSpan, th, topScore) : null;
+  return {
+    confidence,
+    cards,
+    suggestions: suggestions.slice(0, 3),
+    normalized,
+    corrected,
+    didYouMean: corrected,
+    followUpOf: follow?.basedOn ?? null,
+    categoryId,
+    faqHit: null,
+    topScore,
+    ranked: {
+      keyword: kwIds.map((r) => ({ id: r.id, score: r.rank })),
+      vector: vecIds.map((r) => ({ id: r.id, score: 1 - r.dist })),
+      fused: [...cands.values()].sort((a, b) => b.fused - a.fused).map((c) => ({ id: c.id, score: c.fused })),
+      reranked: reranked.map((c) => ({ id: c.id, score: c.rerank ?? -99 })),
+      rerankedChunks: chunkLevel,
+    },
+    trace,
+    timings,
+  };
+}
+
+function faqCardShape(answer: string): Partial<EngineCard> {
+  const shape = detectCard(answer, answer, 'text');
+  return {
+    kind: shape.kind === 'answer' ? 'faq' : shape.kind,
+    ...(shape.steps ? { steps: shape.steps } : {}),
+    ...(shape.contact ? { contact: shape.contact } : {}),
+    ...(shape.table ? { table: shape.table } : {}),
+    ...(shape.definition ? { definition: shape.definition } : {}),
+  };
+}
+
+function pageForOffset(d: ChunkDetail, offset: number): number | null {
+  if (d.page_start === null) return null;
+  let p = d.page_start;
+  for (const o of d.page_offsets ?? []) if (offset >= o) p++;
+  return p;
+}
+
+async function fetchDetails(sql: Sql, botId: string, categoryId: string | null, ids: number[]): Promise<Map<number, ChunkDetail>> {
+  const map = new Map<number, ChunkDetail>();
+  if (!ids.length) return map;
+  const rows = await sql<ChunkDetail[]>`
+    SELECT DISTINCT ON (c.id) c.id, c.file_id, c.text, c.heading, c.page_start, c.page_offsets, c.kind AS chunk_kind,
+           d.id AS doc_id, d.title, d.category_id, f.kind AS file_kind, coalesce(d.source_url, f.source_url) AS url,
+           f.meta->'pages' AS pages
+    FROM chunks c
+    JOIN documents d ON d.file_id = c.file_id AND d.bot_id = ${botId} AND d.deleted_at IS NULL
+    JOIN files f ON f.id = c.file_id
+    WHERE c.id = ANY(${ids}::bigint[])
+    ORDER BY c.id, (d.category_id = ${categoryId}::uuid) DESC NULLS LAST`;
+  for (const r of rows) map.set(r.id, r);
+  return map;
+}
+
+function buildTrace(
+  normalized: string,
+  corrected: string | null,
+  syn: Map<string, string[]>,
+  followUpOf: string | null,
+  steps: TraceStep[],
+  ranked: Candidate[],
+  details: Map<number, ChunkDetail>,
+  span: SpanResult | null,
+  th: Thresholds,
+  topScore: number | null,
+): AskTrace {
+  const passages: TracePassage[] = ranked
+    .filter((c) => details.has(c.id))
+    .slice(0, 6)
+    .map((c) => {
+      const d = details.get(c.id)!;
+      return {
+        chunkId: String(c.id),
+        title: d.title,
+        heading: d.heading,
+        page: d.page_start,
+        keywordRank: c.keywordRank,
+        vectorRank: c.vectorRank,
+        fused: c.fused,
+        rerank: c.rerank,
+        preview: clip(cleanDisplay(d.text), 220),
+      };
+    });
+  return {
+    normalized,
+    corrected,
+    expanded: [...syn.entries()].map(([k, v]) => `${k} ~ ${v.join(', ')}`),
+    followUpOf,
+    steps,
+    passages,
+    span: span ? { text: span.text, score: span.score } : null,
+    thresholds: { sure: th.rerankSure, partial: th.rerankPartial },
+    topScore,
+  };
+}
