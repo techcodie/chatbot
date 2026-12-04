@@ -102,7 +102,7 @@ describe('synonyms', () => {
 describe('resolveFollowUp', () => {
   it('"What about silk?" borrows the previous question’s terms and category', () => {
     expect(resolveFollowUp('What about silk?', { question: 'How do I wash cotton?', categoryId: 'care' })).toEqual({
-      merged: 'wash silk',
+      merged: 'How do I wash silk',
       basedOn: 'How do I wash cotton?',
       categoryId: 'care',
     });
@@ -120,8 +120,17 @@ describe('resolveFollowUp', () => {
     const prev = { question: 'How should I store a velvet costume?' };
     expect(resolveFollowUp('What is zari?', prev)).toBeNull();
     expect(resolveFollowUp('Do you sell buttons?', prev)).toBeNull();
-    expect(resolveFollowUp('And silk?', prev)?.merged).toBe('store velvet silk');
-    expect(resolveFollowUp('silk?', prev)?.merged).toBe('store velvet silk');
+    expect(resolveFollowUp('And silk?', prev)?.merged).toBe('How should I store a silk costume');
+    expect(resolveFollowUp('silk?', prev)?.merged).toBe('How should I store a silk costume');
     expect(resolveFollowUp('Is it washable?', prev)?.basedOn).toBe(prev.question);
+  });
+
+  it('swaps a new subject into the earlier question, a new fabric for the fabric only, and keeps the subject for a new aspect', () => {
+    const rent = { question: 'How much is the bridal lehenga rent?' };
+    expect(resolveFollowUp('And the sherwani?', rent)?.merged).toBe('How much is the sherwani rent');
+    expect(resolveFollowUp('What about cotton?', { question: 'Price of a silk dupatta' })?.merged).toBe('Price of a cotton dupatta');
+    expect(resolveFollowUp('and from silk?', { question: 'How do I remove rust stains from linen?' })?.merged).toBe('How do I remove rust stains from silk');
+    expect(resolveFollowUp('What about washing it?', { question: 'How should I store a velvet costume?' })?.merged).toBe('washing velvet');
+    expect(resolveFollowUp('How much is it to rent?', { question: 'Tell me about the Tudor doublet' })?.merged).toBe('much rent tudor doublet');
   });
 });
