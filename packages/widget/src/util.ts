@@ -127,6 +127,8 @@ export interface Segment {
   hl: boolean;
   spk: boolean;
   w: number;
+  /** The first and last runs of the pinpointed answer: only they round the marker's ends, so it reads as one stroke. */
+  edge: 'start' | 'end' | 'both' | null;
 }
 
 /**
@@ -151,10 +153,37 @@ export function segments(text: string, hl: [number, number] | null, spoken: [num
     }
     if (!inHl && !isSpk) {
       if (last && !last.hl && !last.spk) last.t += m[0];
-      else out.push({ t: m[0], hl: false, spk: false, w: 0 });
+      else out.push({ t: m[0], hl: false, spk: false, w: 0, edge: null });
       continue;
     }
-    out.push({ t: m[0], hl: inHl, spk: isSpk, w: inHl ? w++ : 0 });
+    out.push({ t: m[0], hl: inHl, spk: isSpk, w: inHl ? w++ : 0, edge: null });
+  }
+  const marked = out.filter((s) => s.hl);
+  const first = marked[0];
+  const end = marked[marked.length - 1];
+  if (first) first.edge = 'start';
+  if (end) end.edge = end === first ? 'both' : 'end';
+  return out;
+}
+
+/** What the waiting row says as the search goes on: the question read, the documents searched, the best passage checked. */
+export function waitLabel(ms: number, scope: string): string {
+  if (ms < 900) return 'Reading your question…';
+  if (ms < 2400) return `Searching ${scope}…`;
+  return 'Checking the best passage…';
+}
+
+/** A suggestion split into the words the visitor typed and the rest, so the rest can stand out. */
+export function matchParts(suggestion: string, typed: string): { t: string; typed: boolean }[] {
+  const words = typed.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
+  const out: { t: string; typed: boolean }[] = [];
+  for (const t of suggestion.split(/([^\p{L}\p{N}]+)/u)) {
+    if (!t) continue;
+    const hit = words.some((w) => t.toLowerCase().startsWith(w));
+    const last = out[out.length - 1];
+    const sep = !/[\p{L}\p{N}]/u.test(t);
+    if (last && (sep || last.typed === hit)) last.t += t;
+    else out.push({ t, typed: hit });
   }
   return out;
 }
