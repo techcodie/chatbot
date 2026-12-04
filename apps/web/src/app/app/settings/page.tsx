@@ -1,7 +1,7 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { VoiceLang } from '@sutra/shared';
-import { Activity, ExternalLink } from 'lucide-react';
+import { Activity, ExternalLink, ShieldAlert } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/dashboard/shell';
 import { Button } from '@/components/ui/button';
@@ -316,11 +316,48 @@ function SystemSection() {
   );
 }
 
+interface AiPluginStatus {
+  enabled: boolean;
+  provider: string | null;
+  model: string | null;
+}
+
+/** Shown only when the people who run this server have switched the optional AI plugin on. Read-only. */
+function AiPluginNotice() {
+  const s = useQuery({ queryKey: ['ai-plugin'], queryFn: () => api<AiPluginStatus>('/api/ai-plugin'), staleTime: 5 * 60_000 });
+  if (!s.data?.enabled) return null;
+  const host = s.data.provider ?? 'an outside AI service';
+  return (
+    <Card className="border-warning/40 p-5" role="note" aria-labelledby="ai-plugin-title">
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-warning/14 text-warning">
+          <ShieldAlert size={18} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 id="ai-plugin-title" className="text-lg font-semibold text-text">
+              AI summaries are on
+            </h3>
+            <Badge tone="warning">Set on the server</Badge>
+          </div>
+          <p className="mt-2 text-sm font-semibold text-text">
+            Visitor questions and the matching passages from your documents are sent to <span className="break-all font-mono">{host}</span>. Free hosted tiers may keep or train on what they receive.
+          </p>
+          <p className="mt-2 text-sm text-muted">
+            An AI model{s.data.model ? ` (${s.data.model})` : ''} rewrites the passages into a short answer that cites them, shown above the passages themselves. When the service is slow or fails, visitors get the usual answer. The people who run this Sutra server set this switch; it cannot be changed here.
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   return (
     <div className="animate-rise">
       <PageHeader eyebrow="Website" title="Settings" description="Each section saves on its own." />
       <div className="grid gap-4">
+        <AiPluginNotice />
         <WorkspaceSection />
         <div className="grid gap-4 lg:grid-cols-2">
           <VoiceSection />
