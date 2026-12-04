@@ -223,8 +223,13 @@ export async function purgeDocument(sql: Sql, store: ObjectStore, documentId: st
 
 /** Purges documents whose undo window has passed. */
 export async function purgeDeleted(sql: Sql, store: ObjectStore, olderThanSeconds = 60): Promise<number> {
+  // An old version waits until the new version that replaces it has been read: its passages are what the new
+  // version reuses vectors from and is compared with ("12 sections changed, 230 unchanged").
   const rows = await sql<{ id: string }[]>`
-    SELECT id FROM documents WHERE deleted_at IS NOT NULL AND deleted_at < now() - make_interval(secs => ${olderThanSeconds})`;
+    SELECT d.id FROM documents d
+    WHERE d.deleted_at IS NOT NULL AND d.deleted_at < now() - make_interval(secs => ${olderThanSeconds})
+      AND NOT EXISTS (
+        SELECT 1 FROM files n WHERE n.meta->>'replaces' = d.file_id::text AND n.status IN ('queued', 'processing'))`;
   for (const r of rows) await purgeDocument(sql, store, r.id);
   return rows.length;
 }

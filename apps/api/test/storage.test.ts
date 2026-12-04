@@ -270,6 +270,39 @@ describe('replacing a document', () => {
   });
 });
 
+describe('replacing a document while the old version is in the trash', () => {
+  it('keeps the old version until the new one has been read, even past the undo window', async () => {
+    const ws = await workspace('replace-trash');
+    const b = await bot(ws, 'replace-trash');
+    const paragraphs = prose(7, 40);
+    const v1 = await add(ws, b, await local(`rules-v1-${RUN}.txt`, paragraphs.join('\n\n')), { title: 'Rules' });
+    expect(await ingestFile(deps, v1.fileId, signal())).toBe('done');
+    const total = (await chunks(v1.fileId)).length;
+
+    // The new version is queued and the old one goes to the trash, as when an upload completes.
+    const edited = [...paragraphs];
+    edited[20] = (edited[20] ?? '').replace(/^((?:\S+ ){4})\S+/, '$1revised');
+    const v2 = await add(ws, b, await local(`rules-v2-${RUN}.txt`, edited.join('\n\n')), { title: 'Rules', replacesFileId: v1.fileId });
+    expect(await softDeleteDocument(db().sql, ws, v1.documentId)).toBe(true);
+    await db().sql`UPDATE documents SET deleted_at = now() - interval '5 minutes' WHERE id = ${v1.documentId}`;
+
+    // Reading the new version takes longer than the undo window: the purge leaves the old version alone.
+    await purgeDeleted(db().sql, db().store, 60);
+    expect(await documentExists(v1.documentId)).toBe(true);
+    expect(await chunks(v1.fileId)).toHaveLength(total);
+
+    models.reset();
+    expect(await ingestFile(deps, v2.fileId, signal())).toBe('done');
+    expect(models.inputs).toHaveLength(1);
+    expect((await fileState(v2.fileId))?.meta.changed).toEqual({ changed: 1, unchanged: total - 1 });
+
+    // Once the new version is read, the old one is purged as usual.
+    await purgeDeleted(db().sql, db().store, 60);
+    expect(await documentExists(v1.documentId)).toBe(false);
+    expect(await fileState(v1.fileId)).toBeNull();
+  });
+});
+
 describe('housekeeping', () => {
   it('removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period', async () => {
     const ws = await workspace('housekeeping');
