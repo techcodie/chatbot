@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app';
 import { createContext, type AppContext } from '../src/context';
 import { EventHub } from '../src/events';
-import { gapKey, greedyGroups, type Gap, type GapsOut } from '../src/routes/gaps';
+import { gapKey, greedyGroups, nearby, type Gap, type GapsOut } from '../src/routes/gaps';
 import { dropStale, dropUsers, dropWorkspace, fakeVector, nextIp, RUN, StubModels, stubBoss } from './helpers';
 
 const TOPICS: [RegExp, string][] = [
@@ -159,6 +159,20 @@ describe('grouping', () => {
     ];
     expect(greedyGroups([0, 1, 2], (a, b) => m[a]![b]!, 0.8)).toEqual([[0, 1], [2]]);
   });
+
+  it('offers close wordings from outside a group, closest first', () => {
+    const m = [
+      [1, 0.95, 0.75, 0.72, 0.2],
+      [0.95, 1, 0.6, 0.71, 0.1],
+      [0.75, 0.6, 1, 0.3, 0.3],
+      [0.72, 0.71, 0.3, 1, 0.4],
+      [0.2, 0.1, 0.3, 0.4, 1],
+    ];
+    const sim = (a: number, b: number) => m[a]![b]!;
+    // Group {0, 1}: 2 (0.75 with 0) and 3 (0.72) come close; 4 does not; members are never offered.
+    expect(nearby([0, 1], 5, sim, 0.7)).toEqual([2, 3]);
+    expect(nearby([0, 1], 5, sim, 0.7, 1)).toEqual([2]);
+  });
 });
 
 describe('knowledge gaps', () => {
@@ -198,6 +212,8 @@ describe('knowledge gaps', () => {
     expect(jewellery.notFound).toBe(4);
     expect(new Date(jewellery.lastAsked).getTime()).toBeGreaterThan(Date.now() - 60_000);
     expect(texts(parking).sort()).toEqual(['Is there parking near the shop?', 'Where can I park my car?']);
+    // Nothing outside the jewellery group comes close to it.
+    expect(jewellery.related).toEqual([]);
   });
 
   it('groups by wording alone while the model is not ready', async () => {

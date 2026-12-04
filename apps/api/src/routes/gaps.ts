@@ -22,6 +22,10 @@ export const MEANING_THRESHOLD = 0.8;
 /** The fallback's bar, on the larger of pg_trgm similarity and the share of content words in common. */
 export const WORDING_THRESHOLD = 0.65;
 const EMBED_KIND = 'query' as const;
+/** Lower bars for "possibly the same question": wordings offered, unticked, when the owner writes a group's FAQ. */
+const RELATED_MEANING = 0.7;
+const RELATED_WORDING = 0.45;
+const MAX_RELATED = 4;
 
 const MAX_QUESTIONS = 3000;
 const MAX_WORDINGS = 300;
@@ -50,6 +54,8 @@ export interface Gap {
   notHelpful: number;
   lastAsked: string;
   questionIds: number[];
+  /** Wordings outside the group that come close to it (not counted in it), for the owner to add by hand. */
+  related?: { text: string; count: number; ids: number[] }[];
 }
 
 export interface GapsOut {
@@ -277,8 +283,27 @@ function toGap(members: number[], wordings: Wording[], sim: Sim): Gap {
   };
 }
 
-/** Groups wordings by meaning (or by wording when the model is not ready) and returns the biggest groups first. */
-export async function groupWordings(ctx: { sql: Sql; models: ModelHub }, wordings: Wording[]): Promise<{ method: GapsOut['method']; groups: Gap[] }> {
+/**
+ * Wordings outside a group that come close to one of its members: offered (unticked) when the owner writes
+ * the group's FAQ, since the grouping bar is set for precision and leaves some paraphrases apart.
+ */
+export function nearby(members: number[], n: number, sim: Sim, threshold: number, max = MAX_RELATED): number[] {
+  const inGroup = new Set(members);
+  const out: { i: number; s: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    if (inGroup.has(i)) continue;
+    let s = -Infinity;
+    for (const m of members) s = Math.max(s, sim(i, m));
+    if (s >= threshold) out.push({ i, s });
+  }
+  return out
+    .sort((a, b) => b.s - a.s)
+    .slice(0, max)
+    .map((x) => x.i);
+}
+
+/** Groups wordings by meaning (or by wording when the model is not ready); the biggest groups first, then the most recent. */
+export async function groupWordings(ctx: { sql: Sql; models: ModelHub }, wordings: Wording[], top = TOP): Promise<{ method: GapsOut['method']; total: number; gaps: Gap[] }> {
   const keys = wordings.map((w) => w.key);
   let method: GapsOut['method'] = ctx.models.ready('embed') ? 'meaning' : 'wording';
   let sim: Sim = () => 1;
@@ -294,9 +319,14 @@ export async function groupWordings(ctx: { sql: Sql; models: ModelHub }, wording
   }
   const order = wordings.map((_, i) => i);
   const groups = greedyGroups(order, sim, method === 'meaning' ? MEANING_THRESHOLD : WORDING_THRESHOLD)
-    .map((g) => toGap(g, wordings, sim))
-    .sort((a, b) => b.count - a.count || b.lastAsked.localeCompare(a.lastAsked));
-  return { method, groups };
+    .map((members) => ({ members, gap: toGap(members, wordings, sim) }))
+    .sort((a, b) => b.gap.count - a.gap.count || b.gap.lastAsked.localeCompare(a.gap.lastAsked));
+  const related = method === 'meaning' ? RELATED_MEANING : RELATED_WORDING;
+  const gaps = groups.slice(0, top).map(({ members, gap }) => ({
+    ...gap,
+    related: nearby(members, wordings.length, sim, related).map((i) => ({ text: wordings[i]!.text, count: wordings[i]!.count, ids: wordings[i]!.ids })),
+  }));
+  return { method, total: groups.length, gaps };
 }
 
 /** This bot's open gaps from the last `days` days: not found or not helpful, not yet handled, visitors only. */
@@ -309,8 +339,8 @@ export async function findGaps(ctx: { sql: Sql; models: ModelHub }, botId: strin
     ORDER BY created_at DESC
     LIMIT ${MAX_QUESTIONS}`;
   const wordings = collectWordings(rows).slice(0, MAX_WORDINGS);
-  const { method, groups } = await groupWordings(ctx, wordings);
-  return { days, method, questions: rows.length, groups: groups.length, gaps: groups.slice(0, TOP) };
+  const { method, total, gaps } = await groupWordings(ctx, wordings);
+  return { days, method, questions: rows.length, groups: total, gaps };
 }
 
 // --------------------------------------------------------------------------------------- routes
