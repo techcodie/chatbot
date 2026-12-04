@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTsQuery, contactBlock, excerptFromWindow, headingAt, levenshtein, preselectWindows, questionIntent, sentenceWindows, stemWord } from '../src/answer';
+import { buildTsQuery, contactBlock, excerptFromWindow, headingAt, levenshtein, looksLikeIndex, preselectWindows, questionIntent, sentenceWindows, stemWord } from '../src/answer';
 import { countWords, sentenceSpans } from '../src/text';
 
 /** A sentence of exactly `n` words, starting with a capital letter so it is recognised as a sentence. */
@@ -32,6 +32,16 @@ describe('sentenceWindows', () => {
       const inside = spans.filter(([sa, sb]) => sa >= a && sb <= b).length;
       if (inside >= 3) expect(windows[i + 1]![0]).toBeLessThan(b);
     });
+  });
+
+  it('never runs a window across a section heading, and leaves the heading line out', () => {
+    const text =
+      'Repeat the treatment until the stain disappears.\n\nBluing\n\nSoak fresh stains or rinse them in cold water. Or wash the stained article with plenty of warm soapy water, rubbing thoroughly.\n\nCandle Wax, Colored\n\nScrape away as much wax as possible with a dull knife. Then press between blotters with a warm iron.';
+    expect(sentenceWindows(text).map(([a, b]) => text.slice(a, b))).toEqual([
+      'Repeat the treatment until the stain disappears.',
+      'Soak fresh stains or rinse them in cold water. Or wash the stained article with plenty of warm soapy water, rubbing thoroughly.',
+      'Scrape away as much wax as possible with a dull knife. Then press between blotters with a warm iron.',
+    ]);
   });
 
   it('keeps a single sentence longer than the maximum as one window, and handles empty text', () => {
@@ -170,5 +180,26 @@ describe('preselectWindows', () => {
     expect(preselectWindows(pairs, [1, 2, 3], ['scrape', 'wax', 'knife'], 4)).toEqual([0, 1, 2, 4]);
     // Passage 2's best window is the one about stains.
     expect(preselectWindows(pairs, [2, 1], ['grass', 'stains'], 2)).toEqual([0, 2]);
+  });
+});
+
+describe('looksLikeIndex', () => {
+  it('spots a book index but not prose, a price list or measurements', () => {
+    expect(
+      looksLikeIndex(
+        'C Candle wax, colored 12 Candy 12 Carbon paper 13 Catsup 28 Cement, rubber 25 Cherry. See Fruits. Chewing gum 13 Chocolate 13 Cocoa 13 Coffee 14 Copying ink 21 Cream 15 Curry 16 D Dyes 16 E Egg 17 F Fruits 17 G Grass 18 Gravy 18 Grease 19 Glue 18',
+      ),
+    ).toBe(true);
+    expect(
+      looksLikeIndex(
+        'Scrape away as much wax as possible with a dull knife. Then treat as follows: place the stain between clean white blotters, cleansing tissues, or paper towels, and press with a warm iron, changing the blotters as they become soiled. Then sponge with carbon tetrachloride or other grease solvent.',
+      ),
+    ).toBe(false);
+    expect(
+      looksLikeIndex(
+        'Silk dupatta: ₹4,500 to buy, ₹350 a day to rent. Cotton dupatta: ₹1,200 to buy, ₹120 a day. Bridal lehenga: ₹85,000 to buy, ₹6,500 a day. Sherwani: ₹32,000 to buy, ₹2,400 a day. Angrakha: ₹9,500 to buy, ₹800 a day.',
+      ),
+    ).toBe(false);
+    expect(looksLikeIndex('Bust 34 inches, waist 28 inches, hips 36 inches. Measure over a thin layer of clothing and keep the tape level all round the body, snug but not tight. Write each number down as you go.')).toBe(false);
   });
 });

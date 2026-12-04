@@ -269,6 +269,24 @@ export function questionIntent(q: string): 'contact' | 'price' | null {
   return null;
 }
 
+/**
+ * An index or table of contents: mostly bare page numbers between short terms ("Candle wax, colored 12 Candy 12
+ * Carbon paper 13"). Prices ("₹4,500") and measurements are not bare page numbers.
+ */
+export function looksLikeIndex(text: string): boolean {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  if (tokens.length < 30) return false;
+  const pages = tokens.filter((t) => /^\d{1,4}[,.;]?$/.test(t)).length;
+  const sentences = (text.match(/\p{Ll}{2,}[.!?](?:\s|$)/gu) ?? []).length;
+  return pages / tokens.length >= 0.12 && sentences < pages / 3;
+}
+
+/** A line that reads as a section heading inside chunk text ("Candle Wax, Colored"): short, capitalised, no full stop. */
+export function isHeadingLine(line: string): boolean {
+  const t = line.trim();
+  return t.length >= 2 && t.length <= 80 && !/[.!?:;,]$/.test(t) && !/\d/.test(t) && t.split(/\s+/).length <= 9 && /^[A-Z]/.test(t);
+}
+
 /** The section heading in force at `offset` inside a chunk (a chunk can span several short sections). */
 export function headingAt(text: string, offset: number, chunkHeading: string | null): string | null {
   let found: string | null = null;
@@ -276,7 +294,7 @@ export function headingAt(text: string, offset: number, chunkHeading: string | n
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) && m.index < offset) {
     const line = m[2]!.trim();
-    if (/[.!?:;,]$/.test(line) || /\d/.test(line) || line.split(/\s+/).length > 9 || !/^[A-Z]/.test(line)) continue;
+    if (!isHeadingLine(line)) continue;
     found = line;
   }
   if (!found) return chunkHeading;
@@ -352,26 +370,41 @@ export function preselectWindows(pairs: { id: number; text: string }[], leaderId
 
 /**
  * Overlapping windows of whole sentences, about 45-90 words each, used to re-read a passage closely.
- * Windows of three or more sentences share their last sentence with the next window.
+ * Windows of three or more sentences share their last sentence with the next window. A window never runs
+ * across a section heading: the end of one section joined to the next heading ("…rubbing thoroughly. Candle
+ * Wax, Colored") reads to the re-ranker like an answer about the next section.
  */
 export function sentenceWindows(text: string, minWords = 45, maxWords = 90): [number, number][] {
-  const spans = sentenceSpans(text);
-  if (!spans.length) return text.trim() ? [[0, text.length]] : [];
-  const wc = spans.map(([a, b]) => countWords(text.slice(a, b)));
-  const out: [number, number][] = [];
-  let i = 0;
-  while (i < spans.length) {
-    let j = i;
-    let w = wc[i]!;
-    while (j + 1 < spans.length && w < minWords && w + wc[j + 1]! <= maxWords) {
-      j++;
-      w += wc[j]!;
-    }
-    out.push([spans[i]![0], spans[j]![1]]);
-    if (j + 1 >= spans.length) break;
-    i = j - i >= 2 ? j : j + 1;
+  const all = sentenceSpans(text);
+  if (!all.length) return text.trim() ? [[0, text.length]] : [];
+  // Split into sections at heading lines (a heading is its own paragraph); the heading lines themselves are left out.
+  const sections: [number, number][][] = [[]];
+  for (const sp of all) {
+    const own = text.slice(sp[0], sp[1]);
+    const alone = (sp[0] === 0 || text.slice(Math.max(0, sp[0] - 2), sp[0]) === '\n\n') && (sp[1] >= text.length || text.startsWith('\n\n', sp[1]));
+    if (alone && !own.includes('\n') && isHeadingLine(own)) {
+      if (sections[sections.length - 1]!.length) sections.push([]);
+    } else sections[sections.length - 1]!.push(sp);
   }
-  return out;
+  const out: [number, number][] = [];
+  for (const spans of sections) {
+    if (!spans.length) continue;
+    const wc = spans.map(([a, b]) => countWords(text.slice(a, b)));
+    let i = 0;
+    while (i < spans.length) {
+      let j = i;
+      let w = wc[i]!;
+      while (j + 1 < spans.length && w < minWords && w + wc[j + 1]! <= maxWords) {
+        j++;
+        w += wc[j]!;
+      }
+      out.push([spans[i]![0], spans[j]![1]]);
+      if (j + 1 >= spans.length) break;
+      i = j - i >= 2 ? j : j + 1;
+    }
+  }
+  // A chunk that is nothing but headings still gets read.
+  return out.length ? out : [[0, text.length]];
 }
 
 /** The excerpt is the focused window itself; the pinpointed words inside it are highlighted. */
@@ -678,7 +711,8 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
     steps.push({ name: 'focus', fired: pairs.length > 0, ms: timings.focus, detail: `Re-read the best ${leaders.length} passages closely, a few sentences at a time (${windowsRead} of ${pairs.length} windows)` });
   }
 
-  const top = ranked.filter((c) => details.has(c.id)).slice(0, 5);
+  // Index and contents pages ("Candle wax, colored 12 Candy 12 …") match many words but answer nothing.
+  const top = ranked.filter((c) => details.has(c.id) && !looksLikeIndex(details.get(c.id)!.text)).slice(0, 5);
 
   // 6. How sure are we?
   let topScore: number | null = null;
@@ -735,7 +769,13 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
     }
   }
 
-  const finalShown = confidence === 'sure' ? top.slice(0, 1) : confidence === 'partial' ? top.slice(0, 3) : [];
+  // "Partly sure" shows up to three passages, each of which must clear the same bar as the first.
+  const finalShown =
+    confidence === 'sure'
+      ? top.slice(0, 1)
+      : confidence === 'partial'
+        ? top.slice(0, 3).filter((c, i) => i === 0 || c.rerank === null || c.rerank >= th.rerankPartial)
+        : [];
   const cards: EngineCard[] = finalShown.map((c, i) => {
     const d = details.get(c.id)!;
     const sp = spans.get(c.id) ?? null;
