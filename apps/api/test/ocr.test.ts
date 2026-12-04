@@ -18,12 +18,18 @@ const fake = vi.hoisted(() => {
     createWorker: () => {
       state.created++;
       const delay = state.starts.length ? (state.starts.shift() as number | null) : 0;
+      // Like tesseract.js: one job after another, and a stopped worker never settles its jobs.
+      let chain: Promise<unknown> = Promise.resolve();
+      let stopped = false;
       const worker = {
         recognize: () => {
           const job = state.jobs.shift() ?? { ms: 0, text: 'text' };
-          return later(job.ms, { data: { text: job.text } });
+          const run = chain.then(() => (stopped ? new Promise<never>(() => undefined) : later(job.ms, { data: { text: job.text } })));
+          chain = run;
+          return run;
         },
         terminate: async () => {
+          stopped = true;
           state.terminated++;
         },
       };
@@ -89,13 +95,43 @@ describe('OCR time limits', () => {
     await ocr.close();
   });
 
+  it('reads two files at once: a stuck page costs the other file nothing and stops only its own worker', async () => {
+    const ocr = createOcr(log, { idleMs: 1_000, pageMs: 100, startMs: 1_000 });
+    fake.state.jobs = [
+      { ms: null, text: '' },
+      { ms: 0, text: 'page of the other file' },
+    ];
+    const [a, b] = await Promise.all([ocr('a.pdf', 1), ocr('b.pdf', 1)]);
+    expect(a).toBeNull();
+    expect(b).toBe('page of the other file');
+    expect(fake.state.created).toBe(2);
+    expect(fake.state.terminated).toBe(1);
+    await ocr.close();
+    expect(fake.state.terminated).toBe(2);
+  });
+
+  it('turns OCR off after two failed starts instead of starting a worker for every page', async () => {
+    const ocr = createOcr(log, { idleMs: 1_000, pageMs: 1_000, startMs: 50 });
+    fake.state.starts = [null, null];
+    expect(await ocr('a.pdf', 1)).toBeNull();
+    expect(await ocr('a.pdf', 2)).toBeNull();
+    expect(await ocr('a.pdf', 3)).toBeNull();
+    expect(fake.state.created).toBe(2);
+    await ocr.close();
+  });
+
   it('closes promptly even while a start is stuck', async () => {
     const ocr = createOcr(log, { idleMs: 1_000, pageMs: 1_000, startMs: 150 });
     fake.state.starts = [null];
     const pending = ocr('a.pdf', 1);
+    await sleep(10); // the page has reached the stuck start
+    expect(fake.state.created).toBe(1);
     const t0 = Date.now();
     await ocr.close();
     expect(Date.now() - t0).toBeLessThan(1_000);
     expect(await pending).toBeNull();
+    // Nothing starts again once closed.
+    expect(await ocr('a.pdf', 2)).toBeNull();
+    expect(fake.state.created).toBe(1);
   });
 });
