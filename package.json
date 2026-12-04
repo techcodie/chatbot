@@ -1,0 +1,30 @@
+{
+  "name": "sutra",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "sutra": "node scripts/sutra.mjs",
+    "start": "node scripts/sutra.mjs up",
+    "stop": "node scripts/sutra.mjs down",
+    "dev": "node scripts/sutra.mjs dev",
+    "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "eval": "pnpm --filter @sutra/api run eval",
+    "build:widget": "pnpm --filter @sutra/widget run build",
+    "check:any": "node scripts/check-no-any.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.62.1",
+    "@types/node": "^22.15.0",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

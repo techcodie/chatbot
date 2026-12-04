@@ -1,0 +1,10 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+onlyBuiltDependencies:
+  - "@napi-rs/canvas"
+  - "@node-rs/argon2"
+  - "esbuild"
+  - "onnxruntime-node"
+  - "protobufjs"
+  - "sharp"

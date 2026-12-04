@@ -1,0 +1,72 @@
+{
+  "categories": [
+    {
+      "slug": "costume-history",
+      "name": "Costume History",
+      "swatch": "velvet",
+      "description": "How people dressed, era by era, and how the stage borrows from it."
+    },
+    {
+      "slug": "fabric-care",
+      "name": "Fabric & Clothing Care",
+      "swatch": "linen",
+      "description": "Fibres, cloth, laundering and removing stains."
+    },
+    {
+      "slug": "sewing-needlework",
+      "name": "Sewing & Needlework",
+      "swatch": "brocade",
+      "description": "Stitches, seams, embroidery, lace and dressmaking."
+    }
+  ],
+  "books": [
+    {
+      "file": "books/aria-costume-fanciful-historical-theatrical.txt",
+      "title": "Costume: Fanciful, Historical and Theatrical",
+      "author": "Mrs. Aria (Eliza Aria, 1866–1931)",
+      "year": 1906,
+      "category": "costume-history",
+      "gutenberg": 48551
+    },
+    {
+      "file": "books/rhead-chats-on-costume.txt",
+      "title": "Chats on Costume",
+      "author": "G. Woolliscroft Rhead (1855–1920)",
+      "year": 1906,
+      "category": "costume-history",
+      "gutenberg": 46949
+    },
+    {
+      "file": "books/usda-stain-removal-from-fabrics.txt",
+      "title": "Stain Removal from Fabrics: Home Methods",
+      "author": "U.S. Department of Agriculture (Farmers' Bulletin No. 1474)",
+      "year": 1926,
+      "category": "fabric-care",
+      "gutenberg": 65430
+    },
+    {
+      "file": "books/kinne-cooley-clothing-and-health.txt",
+      "title": "Clothing and Health",
+      "author": "Helen Kinne (1861–1917) and Anna M. Cooley (1874–1955)",
+      "year": 1916,
+      "category": "fabric-care",
+      "gutenberg": 47585
+    },
+    {
+      "file": "books/dillmont-encyclopedia-of-needlework.txt",
+      "title": "Encyclopedia of Needlework",
+      "author": "Thérèse de Dillmont (1846–1890)",
+      "year": 1886,
+      "category": "sewing-needlework",
+      "gutenberg": 20776
+    },
+    {
+      "file": "books/ladies-handbook-millinery-dressmaking.txt",
+      "title": "The Ladies' Hand-book of Millinery and Dressmaking",
+      "author": "Anonymous (published by J. S. Redfield)",
+      "year": 1843,
+      "category": "sewing-needlework",
+      "gutenberg": 78002
+    }
+  ]
+}

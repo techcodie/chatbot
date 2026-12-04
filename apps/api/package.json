@@ -1,0 +1,39 @@
+{
+  "name": "@sutra/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "worker": "tsx src/worker.ts",
+    "migrate": "tsx src/cli/migrate.ts",
+    "seed": "tsx src/cli/seed.ts",
+    "eval": "tsx src/cli/eval.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/cors": "11.4.3",
+    "@fastify/multipart": "10.1.9",
+    "@fastify/swagger": "9.9.5",
+    "@fastify/swagger-ui": "6.1.5",
+    "@fastify/type-provider-typebox": "5.2.0",
+    "@node-rs/argon2": "2.2.2",
+    "@sinclair/typebox": "0.34.52",
+    "@sutra/db": "workspace:*",
+    "@sutra/engine": "workspace:*",
+    "@sutra/shared": "workspace:*",
+    "@sutra/storage": "workspace:*",
+    "fastify": "5.12.8",
+    "nodemailer": "^7.0.13",
+    "pdfkit": "0.17.2",
+    "pg-boss": "10.4.2",
+    "qrcode": "1.5.4"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^7.0.0",
+    "@types/pdfkit": "^0.17.0",
+    "@types/qrcode": "^1.5.5"
+  }
+}

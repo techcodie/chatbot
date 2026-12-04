@@ -1,0 +1,67 @@
+# Local services for Sutra. Ports live in the 4800-4899 range and bind to 127.0.0.1 only.
+# Data lives in named volumes (no bind mounts), so nothing here depends on folder permissions.
+# The services use Docker's default bridge network: they talk only to the host through published
+# ports, and this Mac has no free address pools left for a new network.
+name: sutra
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    network_mode: bridge
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sutra
+      POSTGRES_DB: sutra
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=192MB
+      - -c
+      - maintenance_work_mem=192MB
+      - -c
+      - max_connections=60
+      - -c
+      - work_mem=8MB
+    ports:
+      - "127.0.0.1:4810:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sutra -d sutra"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    mem_limit: 900m
+
+  minio:
+    # MinIO no longer publishes server images to Docker Hub or quay.io.
+    # This is the MinIO server built from its public source at a pinned release (see DECISIONS.md).
+    # Any S3-compatible service can replace it: only S3_* variables change.
+    image: ghcr.io/intikhab49/minio-from-source:RELEASE.2025-10-15T17-29-55Z
+    network_mode: bridge
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY in .env}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:?set S3_SECRET_KEY in .env}
+      MINIO_BROWSER_REDIRECT: "false"
+    ports:
+      - "127.0.0.1:4811:9000"
+      - "127.0.0.1:4812:9001"
+    volumes:
+      - miniodata:/data
+    mem_limit: 512m
+
+  mailpit:
+    image: axllent/mailpit:v1.31.2
+    network_mode: bridge
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4813:1025"
+      - "127.0.0.1:4814:8025"
+    mem_limit: 128m
+
+volumes:
+  pgdata: {}
+  miniodata: {}

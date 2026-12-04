@@ -1,0 +1,23 @@
+{
+  "name": "@sutra/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./*": "./src/*.ts" },
+  "scripts": { "typecheck": "tsc -p tsconfig.json" },
+  "dependencies": {
+    "@huggingface/transformers": "3.8.1",
+    "@napi-rs/canvas": "1.2.1",
+    "@sutra/shared": "workspace:*",
+    "csv-parse": "^6.2.1",
+    "exceljs": "4.4.0",
+    "htmlparser2": "^10.1.0",
+    "pdfjs-dist": "5.7.284",
+    "saxes": "6.0.0",
+    "tesseract.js": "6.0.1",
+    "yauzl": "^3.2.1"
+  },
+  "devDependencies": {
+    "@types/yauzl": "^2.10.3"
+  }
+}
