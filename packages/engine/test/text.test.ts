@@ -115,4 +115,13 @@ describe('resolveFollowUp', () => {
   it('does nothing without a previous question', () => {
     expect(resolveFollowUp('What about silk?', null)).toBeNull();
   });
+
+  it('treats a short complete question as a new question, and a fragment or pronoun as a follow-up', () => {
+    const prev = { question: 'How should I store a velvet costume?' };
+    expect(resolveFollowUp('What is zari?', prev)).toBeNull();
+    expect(resolveFollowUp('Do you sell buttons?', prev)).toBeNull();
+    expect(resolveFollowUp('And silk?', prev)?.merged).toBe('store velvet silk');
+    expect(resolveFollowUp('silk?', prev)?.merged).toBe('store velvet silk');
+    expect(resolveFollowUp('Is it washable?', prev)?.basedOn).toBe(prev.question);
+  });
 });

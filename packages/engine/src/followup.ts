@@ -2,6 +2,8 @@ import { contentWords } from './text';
 
 const FOLLOW_START = /^(what about|how about|and|also|what of|same for|and for|then|or|but)\b/i;
 const PRONOUN = /\b(it|its|they|them|their|this|that|these|those|one|ones)\b/i;
+/** Openings of a complete question: "What is zari?" stands on its own even though it is short. */
+const STANDALONE = /^(what|who|whom|whose|where|when|why|which|how|is|are|was|were|do|does|did|can|could|should|would|will|may|tell|show|explain|define)\b/i;
 
 export interface FollowUp {
   /** The question actually searched for. */
@@ -23,7 +25,9 @@ export function resolveFollowUp(
   const q = question.trim();
   const words = contentWords(q);
   const short = words.length > 0 && words.length <= 3;
-  const looksFollow = FOLLOW_START.test(q) || (short && PRONOUN.test(q)) || (words.length <= 2 && q.split(/\s+/).length <= 4);
+  // A fragment ("silk?", "for a lehenga?") leans on the previous question; a short complete question does not.
+  const fragment = words.length <= 2 && q.split(/\s+/).length <= 4 && !STANDALONE.test(q);
+  const looksFollow = FOLLOW_START.test(q) || (short && PRONOUN.test(q)) || fragment;
   if (!looksFollow) return null;
   const prevWords = contentWords(previous.question);
   if (!prevWords.length) return null;

@@ -29,6 +29,8 @@ export const ALL_STAGES: Stages = { faq: true, keyword: true, vector: true, rera
 /** Chunk-level re-ranking depth and sentence-window ("focus") depth; chosen on the eval (see RUN-REPORT.md). */
 export const DEFAULT_RERANK_TOP = Number(process.env.SUTRA_RERANK_TOP ?? 0);
 export const DEFAULT_FOCUS_TOP = Number(process.env.SUTRA_FOCUS_TOP ?? 12);
+/** At most this many windows are re-read by the cross-encoder per question (0 = all of them). */
+export const DEFAULT_FOCUS_WINDOWS = Number(process.env.SUTRA_FOCUS_WINDOWS ?? 20);
 
 /** Decision thresholds; calibrated on the eval set (see RUN-REPORT.md). */
 export interface Thresholds {
@@ -70,6 +72,8 @@ export interface AskInput {
   rerankTop?: number;
   /** Re-read this many leading passages window by window (0 turns it off). */
   focusTop?: number;
+  /** Cross-encode at most this many of their windows, picked by the question's rarer words (0 = all). */
+  focusWindows?: number;
   trace?: boolean;
 }
 
@@ -206,6 +210,8 @@ async function correctSpelling(sql: Sql, fileIds: string[], terms: string[], syn
       FROM file_terms WHERE file_id = ANY(${fileIds}::uuid[]) AND term % ${w}
       GROUP BY term ORDER BY s DESC, f DESC LIMIT 1`;
     const best = rows[0];
+    // Another form of the same word ("helmets" / "helmet") is no misspelling: search stems both alike.
+    if (best && stemWord(best.term) === stemWord(w)) continue;
     if (best && best.s >= 0.4 && levenshtein(best.term, w) <= (w.length >= 8 ? 3 : 2)) out.set(w, best.term);
   }
   return out;
@@ -297,6 +303,50 @@ function stripLeadingHeadings(excerpt: string): string {
     out = out.slice(m[0].length);
   }
   return out;
+}
+
+/** A light English stem, so "stains", "stained" and "staining" meet "stain" when windows are picked. */
+export function stemWord(word: string): string {
+  let w = word;
+  if (w.length <= 3) return w;
+  if (w.endsWith('ies') && w.length > 4) return w.slice(0, -3) + 'y';
+  if (/(?:ss|x|z|ch|sh)es$/.test(w)) return w.slice(0, -2);
+  if (w.endsWith('s') && !/(?:ss|us|is)$/.test(w)) w = w.slice(0, -1);
+  if (w.length > 5 && w.endsWith('ing')) w = w.slice(0, -3);
+  else if (w.length > 4 && w.endsWith('ed')) w = w.slice(0, -2);
+  if (w.length > 4 && w.endsWith('e')) w = w.slice(0, -1);
+  return w;
+}
+
+/**
+ * Picks which windows the cross-encoder reads. Every leading passage keeps its best window (so each can still be
+ * re-ordered), then the remaining places go to the windows holding the most of the question's rarer words.
+ * Returns indexes into `pairs`, in their original order.
+ */
+export function preselectWindows(pairs: { id: number; text: string }[], leaderIds: number[], questionWords: string[], cap: number): number[] {
+  const all = pairs.map((_, i) => i);
+  if (cap <= 0 || pairs.length <= cap) return all;
+  const q = [...new Set(questionWords.map(stemWord))];
+  const sets = pairs.map((p) => new Set(words(p.text).map(stemWord)));
+  const df = new Map<string, number>();
+  for (const t of q) df.set(t, sets.reduce((n, set) => n + (set.has(t) ? 1 : 0), 0));
+  const idf = (t: string) => Math.log(1 + pairs.length / (1 + (df.get(t) ?? 0)));
+  const score = sets.map((set) => q.reduce((sum, t) => sum + (set.has(t) ? idf(t) : 0), 0));
+  const chosen = new Set<number>();
+  for (const id of leaderIds) {
+    let best = -1;
+    pairs.forEach((p, i) => {
+      if (p.id === id && (best < 0 || score[i]! > score[best]!)) best = i;
+    });
+    if (best >= 0) chosen.add(best);
+    if (chosen.size >= cap) break;
+  }
+  const rest = all.filter((i) => !chosen.has(i) && score[i]! > 0).sort((a, b) => score[b]! - score[a]! || a - b);
+  for (const i of rest) {
+    if (chosen.size >= cap) break;
+    chosen.add(i);
+  }
+  return [...chosen].sort((a, b) => a - b);
 }
 
 /**
@@ -395,8 +445,9 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
   const files = scopeFiles(scope, categoryId);
   const terms = [...new Set(contentWords(normalized))];
   const fixes = await correctSpelling(sql, files, terms, scope.synonyms);
-  // Words added by rewording ("remove") are searched as they are, never spell-corrected.
-  const fixedTerms = [...new Set([...terms.map((t) => fixes.get(t) ?? t), ...contentWords(rephrase(normalized))])];
+  // Words the rewording adds ("remove") are searched as they are, never spell-corrected; misspelled words stay replaced.
+  const added = contentWords(rephrase(normalized)).filter((w) => !terms.includes(w));
+  const fixedTerms = [...new Set([...terms.map((t) => fixes.get(t) ?? t), ...added])];
   const corrected = fixes.size ? words(normalized).map((w) => fixes.get(w) ?? w).join(' ') : null;
   const syn = expandTerms(fixedTerms, scope.synonyms);
   const searchText = rephrase(corrected ?? normalized);
@@ -549,6 +600,8 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
   // 4. Re-rank the top ~30 with the cross-encoder.
   const rerankTop = input.rerankTop ?? DEFAULT_RERANK_TOP;
   const focusTop = input.focusTop ?? DEFAULT_FOCUS_TOP;
+  const focusWindows = input.focusWindows ?? DEFAULT_FOCUS_WINDOWS;
+  let windowsRead = 0;
   const pool = ranked.slice(0, rerankTop);
   const details = await fetchDetails(sql, scope.botId, categoryId, ranked.slice(0, Math.max(rerankTop, focusTop, 5)).map((c) => c.id));
   let reranked: Candidate[] = [];
@@ -592,10 +645,14 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
         pairs.push({ id: c.id, range: r, text: (h ? `${h}. ` : '') + stripLeadingHeadings(d.text.slice(r[0], r[1])) });
       }
     }
-    if (pairs.length) {
-      const scores = await models.rerank(searchText, pairs.map((p) => p.text), 160);
-      pairs.forEach((p, i) => {
-        const sc = scores[i] ?? -99;
+    // Only the most promising windows are cross-encoded: this is most of the answer time.
+    const picked = preselectWindows(pairs, leaders.map((c) => c.id), [...fixedTerms, ...[...syn.values()].flat()], focusWindows);
+    windowsRead = picked.length;
+    if (picked.length) {
+      const scores = await models.rerank(searchText, picked.map((i) => pairs[i]!.text), 160);
+      picked.forEach((pi, k) => {
+        const p = pairs[pi]!;
+        const sc = scores[k] ?? -99;
         const cur = windows.get(p.id);
         if (!cur || sc > cur.score) windows.set(p.id, { range: p.range, score: sc });
       });
@@ -624,7 +681,7 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
       ranked = [...reranked, ...ranked.filter((c) => !lead.has(c.id) && c.rerank === null)];
     }
     timings.focus = now() - tf;
-    steps.push({ name: 'focus', fired: pairs.length > 0, ms: timings.focus, detail: `Re-read the best ${leaders.length} passages closely, a few sentences at a time (${pairs.length} windows)` });
+    steps.push({ name: 'focus', fired: pairs.length > 0, ms: timings.focus, detail: `Re-read the best ${leaders.length} passages closely, a few sentences at a time (${windowsRead} of ${pairs.length} windows)` });
   }
 
   const top = ranked.filter((c) => details.has(c.id)).slice(0, 5);
@@ -655,8 +712,9 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
     }
   }
 
-  // 5. Pinpoint the answer span.
-  const shown = confidence === 'sure' ? top.slice(0, 1) : confidence === 'partial' ? top.slice(0, 3) : [];
+  // 5. Pinpoint the answer span in the first card (QA highlights; it never decides). Further cards show their
+  // focused window without word-level highlights: reading three contexts tripled the QA time for little.
+  const shown = confidence === 'none' ? [] : top.slice(0, 1);
   const spans = new Map<number, SpanResult>();
   let bestSpan: SpanResult | null = null;
   if (stages.pinpoint && models.ready('qa') && shown.length) {

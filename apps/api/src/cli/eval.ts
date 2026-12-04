@@ -8,7 +8,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { answerQuestion, DEFAULT_FOCUS_TOP, DEFAULT_RERANK_TOP, DEFAULT_THRESHOLDS, type EngineResult, type Scored, type Thresholds } from '@sutra/engine';
+import { answerQuestion, DEFAULT_FOCUS_TOP, DEFAULT_FOCUS_WINDOWS, DEFAULT_RERANK_TOP, DEFAULT_THRESHOLDS, type EngineResult, type Scored, type Thresholds } from '@sutra/engine';
 import { config, REPO_ROOT } from '../config';
 import { createContext } from '../context';
 import { addLibraryToBot } from '../services/library';
@@ -247,7 +247,7 @@ for (const s of STAGES) {
 const lat = runs.map((r) => r.ms).sort((a, b) => a - b);
 const p = (x: number) => lat[Math.min(lat.length - 1, Math.floor(x * lat.length))]!.toFixed(0);
 const header = [
-  `Eval: ${runs.length} questions (${answerable.length} answerable, ${runs.length - answerable.length} with no answer in the library), vectors=${process.env.SUTRA_VECTOR_COLUMN ?? 'embedding'}, rerankTop=${rerankTop ?? DEFAULT_RERANK_TOP}, focusTop=${focusTop ?? DEFAULT_FOCUS_TOP}`,
+  `Eval: ${runs.length} questions (${answerable.length} answerable, ${runs.length - answerable.length} with no answer in the library), vectors=${process.env.SUTRA_VECTOR_COLUMN ?? 'embedding'}, rerankTop=${rerankTop ?? DEFAULT_RERANK_TOP}, focusTop=${focusTop ?? DEFAULT_FOCUS_TOP}, focusWindows=${DEFAULT_FOCUS_WINDOWS || 'all'}`,
   '',
   '| Stage | Recall@5 | MRR@10 | Correct | Correctly not found | Wrong | Missed | Accuracy | Thresholds (sure / partial) |',
   '|---|---|---|---|---|---|---|---|---|',

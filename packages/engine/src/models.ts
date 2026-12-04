@@ -12,6 +12,9 @@ import {
 export type ModelJob = 'embed' | 'rerank' | 'qa' | 'stt';
 export type ModelState = 'off' | 'loading' | 'ready' | 'failed';
 
+/** Cross-encoder batch size: small batches of similar length waste little on padding. */
+const RERANK_BATCH = 8;
+
 export const MODEL_IDS: Record<ModelJob, string> = {
   embed: process.env.SUTRA_EMBED_MODEL ?? 'Xenova/bge-small-en-v1.5',
   rerank: process.env.SUTRA_RERANK_MODEL ?? 'Xenova/ms-marco-MiniLM-L-6-v2',
@@ -145,14 +148,22 @@ export class ModelHub {
     if (!this.reranker) throw new Error('re-ranker not loaded');
     if (!passages.length) return [];
     const { tokenizer, model } = this.reranker;
-    const inputs = tokenizer(new Array<string>(passages.length).fill(query), {
-      text_pair: passages,
-      padding: true,
-      truncation: true,
-      max_length: maxLength,
-    });
-    const out = (await model(inputs)) as { logits: Tensor };
-    return Array.from(out.logits.data as Float32Array);
+    // Batches of similar length: each batch is padded only to its own longest passage.
+    const order = passages.map((_, i) => i).sort((a, b) => passages[a]!.length - passages[b]!.length);
+    const scores = new Array<number>(passages.length).fill(-99);
+    for (let start = 0; start < order.length; start += RERANK_BATCH) {
+      const idx = order.slice(start, start + RERANK_BATCH);
+      const inputs = tokenizer(new Array<string>(idx.length).fill(query), {
+        text_pair: idx.map((i) => passages[i]!),
+        padding: true,
+        truncation: true,
+        max_length: maxLength,
+      });
+      const out = (await model(inputs)) as { logits: Tensor };
+      const data = out.logits.data as Float32Array;
+      idx.forEach((i, k) => (scores[i] = data[k]!));
+    }
+    return scores;
   }
 
   /** Extractive QA: the most likely answer span in each context. */

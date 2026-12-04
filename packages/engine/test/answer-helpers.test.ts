@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTsQuery, contactBlock, excerptFromWindow, headingAt, levenshtein, questionIntent, sentenceWindows } from '../src/answer';
+import { buildTsQuery, contactBlock, excerptFromWindow, headingAt, levenshtein, preselectWindows, questionIntent, sentenceWindows, stemWord } from '../src/answer';
 import { countWords, sentenceSpans } from '../src/text';
 
 /** A sentence of exactly `n` words, starting with a capital letter so it is recognised as a sentence. */
@@ -138,5 +138,37 @@ describe('levenshtein', () => {
   // d[i-2][j-2], so some distances come out too small. "aba" -> "bab" needs two edits.
   it('never under-counts: "aba" and "bab" are two edits apart', () => {
     expect(levenshtein('aba', 'bab')).toBe(2);
+  });
+});
+
+describe('stemWord', () => {
+  it('brings plural and verb forms together', () => {
+    expect(['stain', 'stains', 'stained', 'staining'].map(stemWord)).toEqual(['stain', 'stain', 'stain', 'stain']);
+    expect(['dress', 'dresses'].map(stemWord)).toEqual(['dress', 'dress']);
+    expect(['remove', 'removed', 'removing'].map(stemWord)).toEqual(['remov', 'remov', 'remov']);
+    expect(stemWord('berries')).toBe('berry');
+  });
+});
+
+describe('preselectWindows', () => {
+  const pairs = [
+    { id: 1, text: 'Candle Wax. Scrape away as much wax as possible with a dull knife.' },
+    { id: 1, text: 'Candle Wax. Then press between blotters with a warm iron.' },
+    { id: 2, text: 'Grass stains. Sponge with alcohol.' },
+    { id: 2, text: 'Grass. Rinse well afterwards.' },
+    { id: 3, text: 'Velvet is stored hanging.' },
+    { id: 3, text: 'Silk is rolled in tissue.' },
+  ];
+
+  it('keeps every window when they fit the budget', () => {
+    expect(preselectWindows(pairs, [1, 2, 3], ['wax'], 10)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(preselectWindows(pairs, [1, 2, 3], ['wax'], 0)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('gives each leading passage its best window, then fills up with the best matches', () => {
+    // One window per passage (the one sharing the question's words), then the other wax window.
+    expect(preselectWindows(pairs, [1, 2, 3], ['scrape', 'wax', 'knife'], 4)).toEqual([0, 1, 2, 4]);
+    // Passage 2's best window is the one about stains.
+    expect(preselectWindows(pairs, [2, 1], ['grass', 'stains'], 2)).toEqual([0, 2]);
   });
 });
