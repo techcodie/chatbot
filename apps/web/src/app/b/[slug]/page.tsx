@@ -1,4 +1,4 @@
-import { THEME_PRESETS, type Appearance } from '@sutra/shared';
+import { themeTokens, type Appearance } from '@sutra/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -29,13 +29,14 @@ export default async function SharePage({ params }: { params: Promise<{ slug: st
   const { slug } = await params;
   const share = await load(slug);
   if (!share) notFound();
-  const preset = THEME_PRESETS[share.appearance.preset] ?? THEME_PRESETS['atelier-noir'];
+  // The same colours the widget draws with, so a 'Your website' palette reaches the page around it too.
+  const look = themeTokens(share.appearance, null);
   return (
-    <div className="flex h-dvh flex-col" style={{ background: preset.bg, color: preset.text }}>
+    <div className="flex h-dvh flex-col" style={{ background: look['--bg'], color: look['--text'] }}>
       <div id="sutra-page" className="min-h-0 flex-1" />
-      <p className="py-2 text-center text-[11px]" style={{ color: preset.muted }}>
+      <p className="py-2 text-center text-[11px]" style={{ color: look['--muted'] }}>
         Answers come from {share.name}’s own documents ·{' '}
-        <Link href="/" style={{ color: preset.muted }} className="underline-offset-2 hover:underline">
+        <Link href="/" style={{ color: look['--muted'] }} className="underline-offset-2 hover:underline">
           Made with Sutra
         </Link>
       </p>
