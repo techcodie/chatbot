@@ -4,7 +4,9 @@
  * to back. Prints pages read per minute, answer latency while the file is being read, the reader's memory, and
  * the storage the document takes per page, with half-precision vectors (as stored) and with full ones.
  *
- *   node scripts/heavy-load.mjs [--pages 500] [--concurrency 10] [--base http://localhost:4801]
+ *   node scripts/heavy-load.mjs [--pages 500] [--concurrency 10] [--base http://localhost:4801] [--keep]
+ *
+ * The test document is deleted at the end (purged after the undo window) unless --keep is given.
  *
  * Uses the "Load test" account and assistant of scripts/load.mjs (run that once first). For honest numbers start
  * the API with SUTRA_ANSWER_CACHE=off and SUTRA_RATE_LIMITS=off, as for load.mjs.
@@ -190,3 +192,9 @@ console.log(`  latency  p50 ${pct(50)} ms · p90 ${pct(90)} ms · p95 ${pct(95)}
 console.log(`  reader memory (footprint, sampled every 5 s): ${memory.length ? `start ${memory[0].toFixed(0)} MB, peak ${Math.max(...memory).toFixed(0)} MB, end ${memory[memory.length - 1].toFixed(0)} MB` : 'not measured'}`);
 console.log(`  passages ${chunks} (${(chunks / pages).toFixed(2)} a page); per page: original ${kb(original / pages)} KB, text ${kb(textBytes / pages)} KB, keyword index ${kb((tsvBytes + tsvIdxShare) / pages)} KB, vectors ${kb((vecBytes + vecIdxShare) / pages)} KB as halfvec (${kb((chunks * (FULL.vector + FULL.index)) / pages)} KB at full precision), thumbnail ${kb(thumb / pages)} KB`);
 console.log(`  storage per page: ${kb(half / pages)} KB with halfvec, ${kb(full / pages)} KB with full-precision vectors`);
+
+// 6. Clean up: the test document goes to the trash and is purged after the undo window.
+if (!args.includes('--keep')) {
+  const del = await fetch(`${BASE}/api/documents/${document.id}`, { method: 'DELETE', headers: { cookie, 'x-sutra-csrf': '1' } });
+  if (!del.ok) console.log(`  (could not delete the test document: HTTP ${del.status})`);
+}
