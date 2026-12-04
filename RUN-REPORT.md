@@ -93,17 +93,17 @@ Evidence codes (E1…) point to the pasted command output under "Evidence" at th
 **Checkpoint:** [x] `git tag tier-b1`
 
 ### Tier B2
-- [ ] 1 Resumable multipart uploads (presigned parts, progress, resume)
-- [ ] 2 Only re-process changed chunks ("12 sections changed, 230 unchanged")
-- [ ] 3 "Save space": keep text only, show bytes freed first
-- [ ] 4 halfvec measured; kept only if eval shows no meaningful loss (both numbers recorded)
-- [ ] 5 Answer cache, cleared on document change, shown in "Why this answer?"
-- [ ] 6 Scanned PDFs via tesseract.js in background with visible state
-- [ ] 7 Housekeeping: orphan files, failed uploads > 24 h, questions > 90 days (configurable)
-- [ ] 8 /healthz, /readyz, structured logs with request ids, no secrets or document text in logs
-- [ ] 9 Heavy-load test: 500-page PDF + 10 concurrent visitors; pages/min, p95 < 1.5 s; bytes per page with/without halfvec
+- [x] 1 Resumable multipart uploads (presigned parts, progress, resume): files over 8 MB go straight to storage in 5 MB parts, each part URL signed with its size; six tests, among them "sends a large file … in parts, resumes from the parts already there" (E9); a reload at 30% of an 18 MB file kept the 5 MB already sent (DECISIONS → Storage)
+- [x] 2 Only re-process changed chunks ("12 sections changed, 230 unchanged"): test "re-embeds only the passages that changed" checks `meta.changed` = 1 changed, the rest unchanged, with only that one embedded (E9); the message comes from `ingest/pipeline.ts` and the document card shows "Re-read 1 changed, 41 reused"
+- [x] 3 "Save space": keep text only, show bytes freed first: tests "shows what it frees, deletes the original, keeps the text …" and "frees a file shared by two documents once … refuses library books" (E9)
+- [x] 4 halfvec measured; kept only if eval shows no meaningful loss (both numbers recorded): 776 instead of 1,540 bytes a vector, HNSW index 1.45 MB instead of 2.73 MB; eval identical at every stage (accuracy 58.8 / 76.3 / 87.5 / 82.5%), recall@5 after re-ranking 89.4% → 90.9% (E10). Kept: migration `003_halfvec.sql`
+- [x] 5 Answer cache, cleared on document change, shown in "Why this answer?": the second identical question is answered from the cache in 1 ms with the trace step "Answered from the cache"; adding an FAQ clears it (E11). The key holds the assistant's cache generation, which every document or FAQ change raises
+- [x] 6 Scanned PDFs via tesseract.js in background with visible state: a two-page scan with no text layer was read in the worker with the card showing "Reading scanned page 1 of 2"; 77 of 77 words recognised; an answer came from the scan; the card says "2 pages read by OCR" (E12, `demo-shots/app-documents-ocr-card.png`)
+- [x] 7 Housekeeping: orphan files, failed uploads > 24 h, questions > 90 days (configurable): hourly job in the worker (`services/housekeeping.ts`); test "removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period" (E9); retention set per workspace in Settings (1–3,650 days, default 90)
+- [x] 8 /healthz, /readyz, structured logs with request ids, no secrets or document text in logs: E13. Request lines carry the request id, the route pattern (never the URL or its query), status and time. Secret fields, `text`, `question` and `answer` are redacted. The 18,618-line API log contains neither the test question, nor the OCR'd text, nor the load-test password
+- [x] 9 Heavy-load test: 500-page PDF + 10 concurrent visitors; pages/min, p95 < 1.5 s; bytes per page with/without halfvec: **p95 897 ms** while the file was read at 191 pages a minute (864 a minute with nobody asking), 15.5 answers a second, no errors; 6.99 KB a page with halfvec, 9.23 KB with full-precision vectors (E14). First run failed at p95 1,890 ms; the reader now steps back while visitors are being answered (DECISIONS → Storage)
 
-**Checkpoint:** [ ] `git tag tier-b2`
+**Checkpoint:** [x] `git tag tier-b2`
 
 ### Tier C
 - [ ] 1 Knowledge gaps: grouped unanswered, "Top gaps this week", one-click Write FAQ
@@ -309,4 +309,177 @@ $ curl -X POST http://localhost:4801/v1/transcribe -H 'x-sutra-key: pk_live_cost
 {"text":"How do I book a fitting for a wedding costume?","ms":1592}
 $ curl -s http://localhost:4801/readyz   (models)
 [('embed', 'ready', 584), ('rerank', 'ready', 408), ('qa', 'ready', 215), ('stt', 'ready', 21310)]
+```
+
+**E9. Uploads, Save space, changed passages, housekeeping (15:30)**
+
+```
+$ npx vitest run apps/api/test/storage.test.ts apps/api/test/uploads.test.ts --reporter=verbose
+ ✓ apps/api/test/uploads.test.ts > resumable uploads > sends a large file straight to storage in parts, resumes from the parts already there, and finishes it into a queued document
+ ✓ apps/api/test/uploads.test.ts > resumable uploads > gzips text sent in parts, like any text upload
+ ✓ apps/api/test/uploads.test.ts > resumable uploads > checks size and type when an upload starts, and the real type by its first bytes when it finishes
+ ✓ apps/api/test/uploads.test.ts > resumable uploads > cancels an upload and forgets its parts
+ ✓ apps/api/test/uploads.test.ts > resumable uploads > sends a new version of a document in parts: it keeps the title and category, the old version goes to the trash, and reading knows what it replaces
+ ✓ apps/api/test/uploads.test.ts > resumable uploads > keeps an upload private to its workspace: another workspace cannot list, sign, finish or cancel it
+ ✓ apps/api/test/uploads.test.ts > save space > shows what it frees, deletes the original, keeps the text, and the source viewer shows the text
+ ✓ apps/api/test/uploads.test.ts > save space > frees a file shared by two documents once, makes both text only, and refuses library books
+ ✓ apps/api/test/storage.test.ts > content-addressed storage > stores the same bytes once per workspace, however many bots and documents use them
+ ✓ apps/api/test/storage.test.ts > content-addressed storage > keeps workspaces apart: the same bytes in another workspace get their own file
+ ✓ apps/api/test/storage.test.ts > deleting documents > keeps the stored file while any document uses it, and removes it with its thumbnail and passages after the last purge
+ ✓ apps/api/test/storage.test.ts > deleting documents > does not purge a document deleted moments ago (the undo window)
+ ✓ apps/api/test/storage.test.ts > resumable reading > continues an interrupted read from its checkpoint: no duplicate passages, same result as an uninterrupted read
+ ✓ apps/api/test/storage.test.ts > replacing a document > re-embeds only the passages that changed
+ ✓ apps/api/test/storage.test.ts > housekeeping > removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period
+ Test Files  2 passed (2)
+      Tests  15 passed (15)
+```
+
+**E10. halfvec, measured side by side before switching (15:04)**
+
+```
+$ psql: bytes per vector and index size, the same 1,229 library passages as vector(384) and halfvec(384)
+ passages_with_vectors | vector_bytes_each | halfvec_bytes_each | vector_index_bytes | halfvec_index_bytes 
+-----------------------+-------------------+--------------------+--------------------+---------------------
+                  1229 |              1540 |                776 |            2727936 |             1449984
+(1 row)
+
+$ pnpm eval   (full-precision vectors, 14:55)
+Eval: 80 questions (66 answerable, 14 with no answer in the library), vectors=embedding, rerankTop=0, focusTop=12, focusWindows=20
+| Stage | Recall@5 | MRR@10 | Correct | Correctly not found | Wrong | Missed | Accuracy | Thresholds (sure / partial) |
+|---|---|---|---|---|---|---|---|---|
+| Keyword only (Postgres FTS) | 83.3% | 0.713 | 36 | 11 | 12 | 21 | 58.8% | 1.581 / 0.609 |
+| Merged (keyword + vector, RRF k=60) | 83.3% | 0.747 | 49 | 12 | 6 | 13 | 76.3% | 0.033 / 0.032 |
+| + Re-ranking sentence windows of the top 12 (cross-encoder) | 89.4% | 0.835 | 57 | 13 | 8 | 2 | 87.5% | 8.763 / -2.530 |
+| + Pinpointing: judged on the shown excerpt (extractive QA) | 89.4% | 0.835 | 53 | 13 | 12 | 2 | 82.5% | 8.763 / -2.530 |
+Single-question latency (sequential, full pipeline): p50 112 ms, p95 191 ms
+Calibrated final-stage thresholds: rerankSure=8.763 rerankPartial=-2.530 spanMin=0
+2-fold cross-validated (thresholds picked on one half, scored on the other):
+  Keyword only: correct 29, correctly not found 12, wrong 10, missed 29, accuracy 51.2%
+  Full pipeline: correct 46, correctly not found 13, wrong 13, missed 8, accuracy 73.8%
+With the stored thresholds (eval/thresholds.json, as the API answers):
+  Full pipeline: correct 51, correctly not found 13, wrong 11, missed 5, accuracy 80.0%
+Not correct at the final stage (14): q02, q10, q14, q20, q30, q32, q35, q39, q41, q44, q45, q46, q51, n13
+
+$ pnpm eval   (halfvec, 15:04)
+Eval: 80 questions (66 answerable, 14 with no answer in the library), vectors=embedding_half, rerankTop=0, focusTop=12, focusWindows=20
+| Stage | Recall@5 | MRR@10 | Correct | Correctly not found | Wrong | Missed | Accuracy | Thresholds (sure / partial) |
+|---|---|---|---|---|---|---|---|---|
+| Keyword only (Postgres FTS) | 83.3% | 0.713 | 36 | 11 | 12 | 21 | 58.8% | 1.581 / 0.609 |
+| Merged (keyword + vector, RRF k=60) | 83.3% | 0.747 | 49 | 12 | 6 | 13 | 76.3% | 0.033 / 0.032 |
+| + Re-ranking sentence windows of the top 12 (cross-encoder) | 90.9% | 0.836 | 57 | 13 | 8 | 2 | 87.5% | 8.763 / -2.530 |
+| + Pinpointing: judged on the shown excerpt (extractive QA) | 90.9% | 0.836 | 53 | 13 | 12 | 2 | 82.5% | 8.763 / -2.530 |
+Single-question latency (sequential, full pipeline): p50 109 ms, p95 210 ms
+Calibrated final-stage thresholds: rerankSure=8.763 rerankPartial=-2.530 spanMin=0
+2-fold cross-validated (thresholds picked on one half, scored on the other):
+  Keyword only: correct 29, correctly not found 12, wrong 10, missed 29, accuracy 51.2%
+  Full pipeline: correct 46, correctly not found 13, wrong 13, missed 8, accuracy 73.8%
+With the stored thresholds (eval/thresholds.json, as the API answers):
+  Full pipeline: correct 51, correctly not found 13, wrong 11, missed 5, accuracy 80.0%
+Not correct at the final stage (14): q02, q10, q14, q20, q30, q32, q35, q39, q41, q44, q45, q46, q51, n13
+```
+
+**E11. Answer cache in "Why this answer?" (15:33; playground endpoint, load-test assistant)**
+
+```
+$ python3 cachecheck.py   (POST /api/bots/:id/ask four times; an FAQ added after the second)
+1st ask: cached=false, 242 ms; trace step 'cache': Not in the cache
+2nd ask, same question: cached=true, 1 ms; trace step 'cache': Answered from the cache: same question, documents unchanged
+An FAQ is added to this assistant (its answers change)
+3rd ask, same question: cached=false, 159 ms; trace step 'cache': Not in the cache
+4th ask, same question: cached=true, 1 ms; trace step 'cache': Answered from the cache: same question, documents unchanged
+```
+
+**E12. Scanned PDF read by OCR (15:32)**
+
+```
+$ node scripts/ocr-check.mjs
+Scanned PDF: 2 pages, 119 KB, page images only (no text layer)
+    0.5 s  status processing, stage reading
+    1.4 s  status processing, stage ocr
+    2.2 s  status ready
+Live progress on the document card: "Opening the file…" → "Reading scanned page 1 of 2" → "Reading page 1 of 2" → "Reading scanned page 2 of 2" → "Ready: 1 passage"
+Status ready; pages read by OCR: 2; passages: 1
+Words recognised: 77 of 77 printed words (100.0%)
+Ask "How long does a zardozi repair take?": partial; first card from the scanned PDF, page 1
+Dashboard card: "2 pages read by OCR" (demo-shots/app-documents-ocr-card.png)
+Deleted the test document: HTTP 200
+```
+
+**E13. Health, readiness and logs (15:33)**
+
+```
+$ curl http://localhost:4801/healthz; curl http://localhost:4801/readyz
+{"ok":true,"uptimeSeconds":194}  (HTTP 200)
+{"ok":true,"degraded":[],"checks":{"database":{"ok":true,"ms":7},"storage":{"ok":true,"ms":12}},"models":[{"job":"embed","state":"ready","loadMs":162},{"job":"rerank","state":"ready","loadMs":75},{"job":"qa","state":"ready","loadMs":91},{"job":"stt","state":"off","loadMs":null}],"jobs":{"queued":0,"active":0,"failed":0},"answerCacheEntries":0,"memoryMb":53,"uptimeSeconds":194}  (HTTP 200)
+$ tail .tmp/api.log   (request lines)
+{"level":30,"time":1796378616028,"pid":59175,"hostname":"…","name":"sutra-api","reqId":"wRcKdx-WLfMG","method":"GET","route":"/api/bots/:id/faqs","status":200,"ms":3,"msg":"request"}
+{"level":30,"time":1796378616033,"pid":59175,"hostname":"…","name":"sutra-api","reqId":"GUt6xZLWtoK9","method":"DELETE","route":"/api/faqs/:id","status":200,"ms":4,"msg":"request"}
+$ wc -l .tmp/api.log; grep -c "<question of E11>" .tmp/api.log; grep -ci zardozi .tmp/api.log .tmp/worker.log; grep -cF "<load-test password>" .tmp/api.log
+18618
+0
+.tmp/worker.log:0
+.tmp/api.log:0
+0
+```
+
+**E14. Heavy-load test: a 500-page PDF read while 10 visitors ask back to back (15:09–15:29; API with cache and rate limits off)**
+
+```
+$ node scripts/heavy-load.mjs        (first run, 15:09: reader at nice 10 only)
+Heavy-load test: a 500-page PDF (0.7 MB) read while 10 visitors asked back to back, via http://localhost:4801
+  status ready; uploaded in 0.1 s; ready after 93 s; pages read per minute: 354 (from the first page read: 85 s)
+  answers while reading: 699 (7.54/s), errors {}
+  latency  p50 1309 ms · p90 1659 ms · p95 1890 ms · p99 2365 ms · max 2850 ms
+  reader memory (footprint, sampled every 5 s): start 1287 MB, peak 2458 MB, end 2458 MB
+  passages 633 (1.27 a page); per page: original 1.43 KB, text 0.95 KB, keyword index 2.66 KB, vectors 2.49 KB as halfvec (4.65 KB at full precision), thumbnail 0.03 KB
+  storage per page: 7.57 KB with halfvec, 9.73 KB with full-precision vectors
+
+$ node scripts/heavy-load.mjs        (15:13: reader always at background priority, efficiency cores only)
+Heavy-load test: a 500-page PDF (0.7 MB) read while 10 visitors asked back to back, via http://localhost:4801
+  status ready; uploaded in 0.1 s; ready after 395 s; pages read per minute: 82 (from the first page read: 366 s)
+  answers while reading: 5007 (12.68/s), errors {}
+  latency  p50 752 ms · p90 1048 ms · p95 1163 ms · p99 1537 ms · max 2580 ms
+  reader memory (footprint, sampled every 5 s): start 481 MB, peak 2468 MB, end 2468 MB
+  passages 634 (1.27 a page); per page: original 1.43 KB, text 0.96 KB, keyword index 2.35 KB, vectors 2.47 KB as halfvec (4.66 KB at full precision), thumbnail 0.03 KB
+  storage per page: 7.24 KB with halfvec, 9.43 KB with full-precision vectors
+
+$ node scripts/heavy-load.mjs        (15:20: utility QoS clamp instead)
+Heavy-load test: a 500-page PDF (0.7 MB) read while 10 visitors asked back to back, via http://localhost:4801
+  status ready; uploaded in 0.1 s; ready after 140 s; pages read per minute: 232 (from the first page read: 129 s)
+  answers while reading: 1061 (7.56/s), errors {}
+  latency  p50 1272 ms · p90 1848 ms · p95 2056 ms · p99 2525 ms · max 2860 ms
+  reader memory (footprint, sampled every 5 s): start 2344 MB, peak 2402 MB, end 2402 MB
+  passages 635 (1.27 a page); per page: original 1.43 KB, text 0.96 KB, keyword index 2.16 KB, vectors 2.42 KB as halfvec (4.66 KB at full precision), thumbnail 0.03 KB
+  storage per page: 6.99 KB with halfvec, 9.24 KB with full-precision vectors
+
+$ node scripts/heavy-load.mjs        (15:25, as committed: background priority only while visitors are being answered; passages embedded 8 at a time)
+Heavy-load test: a 500-page PDF (0.7 MB) read while 10 visitors asked back to back, via http://localhost:4801
+  status ready; uploaded in 0.1 s; ready after 170 s; pages read per minute: 191 (from the first page read: 157 s)
+  answers while reading: 2638 (15.50/s), errors {}
+  latency  p50 628 ms · p90 819 ms · p95 897 ms · p99 1053 ms · max 1277 ms
+  reader memory (footprint, sampled every 5 s): start 429 MB, peak 958 MB, end 822 MB
+  passages 634 (1.27 a page); per page: original 1.43 KB, text 0.96 KB, keyword index 2.16 KB, vectors 2.41 KB as halfvec (4.66 KB at full precision), thumbnail 0.03 KB
+  storage per page: 6.99 KB with halfvec, 9.23 KB with full-precision vectors
+
+$ node scripts/heavy-load.mjs --concurrency 0     (15:28, as committed, nobody asking)
+Heavy-load test: a 500-page PDF (0.7 MB) read while 0 visitors asked back to back, via http://localhost:4801
+  status ready; uploaded in 0.1 s; ready after 38 s; pages read per minute: 864 (from the first page read: 35 s)
+  answers while reading: 0 (0.00/s), errors {}
+  latency  p50 NaN ms · p90 NaN ms · p95 NaN ms · p99 NaN ms · max NaN ms
+  reader memory (footprint, sampled every 5 s): start 832 MB, peak 839 MB, end 839 MB
+  passages 633 (1.27 a page); per page: original 1.43 KB, text 0.96 KB, keyword index 2.24 KB, vectors 2.41 KB as halfvec (4.65 KB at full precision), thumbnail 0.03 KB
+  storage per page: 7.07 KB with halfvec, 9.31 KB with full-precision vectors
+```
+
+**E15. `/v1/ask` with 10 visitors asking back to back and no file being read (15:07; cache and rate limits off, busy mode on)**
+
+```
+$ node scripts/load.mjs --base http://localhost:4801 --concurrency 10
+15:07:57
+Load test (gate: 10 visitors, cache off, busy mode on): 10 visitors asking back to back for 60 s via http://localhost:4801
+  answers 964 (15.99/s), errors {}, from cache 0
+  confidence {"partial":636,"none":300,"sure":28}
+  latency  p50 600 ms · p90 780 ms · p95 935 ms · p99 1111 ms · max 1567 ms
+  engine time reported by the API: p50 551 ms · p95 823 ms
+  api footprint: 810 MB
 ```
