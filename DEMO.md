@@ -82,9 +82,10 @@ Also in the "…" menu: saved answers, larger or smaller text (A− / A+) and th
 
 ![Inbox](demo-shots/app-inbox-thread-1440-dark.png)
 
-**Documents.** Every document as a card with its first page, reading progress live as it is read ("Reading page 212 of 640"), and drag a card onto a category swatch to file it. Large files upload in parts and resume after a dropped connection; "Save space" keeps only the text of a document and shows the space freed first.
+**Documents.** Every document as a card with its first page, reading progress live as it is read ("Reading page 212 of 640"), and drag a card onto a category swatch to file it. Large files upload in parts and resume after a dropped connection; "Save space" keeps only the text of a document and shows the space freed first. A scanned PDF is read by OCR in the background ("Reading scanned page 1 of 2"), and its card says how many pages were read that way.
 
 ![Documents](demo-shots/app-documents-1440-dark.png)
+![A scanned PDF read by OCR](demo-shots/app-documents-ocr-card.png)
 
 **Appearance.** Change the look on a mock shop page, phone or desktop, with four presets: Atelier Noir, Ivory Silk, Marigold, Indigo Block-print.
 
