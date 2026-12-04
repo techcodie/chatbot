@@ -69,6 +69,11 @@ Also in the "…" menu: saved answers, larger or smaller text (A− / A+), the c
 ![Larger window](demo-shots/widget-1440-dark-wide.png)
 ![Full-page chat](demo-shots/b-costume-atelier-1440-dark-chat.png)
 
+**After the design review.** Each answer's source chip now names the document and the place in it once ("From Shop Guide · Contact"), and on a narrow screen the title gives way before the place. The conversation fades out under the question box instead of stopping at a hard line, and "Saved on this device" and the jump-to-latest button float just above the box. The header is about 40 px shorter. It shows a status line only while something is happening, such as reading aloud. "Answers come only from our documents" now appears once, under the box. Beside the rail, the header shows the open chat's title, and an open source lines up with it. A contact card no longer prints its numbers twice. "Clear all" asks first, focused on "Keep them", and also forgets the questions listed on the welcome. Two open tabs keep each other's chats, and a chat stored in an older shape is skipped instead of breaking the page.
+
+![Jump to the latest answer, over the faded conversation](demo-shots/widget-1440-dark-jump.png)
+![Full-page chat on a phone](demo-shots/b-costume-atelier-390-dark-chat.png)
+
 ---
 
 ## 2. Look behind it as the owner (about 2 minutes)
