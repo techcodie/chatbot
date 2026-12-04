@@ -6,7 +6,7 @@ import cors from '@fastify/cors';
 import multipart from '@fastify/multipart';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
-import Fastify, { type FastifyBaseLogger, type FastifyError, type FastifyInstance } from 'fastify';
+import Fastify, { LogController, type FastifyBaseLogger, type FastifyError, type FastifyInstance } from 'fastify';
 import type PgBoss from 'pg-boss';
 import { ExtractError, LIMITS } from '@sutra/engine/extract/index';
 import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from '@sutra/shared';
@@ -38,11 +38,12 @@ export interface AppDeps {
 export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({
     loggerInstance: ctx.log as unknown as FastifyBaseLogger,
-    disableRequestLogging: true,
+    // Fastify's own request lines are off: one line per request is written in onResponse below.
+    logController: new LogController({ disableRequestLogging: true }),
     trustProxy: '127.0.0.1',
     bodyLimit: 1024 * 1024,
     // Signed source-viewer tokens are longer than the default 100-character limit.
-    maxParamLength: 2048,
+    routerOptions: { maxParamLength: 2048 },
     genReqId: (req) => {
       const given = req.headers['x-request-id'];
       return typeof given === 'string' && /^[\w-]{6,64}$/.test(given) ? given : randomToken(9);
