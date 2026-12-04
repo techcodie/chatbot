@@ -20,7 +20,17 @@ export function createDb(url: string, opts: DbOptions = {}): Sql {
     connect_timeout: 10,
     prepare: true,
     onnotice: () => undefined,
-    connection: { application_name: opts.appName ?? 'sutra' },
+    connection: {
+      application_name: opts.appName ?? 'sutra',
+      // Vector search uses one HNSW index shared by every workspace, filtered to one assistant's files. By default
+      // the index hands back its 40 nearest rows and only then is the filter applied, so similar passages in other
+      // workspaces could leave an assistant with few vector results: the merged-stage eval fell from 76.3% to
+      // 61.3% with 3,169 load-test passages in another workspace. Iterative scans keep reading until LIMIT rows
+      // pass the filter; with a candidate list of 400 the top 50 matched an exact scan for all 80 eval questions
+      // (100 matched 85%), at a median of 1.0 ms (DECISIONS → Engine).
+      'hnsw.iterative_scan': 'strict_order',
+      'hnsw.ef_search': '400',
+    },
     types: {
       bigint: {
         to: 20,
