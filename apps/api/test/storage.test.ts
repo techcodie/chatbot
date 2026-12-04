@@ -303,6 +303,23 @@ describe('replacing a document while the old version is in the trash', () => {
   });
 });
 
+describe('collecting a stored file', () => {
+  it('keeps an object that a file row has taken again by the time the old row is collected', async () => {
+    const ws = await workspace('regain');
+    const b = await bot(ws, 'regain');
+    const { sql, store } = db();
+    const gone = await add(ws, b, await local(`regain-old-${RUN}.txt`, prose(41, 4).join('\n\n')));
+    const key = (await fileState(gone.fileId))?.storage_key ?? null;
+    const other = await add(ws, b, await local(`regain-new-${RUN}.txt`, prose(42, 4).join('\n\n')));
+    // Staged: keys are content addresses, so the same bytes uploaded again are stored under the same key by a new row.
+    await sql`UPDATE files SET storage_key = ${key} WHERE id = ${other.fileId}`;
+    await sql`DELETE FROM documents WHERE id = ${gone.documentId}`;
+    expect(await gcFile(sql, store, gone.fileId)).toBe(true);
+    expect(await fileState(gone.fileId)).toBeNull();
+    expect(await stored(key)).toBe(true);
+  });
+});
+
 describe('housekeeping', () => {
   it('removes stored files nothing uses, uploads left unfinished for a day, and questions past the retention period', async () => {
     const ws = await workspace('housekeeping');

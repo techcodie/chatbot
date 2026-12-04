@@ -176,11 +176,12 @@ export async function addDocumentFromPath(
 
 /** Removes a stored file and everything derived from it, once no document references it. */
 export async function gcFile(sql: Sql, store: ObjectStore, fileId: string): Promise<boolean> {
-  // The row goes first, and only while no document uses it; its stored objects go only once it is gone. A document
-  // that takes up the same file at that moment (the same bytes uploaded again) then keeps the row and the original,
-  // or fails to save, but never points at a file whose original was deleted. If deleting an object fails, the
-  // hourly housekeeping removes objects that no file knows about. The built-in library (no workspace) is shared by
-  // everyone and never collected.
+  // The row goes first, and only while no document uses it; its stored objects go after it. A document that takes up
+  // the same file before the row goes keeps the row and the original (or fails to save). Keys are content addresses,
+  // so the same bytes uploaded again after the row went are stored under the same key: an object that a file row
+  // has taken again is kept. (An upload that has stored its copy but not yet saved its row in the milliseconds
+  // between that check and the delete can still lose it; see RUN-REPORT.) If deleting an object fails, the hourly
+  // housekeeping removes objects that no file knows about. The built-in library (no workspace) is never collected.
   let rows: { storage_key: string | null; thumb_key: string | null }[];
   try {
     rows = await sql<{ storage_key: string | null; thumb_key: string | null }[]>`
@@ -193,8 +194,11 @@ export async function gcFile(sql: Sql, store: ObjectStore, fileId: string): Prom
   }
   const [f] = rows;
   if (!f) return false;
-  if (f.storage_key) await store.delete(f.storage_key);
-  if (f.thumb_key) await store.delete(f.thumb_key);
+  for (const key of [f.storage_key, f.thumb_key]) {
+    if (!key) continue;
+    const [taken] = await sql`SELECT 1 FROM files WHERE storage_key = ${key} OR thumb_key = ${key} LIMIT 1`;
+    if (!taken) await store.delete(key);
+  }
   return true;
 }
 
