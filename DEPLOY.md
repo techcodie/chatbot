@@ -174,7 +174,7 @@ Use `/backups/2026-12-05T0230Z` instead of `/backups/latest` for an older backup
 
 **Restore on a new server.**
 
-1. Follow steps 1 to 5 with your saved `.env`.
+1. Follow steps 1 to 5. In step 4, put your saved `.env` in place instead of running `deploy/make-env.sh`.
 2. Copy the backup folder into `BACKUP_DIR` with `rsync -aH`.
 3. Run the three restore commands above.
 
