@@ -3,6 +3,7 @@ import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Api } from './api';
 import { Icon } from './icons';
+import { sameWords } from './util';
 
 export interface VoiceUi {
   phase: 'idle' | 'listening' | 'busy';
@@ -53,7 +54,7 @@ export function Composer(p: {
         (r) => {
           const lower = q.toLowerCase();
           setItems(r.items.filter((x) => x.toLowerCase() !== lower).slice(0, 5));
-          setDym(r.didYouMean && r.didYouMean.toLowerCase() !== lower ? r.didYouMean : null);
+          setDym(r.didYouMean && !sameWords(r.didYouMean, q) ? r.didYouMean : null);
           setActive(-1);
           setOpenList(true);
         },

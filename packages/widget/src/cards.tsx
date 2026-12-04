@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { Icon } from './icons';
 import { canSpeak } from './speak';
 import type { Speaking, Turn, TurnActions } from './state';
-import { rowView, segments, sourceLabel, speechOf } from './util';
+import { rowView, sameWords, segments, sourceLabel, speechOf } from './util';
 
 const KIND: Record<CardKind, string> = { answer: 'Answer', faq: 'Answer', steps: 'Steps', table: 'Details', definition: 'Meaning', contact: 'Contact' };
 
@@ -243,6 +243,8 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
   const [more, setMore] = useState(false);
   const res = turn.res;
   const cards = res?.cards ?? [];
+  // A correction worth offering, not just the same words in another form.
+  const dym = res?.didYouMean && !sameWords(res.didYouMean, turn.q) ? res.didYouMean : null;
   const shown = more ? cards : cards.slice(0, 1);
   return (
     <article class="turn" id={`t-${turn.id}`} aria-label={`Question: ${turn.q}`}>
@@ -289,9 +291,9 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
               <h3>Not in our documents</h3>
               <p>{res.message || 'I could not find that in the documents I have.'} I only answer from what is written there, so I would rather not guess.</p>
               <div class="chips">
-                {res.didYouMean && (
-                  <button type="button" class="chip" onClick={() => on.ask(res.didYouMean!, 'suggestion')}>
-                    Did you mean “{res.didYouMean}”?
+                {dym && (
+                  <button type="button" class="chip" onClick={() => on.ask(dym, 'suggestion')}>
+                    Did you mean “{dym}”?
                   </button>
                 )}
                 {contact && (
@@ -303,9 +305,9 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
             </div>
           ) : (
             <>
-              {res.didYouMean && (
+              {dym && (
                 <p class="msg">
-                  Showing answers for <b>{res.didYouMean}</b>
+                  Showing answers for <b>{dym}</b>
                 </p>
               )}
               {res.message && <p class="msg">{res.message}</p>}

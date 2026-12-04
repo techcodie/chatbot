@@ -109,6 +109,19 @@ export function looksLikeFollowUp(q: string): boolean {
   return t.split(/\s+/).length <= 2 && content <= 2;
 }
 
+/** True when two questions differ only by plurals, case or punctuation ("helmets" / "helmet"). */
+export function sameWords(a: string, b: string): boolean {
+  const norm = (x: string) =>
+    x
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((w) => (w.length > 3 ? w.replace(/(es|s)$/, '') : w))
+      .join(' ');
+  return norm(a) === norm(b);
+}
+
 export interface Segment {
   t: string;
   hl: boolean;
