@@ -29,8 +29,11 @@ export async function runHousekeeping(ctx: AppContext): Promise<HousekeepingRepo
       (r) => r.k,
     ),
   );
+  // Staged uploads belong to an upload still in progress; any other staged copy (left when deleting it failed
+  // after an upload finished or was cancelled) is stray too.
+  for (const u of await sql<{ k: string }[]>`SELECT tmp_key AS k FROM uploads WHERE status = 'uploading'`) known.add(u.k);
   const dayAgo = Date.now() - 24 * 3600 * 1000;
-  for (const prefix of ['ws/', 'thumbs/']) {
+  for (const prefix of ['ws/', 'thumbs/', 'uploads/']) {
     for await (const obj of store.list(prefix)) {
       if (!known.has(obj.key) && obj.lastModified && obj.lastModified.getTime() < dayAgo) {
         await store.delete(obj.key);
@@ -49,8 +52,13 @@ export async function runHousekeeping(ctx: AppContext): Promise<HousekeepingRepo
     await sql`UPDATE uploads SET status = 'expired', updated_at = now() WHERE id = ${u.id}`;
     report.staleUploads++;
   }
-  // Multipart uploads in storage with no upload row at all.
+  // Multipart uploads in storage that no open upload owns. An open one is judged above by its last activity:
+  // a big upload resumed the next day started more than 24 hours ago but is still moving.
+  const owned = new Set(
+    (await sql<{ id: string }[]>`SELECT s3_upload_id AS id FROM uploads WHERE status = 'uploading' AND s3_upload_id IS NOT NULL`).map((u) => u.id),
+  );
   for (const mp of await store.listMultipartUploads('uploads/')) {
+    if (owned.has(mp.uploadId)) continue;
     if (mp.initiated && mp.initiated.getTime() < dayAgo) {
       await store.abortMultipart(mp.key, mp.uploadId).catch(() => undefined);
       report.staleUploads++;
