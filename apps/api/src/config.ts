@@ -43,11 +43,16 @@ export const config = {
   apiThreads: num('API_MODEL_THREADS', 4),
   workerThreads: num('WORKER_MODEL_THREADS', 2),
   secureCookies: (process.env.PUBLIC_URL ?? '').startsWith('https://'),
+  /** Optional AI plugin: a server-wide switch in this environment only, off by default (services/ai-plugin.ts). */
   aiPlugin: {
-    enabled: process.env.AI_PLUGIN_ENABLED === 'true',
+    enabled: ['true', 'on', '1', 'yes'].includes((process.env.AI_PLUGIN_ENABLED ?? '').trim().toLowerCase()),
     baseUrl: process.env.AI_PLUGIN_BASE_URL ?? '',
     model: process.env.AI_PLUGIN_MODEL ?? '',
+    /** JSON list [{"key":"…","rotateBy":"2027-01-31","label":"groq-1"}] or comma-separated keys; none for Ollama. */
     keys: process.env.AI_PLUGIN_KEYS ?? '',
+    /** A file holding the same list, instead of AI_PLUGIN_KEYS. */
+    keysFile: process.env.AI_PLUGIN_KEYS_FILE ?? '',
+    timeoutMs: num('AI_PLUGIN_TIMEOUT_MS', 4000),
   },
   libraryDir: resolve(REPO_ROOT, 'library'),
   tmpDir: resolve(process.env.SUTRA_TMP ?? resolve(REPO_ROOT, '.tmp')),

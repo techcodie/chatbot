@@ -150,6 +150,7 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
 
   await healthRoutes(app, ctx);
   await authRoutes(app, ctx);
+  await (await import('./routes/ai-plugin')).aiPluginRoutes(app);
   await v1Routes(app, ctx);
   await restRoutes(app, ctx, boss);
   await dashboardRoutes(app, ctx, boss, hub);

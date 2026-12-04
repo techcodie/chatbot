@@ -142,6 +142,17 @@ const AskReply = Type.Object({
   handoff: Type.Boolean(),
   cached: Type.Boolean(),
   ms: Type.Number(),
+  summary: Type.Optional(
+    Type.Object(
+      {
+        text: Type.String({ description: 'A short answer in plain text that cites the cards as [1], [2]…' }),
+        citations: Type.Array(Type.Integer(), { description: 'The card numbers it cites (1 is the first card).' }),
+        provider: Type.String({ description: 'Host of the AI service that wrote it.' }),
+        model: Type.String(),
+      },
+      { description: 'Only when the server-wide AI plugin is switched on (it is off by default): the cards rewritten into a short answer by an AI model.' },
+    ),
+  ),
 });
 
 export async function v1Routes(app: FastifyInstance, ctx: AppContext): Promise<void> {
