@@ -41,6 +41,8 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
     disableRequestLogging: true,
     trustProxy: '127.0.0.1',
     bodyLimit: 1024 * 1024,
+    // Signed source-viewer tokens are longer than the default 100-character limit.
+    maxParamLength: 2048,
     genReqId: (req) => {
       const given = req.headers['x-request-id'];
       return typeof given === 'string' && /^[\w-]{6,64}$/.test(given) ? given : randomToken(9);

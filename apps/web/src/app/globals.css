@@ -1,0 +1,384 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * Sutra design tokens. A film-costume atelier: a deep "backstage" aubergine base, brass thread,
+ * ivory type. Light theme: ivory silk with ink type. Spacing follows an 8-point grid
+ * (Tailwind's 4 px unit, used in even steps); one type scale (1.25 ratio).
+ */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-elev: var(--bg-elev);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-accent: var(--accent);
+  --color-accent-text: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+
+  --font-display: 'Fraunces Variable', 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.625rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5625rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.953rem;
+  --text-2xl--line-height: 2.375rem;
+  --text-3xl: 2.441rem;
+  --text-3xl--line-height: 2.875rem;
+  --text-4xl: 3.052rem;
+  --text-4xl--line-height: 3.375rem;
+  --text-5xl: 3.815rem;
+  --text-5xl--line-height: 4rem;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.18), 0 8px 24px -12px rgb(0 0 0 / 0.35);
+  --shadow-lift: 0 2px 6px rgb(0 0 0 / 0.2), 0 24px 48px -20px rgb(0 0 0 / 0.5);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #120d16;
+  --bg-elev: #19121e;
+  --surface: #201825;
+  --surface-2: #2a2030;
+  --line: rgb(240 228 205 / 0.1);
+  --line-strong: rgb(240 228 205 / 0.2);
+  --text: #f4ece0;
+  --text-muted: #c2b5c6;
+  --text-faint: #9a8d9f;
+  --accent: #c9a24a;
+  --accent-text: #dcb760;
+  --accent-soft: rgb(201 162 74 / 0.14);
+  --on-accent: #1a1208;
+  --danger: #ef8a7a;
+  --success: #8cc49a;
+  --warning: #e8bd63;
+  --info: #9fb5e6;
+  --grain: rgb(255 240 210 / 0.025);
+  /* Chart slots (validated with the dataviz palette checker against --surface). */
+  --viz-1: #4f8deb;
+  --viz-2: #e2703a;
+  --viz-3: #0fa888;
+  --viz-context: #5d5163;
+  --viz-grid: rgb(240 228 205 / 0.08);
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f6f0e5;
+  --bg-elev: #fbf7ef;
+  --surface: #fffdf8;
+  --surface-2: #f0e7d7;
+  --line: rgb(48 32 56 / 0.11);
+  --line-strong: rgb(48 32 56 / 0.22);
+  --text: #221928;
+  --text-muted: #574b5f;
+  --text-faint: #6f6377;
+  --accent: #8a6519;
+  --accent-text: #7a5a14;
+  --accent-soft: rgb(138 101 25 / 0.12);
+  --on-accent: #fffaf0;
+  --danger: #b3412f;
+  --success: #2f7a45;
+  --warning: #93620c;
+  --info: #34508f;
+  --grain: rgb(60 40 20 / 0.025);
+  --viz-1: #2f78da;
+  --viz-2: #e8692a;
+  --viz-3: #00a27f;
+  --viz-context: #cfc4b4;
+  --viz-grid: rgb(48 32 56 / 0.08);
+}
+
+@layer base {
+  html {
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-family: var(--font-sans);
+    background:
+      radial-gradient(1200px 600px at 85% -10%, var(--accent-soft), transparent 60%),
+      var(--bg);
+    min-height: 100dvh;
+  }
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--text);
+  }
+}
+
+@layer components {
+  /* A fine thread line: hairline rule with a faint woven texture. */
+  .thread-line {
+    height: 1px;
+    background: repeating-linear-gradient(90deg, var(--line-strong) 0 6px, transparent 6px 9px);
+  }
+  /* Stitched dashed border, inset from the edge like a seam allowance. */
+  .stitched {
+    position: relative;
+  }
+  .stitched::after {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    border: 1.5px dashed color-mix(in srgb, var(--accent) 75%, transparent);
+    border-radius: calc(var(--radius-lg) - 5px);
+    pointer-events: none;
+  }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+  }
+  .woven {
+    background-image:
+      repeating-linear-gradient(0deg, var(--grain) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(90deg, var(--grain) 0 1px, transparent 1px 3px);
+  }
+  .eyebrow {
+    font-size: var(--text-2xs);
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--accent-text);
+  }
+}
+
+/* ---------- Motion: transform and opacity only; all of it off under reduced motion. ---------- */
+@keyframes silk-sheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    transform: perspective(800px) rotateX(-8deg) translateY(-4px) scaleY(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes marker {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes needle {
+  0% {
+    transform: translateX(0) translateY(0) rotate(-35deg);
+  }
+  25% {
+    transform: translateX(10px) translateY(5px) rotate(-35deg);
+  }
+  50% {
+    transform: translateX(20px) translateY(0) rotate(-35deg);
+  }
+  75% {
+    transform: translateX(30px) translateY(5px) rotate(-35deg);
+  }
+  100% {
+    transform: translateX(40px) translateY(0) rotate(-35deg);
+  }
+}
+@keyframes stitch-in {
+  0%,
+  10% {
+    opacity: 0;
+    transform: scaleX(0.2);
+  }
+  30%,
+  80% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+@keyframes weave {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-unfold {
+  animation: unfold 420ms var(--ease-out-soft) both;
+  transform-origin: top center;
+}
+.animate-rise {
+  animation: rise 360ms var(--ease-out-soft) both;
+}
+.animate-fade {
+  animation: fade-in 240ms ease-out both;
+}
+.animate-pop {
+  animation: pop-in 260ms var(--ease-out-soft) both;
+}
+
+.marker {
+  position: relative;
+  z-index: 0;
+  padding: 0 0.12em;
+}
+.marker::before {
+  content: '';
+  position: absolute;
+  inset: 0.08em -0.05em 0.02em;
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  border-radius: 3px;
+  transform-origin: left center;
+  animation: marker 700ms 200ms var(--ease-out-soft) both;
+  z-index: -1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* pdf.js text layer (from pdfjs-dist/web/pdf_viewer.css), used by the source viewer to place highlights. */
+.textLayer {
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 0;
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+.textLayer ::selection {
+  background: rgb(201 162 74 / 0.35);
+}
+.textLayer .sutra-hit {
+  background: rgb(214 168 58 / 0.42);
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px rgb(214 168 58 / 0.25);
+}
