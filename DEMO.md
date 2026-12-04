@@ -1,0 +1,117 @@
+# Sutra in five minutes
+
+Start everything with `pnpm sutra up` (see the README), then keep two tabs open:
+
+- **The sample shop**, as a visitor sees it: http://localhost:4802
+- **Its dashboard**, as the owner sees it: http://localhost:4800/login?demo=1 (one click, no password)
+
+Costume Atelier is a made-up costume house. Its handbook, shop guide, price list and FAQs are sample data, and every number on the dashboard comes from questions really asked of it. Every screenshot below is in `demo-shots/`.
+
+---
+
+## 1. Ask as a visitor (about 2 minutes)
+
+**Open the chat.** Click the round brass button at the bottom right of the shop. The welcome shows the assistant's greeting, its categories as fabric swatches, four suggested questions and, once you have asked something, your recent questions.
+
+![Widget welcome](demo-shots/widget-1440-dark-welcome.png)
+
+**Type, and it suggests.** Start typing "velv…". Five matching questions appear as you type, and misspellings are forgiven. A question with a typo gets a "Did you mean …?".
+
+![Type-ahead](demo-shots/widget-1440-dark-typeahead.png)
+
+**Every answer is a passage from the shop's own documents**, shaped to fit the question:
+
+| Ask | You get |
+|---|---|
+| How do I book a fitting? | numbered **steps** |
+| Price of a silk dupatta | the **price list row** as a small table |
+| What is zari? | a **definition** |
+| What is your phone number? | a **contact card** with call and email links |
+
+![Steps](demo-shots/widget-1440-dark-steps.png)
+![Price row](demo-shots/widget-1440-dark-price.png)
+![Definition](demo-shots/widget-1440-dark-definition.png)
+![Contact card](demo-shots/demo-widget-contact-card.png)
+
+**Follow up without repeating yourself.** Ask "How much is the bridal lehenga rent?", then "and the sherwani?". The second answer says which question it follows; the chip can be cleared to ask afresh.
+
+![Follow-up](demo-shots/demo-widget-follow-up.png)
+
+**See where it came from.** "Open source" on any card opens the document at that passage, with the words highlighted. PDFs open at the page itself.
+
+![Source in the widget](demo-shots/widget-1440-dark-source.png)
+![Source page](demo-shots/source-1440-dark.png)
+
+**Ask by voice.** Press the microphone. A short explainer comes first (the browser asks for the microphone next), then live captions over a thread-like waveform. After about a second of silence a ring counts down and the question is sent. Where the browser has no speech recognition, the recording is transcribed on the server instead. Answers to spoken questions are read aloud, and the word being read is highlighted.
+
+![Voice explainer](demo-shots/widget-1440-dark-voice-explainer.png)
+![Listening](demo-shots/widget-1440-dark-voice-listening.png)
+![About to send](demo-shots/widget-1440-dark-voice-countdown.png)
+![Read aloud](demo-shots/widget-1440-dark-read-aloud.png)
+
+**When it does not know, it says so.** Ask "Who won the cricket world cup in 2011?". Nothing is made up. The visitor is offered a person instead.
+
+![Not found](demo-shots/widget-1440-dark-notfound.png)
+
+**Talk to a person.** Leave a name and an email or phone number (with consent). The owner's reply appears in the chat itself, live.
+
+![Handoff form](demo-shots/widget-1440-dark-handoff.png)
+![Owner's reply in the chat](demo-shots/widget-1440-dark-person.png)
+
+Also in the "…" menu: saved answers, larger or smaller text (A− / A+) and the conversation as a PDF.
+
+![Saved answers](demo-shots/widget-1440-dark-saved.png)
+
+---
+
+## 2. Look behind it as the owner (about 2 minutes)
+
+**Overview.** How many questions were asked, how many found an answer, the questions over time, the most asked ones and the storage used.
+
+![Overview](demo-shots/overview-1440-dark.png)
+
+**Why this answer?** Ask anything and see exactly what a visitor would get, then every step: how the question was cleaned up, the keyword and meaning searches, the re-ranking, the exact words found, and where the score fell against the measured cut-offs.
+
+![Why this answer?](demo-shots/demo-why-this-answer.png)
+
+**Unanswered and top gaps.** Questions that found nothing, or whose answer was marked not helpful, grouped when they ask the same thing. "Write FAQ" answers the whole group once, and the next visitor gets that answer.
+
+![Top gaps](demo-shots/app-unanswered-1440-dark.png)
+
+**Inbox.** The "talk to a person" requests, with the conversation that led to them. A reply goes straight to the visitor's chat.
+
+![Inbox](demo-shots/app-inbox-thread-1440-dark.png)
+
+**Documents.** Every document as a card with its first page, reading progress live as it is read ("Reading page 212 of 640"), and drag a card onto a category swatch to file it. Large files upload in parts and resume after a dropped connection; "Save space" keeps only the text of a document and shows the space freed first.
+
+![Documents](demo-shots/app-documents-1440-dark.png)
+
+**Appearance.** Change the look on a mock shop page, phone or desktop, with four presets: Atelier Noir, Ivory Silk, Marigold, Indigo Block-print.
+
+![Appearance](demo-shots/app-appearance-1440-dark.png)
+
+**Install.** The three-line snippet, with steps for plain HTML, WordPress, Shopify, Wix and React, and "Send to my developer". The share page `/b/costume-atelier` works without a website and comes with a QR code.
+
+![Install](demo-shots/app-install-1440-dark.png)
+![Share page](demo-shots/b-costume-atelier-1440-dark.png)
+
+---
+
+## 3. Make your own (about 1 minute)
+
+Sign up at http://localhost:4800/signup. The welcome wizard asks for a name, takes a document (drop a PDF, Word file, text, spreadsheet or a website address), shows it being read, lets you ask it something in a live preview (by voice too) and hands you the snippet.
+
+![Welcome wizard](demo-shots/app-welcome-1440-dark.png)
+
+---
+
+## What runs where
+
+Everything runs on this machine. Answers come from small local models: a search model, a re-ranker and a reader that finds the exact words, plus Whisper for server-side speech. No text is sent to an outside AI service. The optional AI plugin is off unless the server is configured for it.
+
+| Address | What |
+|---|---|
+| http://localhost:4800 | landing page and dashboard |
+| http://localhost:4802 | the sample shop with the widget |
+| http://localhost:4800/docs | the API reference (OpenAPI) |
+| http://localhost:4814 | emails the app sent (Mailpit) |
