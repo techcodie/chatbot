@@ -7,7 +7,7 @@
 #
 # The API and the worker run their TypeScript through tsx, as in development. The web app is a
 # production Next.js build. The answer models are not in the image: they download into the models
-# volume (MODELS_DIR=/models) on the first start, about 120 MB.
+# volume (MODELS_DIR=/models) on the first start, about 200 MB.
 
 FROM node:22-bookworm-slim AS base
 ENV NEXT_TELEMETRY_DISABLED=1 \

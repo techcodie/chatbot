@@ -1,7 +1,7 @@
 #!/bin/sh
 # The init service (docker-compose.prod.yml) runs this before the API and the worker start, at every
 # "up". Everything here is safe to repeat:
-#   1. the first time, downloads the answer models into the models volume (MODELS_DIR, about 120 MB),
+#   1. the first time, downloads the answer models into the models volume (MODELS_DIR, about 200 MB),
 #      so the API and the worker never download the same file at once;
 #   2. applies database migrations and stores the built-in library (only what is missing);
 #   3. with SUTRA_SAMPLE=1 in .env, adds the sample workspace "Costume Atelier (sample)".
@@ -16,7 +16,7 @@ if [ "${SUTRA_STT:-1}" = 0 ]; then jobs=embed,rerank,qa; fi
 if [ -f "$marker" ]; then
   echo "init: the answer models are in $models"
 else
-  echo "init: downloading the answer models into $models (first start, about 120 MB)"
+  echo "init: downloading the answer models into $models (first start, about 200 MB)"
   ready=no
   for attempt in 1 2 3; do
     # A download that was cut off leaves a partial file behind, so each attempt starts clean.
