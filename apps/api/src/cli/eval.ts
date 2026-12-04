@@ -279,6 +279,18 @@ console.log(`\n2-fold cross-validated (thresholds picked on one half, scored on 
 console.log(`  ${cvLine('Keyword only', kwCv)}`);
 console.log(`  ${cvLine('Full pipeline', cv)}`);
 report.crossValidated = { keyword: kwCv, full: cv };
+// What the API does with this configuration: the stored thresholds (eval/thresholds.json), not ones fitted to this run.
+try {
+  const stored = JSON.parse(readFileSync(join(REPO_ROOT, 'eval/thresholds.json'), 'utf8')) as Partial<Thresholds>;
+  if (stored.rerankSure !== undefined && stored.rerankPartial !== undefined) {
+    const o = tally('pinpoint', stored.rerankSure, stored.rerankPartial, stored.spanMin ?? 0);
+    console.log(`\nWith the stored thresholds (eval/thresholds.json, as the API answers):`);
+    console.log(`  ${cvLine('Full pipeline', o)}`);
+    report.storedThresholds = o;
+  }
+} catch {
+  // No stored thresholds yet.
+}
 if (writeThresholds) {
   const kw = report.keyword as { thresholds: { sure: number; partial: number } };
   const mg = report.merged as { thresholds: { sure: number; partial: number } };

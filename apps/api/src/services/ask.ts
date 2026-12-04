@@ -1,10 +1,11 @@
 import type { Sql } from '@sutra/db';
-import { answerQuestion, DEFAULT_THRESHOLDS, normalizeQuestion, type EngineCard, type EngineResult, type ModelHub, type Thresholds } from '@sutra/engine';
+import { ALL_STAGES, answerQuestion, DEFAULT_THRESHOLDS, normalizeQuestion, type EngineCard, type EngineResult, type ModelHub, type Thresholds } from '@sutra/engine';
 import { swatchById, type AnswerCard, type AskRequest, type AskResponse, type AskVia, type CategoryRef, type TraceStep } from '@sutra/shared';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from '../config';
 import { sign } from '../lib/security';
+import { summarizeAnswer, type AnswerSummary } from './ai-plugin';
 import { loadScope } from './scope';
 
 /** Thresholds calibrated on the eval set (written by `pnpm eval --write-thresholds`), else defaults. */
@@ -37,6 +38,15 @@ const answerCache = new Map<string, CacheEntry>();
 
 /** `SUTRA_ANSWER_CACHE=off` makes every answer run the full pipeline (for honest load tests). */
 const cacheOff = process.env.SUTRA_ANSWER_CACHE === 'off';
+
+/**
+ * Busy mode: once SUTRA_BUSY_AT answers are already being worked out, further ones read SUTRA_BUSY_WINDOWS
+ * sentence windows instead of the usual 20 and skip the word highlights (0 turns busy mode off). The cost in
+ * accuracy is measured in RUN-REPORT.
+ */
+const BUSY_AT = Number(process.env.SUTRA_BUSY_AT ?? 4);
+const BUSY_WINDOWS = Number(process.env.SUTRA_BUSY_WINDOWS ?? 10);
+let inFlight = 0;
 
 function cacheGet(key: string): EngineResult | null {
   if (cacheOff) return null;
@@ -127,16 +137,29 @@ export async function ask(ctx: AskContext, call: AskCall): Promise<AskResponse> 
   let result = loaded.processing ? null : cacheGet(key);
   const cached = !!result;
   if (!result) {
-    result = await answerQuestion(ctx, loaded.scope, {
-      question: q,
-      categoryId,
-      previous: call.req.previous ?? null,
-      thresholds: THRESHOLDS,
-      trace: true,
-    });
-    // Answers made while a model is still loading (or has failed) are weaker: never keep them.
+    // Busy mode: with several answers already being worked out, read fewer sentence windows so answers stay
+    // quick instead of queueing behind each other (the models are the bottleneck).
+    const busy = BUSY_WINDOWS > 0 && inFlight >= BUSY_AT;
+    inFlight++;
+    try {
+      result = await answerQuestion(ctx, loaded.scope, {
+        question: q,
+        categoryId,
+        previous: call.req.previous ?? null,
+        thresholds: THRESHOLDS,
+        trace: true,
+        // The QA model only adds word-level highlights (it never decides), so a busy answer goes without them.
+        ...(busy ? { focusWindows: BUSY_WINDOWS, stages: { ...ALL_STAGES, pinpoint: false } } : {}),
+      });
+    } finally {
+      inFlight--;
+    }
+    if (busy && result.trace) {
+      result.trace.steps.push({ name: 'pinpoint', fired: false, ms: 0, detail: `Skipped at a busy moment: read the best ${BUSY_WINDOWS} windows and left out word highlights, to answer quickly` });
+    }
+    // Answers made while a model is still loading (or has failed), or in busy mode, are weaker: never keep them.
     const fullStrength = ctx.models.ready('embed') && ctx.models.ready('rerank') && ctx.models.ready('qa');
-    if (!loaded.processing && fullStrength) cachePut(key, result);
+    if (!loaded.processing && fullStrength && !busy) cachePut(key, result);
   }
   const cats = await categoryRefs(sql, call.botId);
   const ms = Math.round(performance.now() - t0);
@@ -157,7 +180,7 @@ export async function ask(ctx: AskContext, call: AskCall): Promise<AskResponse> 
     id = row ? String(row.id) : null;
   }
 
-  const res: AskResponse = {
+  const res: AskResponse & { summary?: AnswerSummary } = {
     id,
     confidence: result.confidence,
     message: result.faqHit ? '' : MESSAGES[result.confidence],
@@ -176,5 +199,8 @@ export async function ask(ctx: AskContext, call: AskCall): Promise<AskResponse> 
     ];
     res.trace = { ...result.trace, steps };
   }
+  // Optional AI plugin (a server-wide switch, off by default): a short answer citing the cards shown.
+  const summary = await summarizeAnswer(result, { channel: call.channel, question: q, confidence: res.confidence, faqHit: !!result.faqHit, cards: res.cards });
+  if (summary) res.summary = summary;
   return res;
 }

@@ -41,6 +41,14 @@ One line per decision: the choice, why, and what was rejected.
 - **Answers are cached only when all three answer models are loaded.** An answer made while the re-ranker was still loading was weaker and stayed cached until the documents changed.
 - **The crawler checks addresses at connect time** (a `lookup` hook on Node's http/https request) and decodes every IPv6 spelling of an IPv4 address (`::ffff:7f00:1`, NAT64, IPv4-compatible) before refusing private networks; every redirect hop is checked, robots.txt included. Found by the tests: `[::ffff:127.0.0.1]` used to get through.
 - **FAQ categories must belong to the FAQ's assistant** (dashboard and REST), checked on create and edit.
+- **Only 20 windows are cross-encoded per question**, picked by the question's rarer words (each leading passage keeps its best window). Eval, same code: all windows 81.3% at p50 283 ms; 20 windows 80.0% at p50 121 ms; 14 windows 78.8% at p50 104 ms.
+- **Windows are cross-encoded shortest first in batches of 8**, so each batch pads to similar lengths.
+- **The QA model reads only the first card's window.** Reading three tripled its time, for highlights only.
+- **Everyday phrasings are reworded before searching** ("get candle wax out of a costume" → "remove candle wax from a costume"). The visitor's wording is kept for display, "Did you mean" and the cache.
+- **A question that starts with a question word stands alone** (what, how, can, tell…). Only one- or two-word fragments and short questions with a pronoun are read as follow-ups.
+- **Spelling correction ignores inflection-only changes** ("costumes" is not changed to "costume").
+- **Busy mode.** Once 4 answers are already being worked out, further ones cross-encode 10 windows instead of 20, skip the QA highlights, and are not cached (`SUTRA_BUSY_AT`, `SUTRA_BUSY_WINDOWS`; 0 turns it off). Eval with the stored thresholds: 81.3% normally, 76.3% in busy mode. Load test (10 visitors asking back to back, cache off, straight to the API): 9.25 answers/s and p95 1625 ms without it, 14.22/s and p95 1095 ms with it.
+- **One API process with 4 inference threads; no pool.** Each extra inference process cost about 350 MB. A second worker thread crashed: onnxruntime-node 1.21's binding keeps process-wide state. Two child processes of 2 threads each gave 10.07 answers/s against 9.25, for 430 MB more, and aborted when stopped mid-load. 6 and 8 threads were slower (6.05/s and 4.41/s), because the efficiency cores hold up each parallel step.
 
 ## Front end
 - **Buttons are `type="button"` unless they submit.** The design-system `Button` defaults to it and every raw `<button>` carries it: the onboarding switch sat inside the name form and submitted it (found by the onboarding e2e test).
@@ -52,3 +60,4 @@ One line per decision: the choice, why, and what was rejected.
 - **Lighthouse is measured on the production build at the real address** (`next start` on port 4800): on another port the sample widget's origin check refused the page, so the landing page was measured without its widget.
 - **Load tests run with two switches**: `SUTRA_ANSWER_CACHE=off` (every request runs the whole pipeline) and `SUTRA_RATE_LIMITS=off` (one machine plays ten visitors; ignored when `NODE_ENV=production`). Numbers with the cache on are reported separately.
 - **Load tests use their own account and assistant** (`scripts/load.mjs` creates "Load test" with the library on first use; its random password stays in `.tmp/`): the sample workspace's numbers are real visitor questions and must stay that way.
+- **`/v1/ask` load tests go straight to the API (port 4801).** In production, nginx sends `/v1/` to the API without passing through Next. Through the Next dev server, the proxy added its own delays, and dropped requests while the machine was swapping.
