@@ -10,15 +10,15 @@
 # volume (MODELS_DIR=/models) on the first start, about 200 MB.
 
 FROM node:22-bookworm-slim AS base
-ENV NEXT_TELEMETRY_DISABLED=1 \
-    CI=1
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm install -g pnpm@9.15.9 && npm cache clean --force
 WORKDIR /app
 
 # 1. Packages, exactly as in the lockfile. Rebuilt only when a package.json or the lockfile changes.
 FROM base AS deps
-# onnxruntime-node: the CPU build only, without looking for CUDA.
-ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
+# CI: no prompts while installing and building. onnxruntime-node: the CPU build only, without CUDA.
+ENV CI=1 \
+    ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
