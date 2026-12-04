@@ -30,9 +30,11 @@ export function Resume({ unread, onResume }: { unread: boolean; onResume(): void
 }
 
 /**
- * The first screen, shown until the first question: the greeting, questions to start with, the collections, the
- * quick links and earlier questions. In the full-page chat it is a centred hero, and the collections and quick links
- * live in the rail beside it (unless the rail is folded into its drawer).
+ * The first screen, shown until the first question, made to fit above the box on a phone: the greeting, the shop's
+ * quick links with a way to a person beside them, three questions to start with, the topics as one sideways row of
+ * fabric chips, and earlier questions. In the full-page chat it is a centred hero, and the topics and quick links
+ * live in the rail beside it (unless the rail is folded into its drawer). Visitors read "topic"; the owner's
+ * dashboard calls the same thing a collection.
  */
 export function Welcome(p: {
   config: WidgetConfig;
@@ -45,29 +47,54 @@ export function Welcome(p: {
   category: CategoryRef | null;
   lead: Lead | null;
   unread: boolean;
+  contact: boolean;
   onAsk(q: string, via: 'suggestion' | 'button'): void;
   onCategory(c: CategoryRef | null): void;
   onQuick(b: QuickButton): void;
+  onHandoff(): void;
   onResume(): void;
 }) {
   const { config } = p;
+  // The header already shows the face in the bubble: the welcome carries it only as the full page's hero.
+  const starters = p.hero && p.rail ? p.chips : p.chips.slice(0, 3);
+  const quick = p.rail ? [] : config.quickButtons;
+  // A way to a person stays in sight, unless one of the owner's quick links already is one.
+  const person = !p.rail && p.contact && !p.lead && !quick.some((b) => b.action === 'handoff');
   return (
     <div class={`view welcome${p.hero ? ' hero' : ''}`}>
       <div class="wh">
-        <div class="avatar" aria-hidden="true">
-          {p.logo ? <img src={p.logo} alt="" /> : p.name.charAt(0).toUpperCase()}
-        </div>
+        {p.hero && (
+          <div class="avatar" aria-hidden="true">
+            {p.logo ? <img src={p.logo} alt="" /> : p.name.charAt(0).toUpperCase()}
+          </div>
+        )}
         <p class="greet">{config.appearance.welcome || `Hello! Ask me anything about ${p.name}.`}</p>
         <p class="greet-sub">Every answer shows where it came from.</p>
       </div>
       {p.lead && <Resume unread={p.unread} onResume={p.onResume} />}
-      {p.chips.length > 0 && (
+      {(quick.length > 0 || person) && (
+        <div class="qbs" role="group" aria-label="Quick links">
+          {quick.map((b) => (
+            <button key={b.id} type="button" class="qb" onClick={() => p.onQuick(b)}>
+              <Icon name={b.action === 'link' ? 'link' : b.action === 'handoff' ? 'person' : 'ask'} size={15} />
+              {b.label}
+            </button>
+          ))}
+          {person && (
+            <button type="button" class="qb qp" onClick={p.onHandoff}>
+              <Icon name="person" size={15} />
+              Talk to a person
+            </button>
+          )}
+        </div>
+      )}
+      {starters.length > 0 && (
         <>
           <p class="lbl" id="sutra-try">
             Try asking
           </p>
           <div class="starters" role="group" aria-labelledby="sutra-try">
-            {p.chips.map((q, i) => (
+            {starters.map((q, i) => (
               <button key={q} type="button" class="starter" style={`--i:${i}`} onClick={() => p.onAsk(q, 'suggestion')}>
                 <Icon name="ask" size={16} />
                 <span>{q}</span>
@@ -80,38 +107,19 @@ export function Welcome(p: {
       {!p.rail && config.categories.length > 0 && (
         <>
           <p class="lbl" id="sutra-cats">
-            Search one collection
+            Ask about one topic
           </p>
-          <div class="swatches" role="group" aria-labelledby="sutra-cats">
+          <div class="tops" role="group" aria-labelledby="sutra-cats">
             {config.categories.map((c) => {
               const on = p.category?.id === c.id;
               return (
-                <button key={c.id} type="button" class="swatch" aria-pressed={on} onClick={() => p.onCategory(on ? null : c)}>
-                  <span class="cloth" style={{ background: swatchBackground(c.swatch) }} aria-hidden="true" />
-                  <span class="nm">{c.name}</span>
-                  {on && (
-                    <span class="tick" aria-hidden="true">
-                      <Icon name="check" size={13} />
-                    </span>
-                  )}
+                <button key={c.id} type="button" class="top" aria-pressed={on} onClick={() => p.onCategory(on ? null : c)}>
+                  <span class="dot" style={{ background: swatchBackground(c.swatch) }} aria-hidden="true" />
+                  {c.name}
+                  {on && <Icon name="check" size={13} />}
                 </button>
               );
             })}
-          </div>
-        </>
-      )}
-      {!p.rail && config.quickButtons.length > 0 && (
-        <>
-          <p class="lbl" id="sutra-quick">
-            Quick links
-          </p>
-          <div class="qbs" role="group" aria-labelledby="sutra-quick">
-            {config.quickButtons.map((b) => (
-              <button key={b.id} type="button" class="qb" onClick={() => p.onQuick(b)}>
-                <Icon name={b.action === 'link' ? 'link' : b.action === 'handoff' ? 'person' : 'ask'} size={15} />
-                {b.label}
-              </button>
-            ))}
           </div>
         </>
       )}

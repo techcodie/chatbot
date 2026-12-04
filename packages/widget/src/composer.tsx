@@ -12,7 +12,7 @@ export interface VoiceUi {
 }
 
 /**
- * "All collections": the collections as a small listbox over the box, so they stay in reach once the welcome's
+ * "All topics": the collections (topics, to visitors) as a small listbox over the box, so they stay in reach once the welcome's
  * swatches have scrolled away. Arrow keys, Home and End move, Enter picks, Escape closes; focus returns to the chip.
  */
 function Picker({ items, onPick }: { items: CategoryRef[]; onPick(c: CategoryRef): void }) {
@@ -58,11 +58,11 @@ function Picker({ items, onPick }: { items: CategoryRef[]; onPick(c: CategoryRef
         }}
       >
         <Icon name="search" size={13} />
-        <span>All collections</span>
+        <span>All topics</span>
         <Icon name="chev" size={13} />
       </button>
       {open && (
-        <ul class="pop" role="listbox" tabIndex={-1} ref={list} aria-label="Search one collection" aria-activedescendant={`sutra-c${at}`} onKeyDown={onKey} onBlur={() => setOpen(false)}>
+        <ul class="pop" role="listbox" tabIndex={-1} ref={list} aria-label="Ask about one topic" aria-activedescendant={`sutra-c${at}`} onKeyDown={onKey} onBlur={() => setOpen(false)}>
           {items.map((c, i) => (
             <li key={c.id} id={`sutra-c${i}`} role="option" aria-selected={i === at} onMouseDown={(e) => e.preventDefault()} onClick={() => close(c)}>
               <span class="dot" style={{ background: swatchBackground(c.swatch) }} aria-hidden="true" />

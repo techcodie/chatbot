@@ -1039,9 +1039,11 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             category={category}
             lead={lead}
             unread={unread}
+            contact={contact}
             onAsk={(q, via) => ask(q, via)}
             onCategory={pickCategory}
             onQuick={onQuick}
+            onHandoff={() => startHandoff(null)}
             onResume={() => go({ name: 'person' })}
           />
         ) : (
