@@ -1,5 +1,6 @@
 import { swatchBackground, type AnswerCard, type CardKind, type ContactData, type TableData } from '@sutra/shared';
 import { useEffect, useState } from 'preact/hooks';
+import { noticeHeading } from './availability';
 import { Icon } from './icons';
 import { canSpeak } from './speak';
 import type { Speaking, Turn, TurnActions } from './state';
@@ -459,7 +460,7 @@ export function TurnView({
             <div class="none">
               <h3 class="nh">
                 <Icon name="spool" size={20} />
-                Not answering new questions right now
+                {noticeHeading(res.availability === 'paused' ? 'paused' : 'limited', res.suggestions.length > 0)}
               </h3>
               <p>{res.message}</p>
               <div class="row">

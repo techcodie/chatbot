@@ -1,7 +1,7 @@
 import { LAUNCHER_STYLES, PATTERNS, STORAGE_NS, type AnswerCard, type Appearance, type AskVia, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Api, ApiError, type LeadMessage, type TranscriptMessage } from './api';
-import { composerShown, currentAvailability, leadForm, micAllowed, noticeText, type WidgetAvailability } from './availability';
+import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText, type WidgetAvailability } from './availability';
 import type { Boot } from './boot';
 import { TurnView } from './cards';
 import { dropChat, forgetAsked, keepChat, readChats, readTurns, type Chat } from './chats';
@@ -1007,6 +1007,11 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       ? 'Ask by voice. Your browser may send the audio to its speech service to turn it into text.'
       : 'Ask by voice. Your speech is turned into text on our server and not kept.';
 
+  // A reply that already said it is not answering carries the notice and its button: the thread does not repeat it.
+  const toldInThread = turns.some((t) => !!t.res && (t.res.availability === 'limited' || t.res.availability === 'paused') && t.res.cards.length === 0);
+  const threadNotice = notice && !toldInThread && turns[turns.length - 1]?.status !== 'loading' ? notice : null;
+  const noticeHead = noticeHeading(mode, (config?.suggestions.length ?? 0) > 0);
+
   let content;
   if (!config) {
     content = failed ? (
@@ -1097,7 +1102,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           onBack={() => undefined}
           variant="question"
           canGoBack={false}
-          notice={notice ? { who: { name, logo }, text: notice } : null}
+          notice={notice ? { who: { name, logo }, text: notice, heading: noticeHead } : null}
         />
       </>
     );
@@ -1118,6 +1123,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             unread={unread}
             contact={contact}
             notice={notice}
+            noticeHeading={noticeHead}
             onAsk={(q, via) => ask(q, via)}
             onCategory={pickCategory}
             onQuick={onQuick}
@@ -1126,10 +1132,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             {...(asking ? { onLeaveQuestion: () => leaveQuestion(null) } : {})}
           />
         ) : (
-          <>
-            {lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />}
-            {notice && <Notice who={{ name, logo }} text={notice} onLeave={asking ? () => leaveQuestion(null) : undefined} />}
-          </>
+          lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />
         )}
         {turns.length > 0 && (
           <div class="thread">
@@ -1148,6 +1151,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
                 on={actions}
               />
             ))}
+            {/* A chat whose replies came before the plan ran out: the notice is the newest message, said once. */}
+            {threadNotice && <Notice heading={noticeHead} text={threadNotice} onLeave={asking ? () => leaveQuestion(null) : undefined} />}
           </div>
         )}
       </>
@@ -1335,7 +1340,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             micRef={micRef}
             levelRef={levelRef}
             footer="Answers come only from our documents."
-            onPerson={contact && !railShown && turns.length > 0 && view.name === 'chat' ? () => startHandoff(null) : null}
+            onPerson={contact && !notice && !railShown && turns.length > 0 && view.name === 'chat' ? () => startHandoff(null) : null}
             personLabel={personLabel}
             toast={toastEl}
             onJump={

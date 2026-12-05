@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composerShown, currentAvailability, leadForm, micAllowed, noticeText } from '../src/availability';
+import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText } from '../src/availability';
 
 describe('widget availability', () => {
   it('lets the latest reply win over the config, and treats nothing as open', () => {
@@ -34,5 +34,12 @@ describe('widget availability', () => {
     const paused = 'This assistant is not answering questions at the moment. Leave your question and the team will get back to you.';
     expect(noticeText('paused', true)).toBe(paused);
     expect(noticeText('paused', false)).toBe(paused);
+  });
+
+  it('heads the notice with the state itself, never "new questions" while paused', () => {
+    expect(noticeHeading('paused', true)).toBe('Paused for now');
+    expect(noticeHeading('paused', false)).toBe('Paused for now');
+    expect(noticeHeading('limited', true)).toBe('Answering common questions only');
+    expect(noticeHeading('limited', false)).toBe('Taking messages for now');
   });
 });

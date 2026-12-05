@@ -36,3 +36,9 @@ export function noticeText(a: WidgetAvailability, hasFaqs: boolean): string | nu
   if (a === 'limited') return hasFaqs ? LIMITED_NOTICE_FAQS : LIMITED_NOTICE;
   return null;
 }
+
+/** The notice's heading: short, and true to the state (a paused assistant answers nothing, not only new questions). */
+export function noticeHeading(a: WidgetAvailability, hasFaqs: boolean): string {
+  if (a === 'paused') return 'Paused for now';
+  return hasFaqs ? 'Answering common questions only' : 'Taking messages for now';
+}

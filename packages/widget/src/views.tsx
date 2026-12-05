@@ -35,15 +35,15 @@ export function Resume({ unread, onResume }: { unread: boolean; onResume(): void
  * While the assistant is taking messages or paused, it says so itself in the card its answers use: under its face and
  * name when it speaks in the thread, under the greeting in the welcome, with the way to leave a question right there.
  */
-export function Notice({ who, text, onLeave }: { who?: Who | undefined; text: string; onLeave?: (() => void) | undefined }) {
+export function Notice({ who, heading, text, onLeave }: { who?: Who | undefined; heading: string; text: string; onLeave?: (() => void) | undefined }) {
   return (
     <div class="notice">
       {who && <Byline who={who} />}
       <div class="none">
-        <p class="nh">
+        <h3 class="nh">
           <Icon name="spool" size={20} />
-          Not answering new questions right now
-        </p>
+          {heading}
+        </h3>
         <p>{text}</p>
         {onLeave && (
           <div class="row">
@@ -84,6 +84,7 @@ export function Welcome(p: {
   onResume(): void;
   /** Shown while the assistant is taking messages: the chips below are common questions it still answers. */
   notice?: string | null;
+  noticeHeading?: string;
   /** While taking messages: the notice promises the visitor can leave their question, so this button does it. */
   onLeaveQuestion?: () => void;
 }) {
@@ -94,6 +95,22 @@ export function Welcome(p: {
   // A way to a person stays in sight, unless one of the owner's quick links already is one, or the notice offers to
   // leave a question.
   const person = !p.rail && p.contact && !p.lead && !p.onLeaveQuestion && !quick.some((b) => b.action === 'handoff');
+  const startersEl = starters.length > 0 && (
+    <>
+      <p class="lbl" id="sutra-try">
+        {p.notice ? 'Common questions' : 'Try asking'}
+      </p>
+      <div class="starters" role="group" aria-labelledby="sutra-try">
+        {starters.map((q, i) => (
+          <button key={q} type="button" class="starter" style={`--i:${i}`} onClick={() => p.onAsk(q, 'suggestion')}>
+            <Icon name="ask" size={16} />
+            <span>{q}</span>
+            <Icon name="next" size={15} />
+          </button>
+        ))}
+      </div>
+    </>
+  );
   return (
     <div class={`view welcome${p.hero ? ' hero' : ''}`}>
       <div class="wh">
@@ -106,7 +123,8 @@ export function Welcome(p: {
         <p class="greet-sub">Every answer shows where it came from.</p>
       </div>
       {p.lead && <Resume unread={p.unread} onResume={p.onResume} />}
-      {p.notice && <Notice text={p.notice} onLeave={p.onLeaveQuestion} />}
+      {p.notice && <Notice heading={p.noticeHeading ?? ''} text={p.notice} onLeave={p.onLeaveQuestion} />}
+      {p.notice && startersEl}
       {(quick.length > 0 || person) && (
         <div class="qbs" role="group" aria-label="Quick links">
           {quick.map((b) => (
@@ -123,22 +141,7 @@ export function Welcome(p: {
           )}
         </div>
       )}
-      {starters.length > 0 && (
-        <>
-          <p class="lbl" id="sutra-try">
-            Try asking
-          </p>
-          <div class="starters" role="group" aria-labelledby="sutra-try">
-            {starters.map((q, i) => (
-              <button key={q} type="button" class="starter" style={`--i:${i}`} onClick={() => p.onAsk(q, 'suggestion')}>
-                <Icon name="ask" size={16} />
-                <span>{q}</span>
-                <Icon name="next" size={15} />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      {!p.notice && startersEl}
       {!p.rail && config.categories.length > 0 && (
         <>
           <p class="lbl" id="sutra-cats">
@@ -396,7 +399,7 @@ export function HandoffView(p: {
   variant?: 'person' | 'question';
   canGoBack?: boolean;
   /** While paused the form is the whole chat: the assistant's notice opens it, under its face and name. */
-  notice?: { who: Who; text: string } | null;
+  notice?: { who: Who; heading: string; text: string } | null;
 }) {
   const asking = p.variant === 'question';
   const [f, setF] = useState<LeadForm>({ name: '', email: '', phone: '', message: p.message, consent: false });
@@ -431,9 +434,9 @@ export function HandoffView(p: {
           <Icon name="back" size={16} /> Back
         </button>
       )}
-      {p.notice && <Notice who={p.notice.who} text={p.notice.text} />}
+      {p.notice && <Notice who={p.notice.who} heading={p.notice.heading} text={p.notice.text} />}
       <h3 class="intro">{asking ? 'Leave your question' : 'Talk to a person'}</h3>
-      <p class="greet-sub">{p.prompt || `Leave your details and someone from ${p.name} will reply here, usually within a day.`}</p>
+      {!p.notice && <p class="greet-sub">{p.prompt || `Leave your details and someone from ${p.name} will reply here, usually within a day.`}</p>}
       <label for="sutra-n">Your name</label>
       <input id="sutra-n" ref={first} type="text" autoComplete="name" maxLength={80} value={f.name} onInput={set('name')} required />
       <div class="two">
