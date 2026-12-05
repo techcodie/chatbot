@@ -64,7 +64,9 @@ function DesktopBrowser({ address, crop, children }: { address: string; crop: bo
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const scale = crop ? 1 : Math.min(1, (avail - 2) / W);
+  // Too narrow to hold the open chat at its real size (the panel and its margin): scale the page as for the closed view.
+  const real = crop && avail >= 440;
+  const scale = real ? 1 : Math.min(1, (avail - 2) / W);
   const width = Math.min(avail, W * scale + 2);
   return (
     <div ref={ref} className="w-full">
