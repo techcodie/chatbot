@@ -2,8 +2,9 @@ import { ArrowRight, BookOpenText, FileSearch, Mic, MessageSquareHeart, ShieldCh
 import Link from 'next/link';
 import Script from 'next/script';
 import { PRODUCT_NAME } from '@sutra/shared';
-import { Logo, ThemeToggle } from '@/components/brand';
 import { CopySnippet } from '@/components/copy-snippet';
+import { SiteFooter, SiteHeader } from '@/components/site-header';
+import { getBillingMode } from '@/lib/billing-public';
 
 const PUBLIC_URL = (process.env.PUBLIC_URL ?? 'http://localhost:4800').replace(/\/$/, '');
 const DEMO_KEY = 'pk_live_costumeatelier0demo';
@@ -33,30 +34,14 @@ const FEATURES = [
   { icon: ShieldCheck, title: 'No AI key, ever', text: 'Free models on our own server. Your customers need nothing.' },
 ];
 
-export default function Landing() {
+/** Renders on each request: the Pricing link follows the API's billing mode (cached in the process for 60 s). */
+export const dynamic = 'force-dynamic';
+
+export default async function Landing() {
+  const mode = await getBillingMode();
   return (
     <div className="woven min-h-dvh">
-      <header className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 sm:px-6">
-        <Logo />
-        <nav className="flex items-center gap-1 text-sm" aria-label="Main">
-          <a href="#how" className="hidden rounded-lg px-3 py-2 text-muted hover:text-text md:inline">
-            How it works
-          </a>
-          <a href="/docs" className="hidden rounded-lg px-3 py-2 text-muted hover:text-text md:inline">
-            API
-          </a>
-          <Link href="/design" className="hidden rounded-lg px-3 py-2 text-muted hover:text-text md:inline">
-            Design
-          </Link>
-          <ThemeToggle />
-          <Link href="/login" className="rounded-lg px-3 py-2 font-semibold text-text hover:bg-surface-2">
-            Sign in
-          </Link>
-          <Link href="/signup" className="hidden rounded-lg bg-accent px-4 py-2 font-semibold text-on-accent hover:brightness-110 sm:inline-flex">
-            Start free
-          </Link>
-        </nav>
-      </header>
+      <SiteHeader showPricing={mode !== 'off'} />
 
       <main>
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-5 pb-16 pt-8 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:gap-12 lg:pt-14">
@@ -133,15 +118,7 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-5 py-8 text-sm text-faint sm:flex-row sm:items-center sm:px-6">
-          <Logo size={24} />
-          <p>Answers come only from your documents. Built-in library: public-domain books from Project Gutenberg.</p>
-          <a href={`http://localhost:4802`} className="font-semibold text-muted hover:text-text">
-            See it on a demo shop →
-          </a>
-        </div>
-      </footer>
+      <SiteFooter />
 
       <Script src="/widget.js" data-bot={DEMO_KEY} data-mode="inline" data-target="#sutra-hero" data-ask="How should I store a velvet costume?" strategy="afterInteractive" />
     </div>

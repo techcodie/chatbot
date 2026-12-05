@@ -36,7 +36,8 @@ export function Modal({ open, onClose, title, description, children, footer, wid
             </button>
           </div>
           <div className="overflow-y-auto px-6 py-5">{children}</div>
-          {footer && <div className="flex justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
+          {/* Wraps on narrow screens, so a long label never pushes the safe choice out of the dialog. */}
+          {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-6 py-4">{footer}</div>}
         </div>
       )}
     </dialog>
@@ -102,15 +103,29 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
   );
 }
 
-/** Segmented control for small choices (theme, device). `describedBy` names the hint that explains the choice. */
+/** Segmented control for small choices (theme, device). `describedBy` names the hint that explains the choice. It
+ *  follows the radio group pattern: one tab stop, arrow keys (wrapping), Home and End move the choice and the focus. */
 export function Segmented<T extends string>({ options, value, onChange, label, describedBy }: { options: { id: T; label: ReactNode; icon?: ReactNode }[]; value: T; onChange: (v: T) => void; label: string; describedBy?: string }) {
+  const group = useRef<HTMLDivElement>(null);
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const i = options.findIndex((o) => o.id === value);
+    const last = options.length - 1;
+    const keys: Record<string, number> = { ArrowRight: i >= last ? 0 : i + 1, ArrowDown: i >= last ? 0 : i + 1, ArrowLeft: i <= 0 ? last : i - 1, ArrowUp: i <= 0 ? last : i - 1, Home: 0, End: last };
+    const to = keys[e.key];
+    const next = to === undefined ? undefined : options[to];
+    if (to === undefined || !next) return;
+    e.preventDefault();
+    onChange(next.id);
+    group.current?.querySelectorAll<HTMLButtonElement>('[role="radio"]')[to]?.focus();
+  };
   return (
-    <div role="radiogroup" aria-label={label} aria-describedby={describedBy} className="inline-flex rounded-lg border border-line-strong bg-elev p-0.5">
+    <div ref={group} role="radiogroup" aria-label={label} aria-describedby={describedBy} onKeyDown={onKeyDown} className="inline-flex rounded-lg border border-line-strong bg-elev p-0.5">
       {options.map((o) => (
         <button type="button"
           key={o.id}
           role="radio"
           aria-checked={value === o.id}
+          tabIndex={value === o.id ? 0 : -1}
           onClick={() => onChange(o.id)}
           className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${value === o.id ? 'bg-surface-2 text-text shadow-sm' : 'text-faint hover:text-text'}`}
         >
