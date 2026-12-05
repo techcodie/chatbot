@@ -2,6 +2,7 @@ import { swatchBackground, type AnswerCard, type CategoryRef, type QuickButton, 
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, type Api, type LeadMessage, type SourceData } from './api';
+import { Byline, type Who } from './cards';
 import { Icon } from './icons';
 import type { Lead, SavedAnswer } from './state';
 import { safeHttpUrl, sourceLabel, sourceTrouble, timeAgo } from './util';
@@ -13,7 +14,8 @@ export function errorText(err: unknown): string {
 
 // ------------------------------------------------------------------------------------ welcome
 
-/** The way back to the team chat: in the welcome, and above the thread once a conversation has started. */
+/** The way back to the team chat, the only place to read the owner's replies: in the welcome, above the thread once a
+ *  conversation has started, and over the form while the assistant is paused. */
 export function Resume({ unread, onResume }: { unread: boolean; onResume(): void }) {
   return (
     <button type="button" class="resume" onClick={onResume}>
@@ -30,11 +32,38 @@ export function Resume({ unread, onResume }: { unread: boolean; onResume(): void
 }
 
 /**
+ * While the assistant is taking messages or paused, it says so itself in the card its answers use: under its face and
+ * name when it speaks in the thread, under the greeting in the welcome, with the way to leave a question right there.
+ */
+export function Notice({ who, text, onLeave }: { who?: Who | undefined; text: string; onLeave?: (() => void) | undefined }) {
+  return (
+    <div class="notice">
+      {who && <Byline who={who} />}
+      <div class="none">
+        <p class="nh">
+          <Icon name="spool" size={20} />
+          Not answering new questions right now
+        </p>
+        <p>{text}</p>
+        {onLeave && (
+          <div class="row">
+            <button type="button" class="btn pri" onClick={onLeave}>
+              <Icon name="person" size={16} /> Leave your question
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * The first screen, shown until the first question, made to fit above the box on a phone: the greeting, the shop's
  * quick links with a way to a person beside them, three questions to start with, the topics as one sideways row of
  * fabric chips, and earlier questions. In the full-page chat it is a centred hero, and the topics and quick links
  * live in the rail beside it (unless the rail is folded into its drawer). Visitors read "topic"; the owner's
- * dashboard calls the same thing a collection.
+ * dashboard calls the same thing a collection. While the assistant is taking messages, its notice sits under the
+ * greeting, and the questions to start with are ones it still answers.
  */
 export function Welcome(p: {
   config: WidgetConfig;
@@ -53,13 +82,18 @@ export function Welcome(p: {
   onQuick(b: QuickButton): void;
   onHandoff(): void;
   onResume(): void;
+  /** Shown while the assistant is taking messages: the chips below are common questions it still answers. */
+  notice?: string | null;
+  /** While taking messages: the notice promises the visitor can leave their question, so this button does it. */
+  onLeaveQuestion?: () => void;
 }) {
   const { config } = p;
   // The header already shows the face in the bubble: the welcome carries it only as the full page's hero.
   const starters = p.hero && p.rail ? p.chips : p.chips.slice(0, 3);
   const quick = p.rail ? [] : config.quickButtons;
-  // A way to a person stays in sight, unless one of the owner's quick links already is one.
-  const person = !p.rail && p.contact && !p.lead && !quick.some((b) => b.action === 'handoff');
+  // A way to a person stays in sight, unless one of the owner's quick links already is one, or the notice offers to
+  // leave a question.
+  const person = !p.rail && p.contact && !p.lead && !p.onLeaveQuestion && !quick.some((b) => b.action === 'handoff');
   return (
     <div class={`view welcome${p.hero ? ' hero' : ''}`}>
       <div class="wh">
@@ -72,6 +106,7 @@ export function Welcome(p: {
         <p class="greet-sub">Every answer shows where it came from.</p>
       </div>
       {p.lead && <Resume unread={p.unread} onResume={p.onResume} />}
+      {p.notice && <Notice text={p.notice} onLeave={p.onLeaveQuestion} />}
       {(quick.length > 0 || person) && (
         <div class="qbs" role="group" aria-label="Quick links">
           {quick.map((b) => (
@@ -350,7 +385,20 @@ export interface LeadForm {
   consent: boolean;
 }
 
-export function HandoffView(p: { name: string; prompt: string; message: string; onSubmit(f: LeadForm): Promise<void>; onBack(): void }) {
+/** variant 'question': "Leave your question", while the assistant is paused or taking messages. canGoBack is false
+ *  when paused, because there is no chat to go back to. */
+export function HandoffView(p: {
+  name: string;
+  prompt: string;
+  message: string;
+  onSubmit(f: LeadForm): Promise<void>;
+  onBack(): void;
+  variant?: 'person' | 'question';
+  canGoBack?: boolean;
+  /** While paused the form is the whole chat: the assistant's notice opens it, under its face and name. */
+  notice?: { who: Who; text: string } | null;
+}) {
+  const asking = p.variant === 'question';
   const [f, setF] = useState<LeadForm>({ name: '', email: '', phone: '', message: p.message, consent: false });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -366,6 +414,7 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
     if (!f.email.trim() && !f.phone.trim()) return setErr('Leave an email or a phone number so we can reply.');
     if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) return setErr('That email address does not look right.');
     if (!f.consent) return setErr('Please tick the box so we may contact you.');
+    if (asking && !f.message.trim()) return setErr('Please write your question.');
     setErr(null);
     setBusy(true);
     try {
@@ -377,10 +426,13 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
   };
   return (
     <form class="view form" onSubmit={submit} noValidate>
-      <button type="button" class="back" onClick={p.onBack}>
-        <Icon name="back" size={16} /> Back
-      </button>
-      <h3 class="intro">Talk to a person</h3>
+      {p.canGoBack !== false && (
+        <button type="button" class="back" onClick={p.onBack}>
+          <Icon name="back" size={16} /> Back
+        </button>
+      )}
+      {p.notice && <Notice who={p.notice.who} text={p.notice.text} />}
+      <h3 class="intro">{asking ? 'Leave your question' : 'Talk to a person'}</h3>
       <p class="greet-sub">{p.prompt || `Leave your details and someone from ${p.name} will reply here, usually within a day.`}</p>
       <label for="sutra-n">Your name</label>
       <input id="sutra-n" ref={first} type="text" autoComplete="name" maxLength={80} value={f.name} onInput={set('name')} required />
@@ -395,8 +447,8 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
         </div>
       </div>
       <p class="hint">Email or phone: one is enough.</p>
-      <label for="sutra-m">How can we help?</label>
-      <textarea id="sutra-m" maxLength={2000} value={f.message} onInput={set('message')} />
+      <label for="sutra-m">{asking ? 'Your question' : 'How can we help?'}</label>
+      <textarea id="sutra-m" maxLength={asking ? 500 : 2000} value={f.message} onInput={set('message')} required={asking} />
       <label class="consent">
         <input type="checkbox" checked={f.consent} onChange={set('consent')} />
         <span>You may contact me about this question. My details are used only to reply.</span>
@@ -408,7 +460,7 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
       )}
       <div class="go">
         <button type="submit" class="btn pri wide" disabled={busy}>
-          {busy ? 'Sending…' : 'Send to the team'}
+          {busy ? 'Sending…' : asking ? 'Send your question' : 'Send to the team'}
         </button>
       </div>
     </form>
@@ -563,6 +615,8 @@ export function Menu(p: {
   onHandoff(): void;
   onRestart(): void;
   menuRef: RefObject<HTMLDivElement>;
+  /** "Leave your question" while the assistant is paused or taking messages. */
+  handoffLabel?: string;
 }) {
   useEffect(() => {
     p.menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
@@ -595,7 +649,7 @@ export function Menu(p: {
       </button>
       {p.contact && (
         <button type="button" class="mi" role="menuitem" onClick={p.onHandoff}>
-          <Icon name="person" size={17} /> Talk to a person
+          <Icon name="person" size={17} /> {p.handoffLabel ?? 'Talk to a person'}
         </button>
       )}
       <button type="button" class="mi" role="menuitem" disabled={!p.hasTurns} onClick={p.onRestart}>

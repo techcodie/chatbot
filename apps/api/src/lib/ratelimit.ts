@@ -50,4 +50,16 @@ export const limits = {
   suggest: new RateLimiter(240, 60),
   /** "Match my website", per workspace: each scan fetches a page, its stylesheets and an icon from the web. */
   brandScan: new RateLimiter(6, 6),
+  /** Per workspace: each export reads every row of the workspace. */
+  exportData: new RateLimiter(2, 2),
+  /** Per workspace (plans and billing, stage 2). */
+  billingCheckout: new RateLimiter(1, 5),
+  /** Its own bucket: a few failed checkouts must never stop the owner cancelling. */
+  billingCancel: new RateLimiter(1, 5),
+  billingRequest: new RateLimiter(1, 3),
+  /** Per workspace, billing modes only: playground answers are never counted, so they are limited instead. */
+  playground: new RateLimiter(20, 20),
+  /** Billing modes only: "not helpful" can take an answer off the month, so votes are rate-limited. */
+  feedbackPerIp: new RateLimiter(30, 10),
+  feedbackPerBot: new RateLimiter(120, 40),
 };

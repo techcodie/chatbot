@@ -4,7 +4,8 @@ import type { VoiceLang } from '@sutra/shared';
 import { Activity, ExternalLink, ShieldAlert } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { PageHeader } from '@/components/dashboard/shell';
-import { Button } from '@/components/ui/button';
+import { UsageBar } from '@/components/dashboard/usage-bar';
+import { Button, LinkButton } from '@/components/ui/button';
 import { Badge, Card, CardHeader } from '@/components/ui/card';
 import { StorageMeter } from '@/components/ui/charts';
 import { Skeleton, SkeletonRows } from '@/components/ui/empty';
@@ -131,6 +132,7 @@ function VoiceSection() {
   const save = useBotSettingsSaver();
   const [v, setV] = useState(bot.settings.voice);
   const [saving, setSaving] = useState(false);
+  const serverSpeech = useServerSpeech();
   useEffect(() => setV(bot.settings.voice), [bot.settings.voice]);
   const changed = JSON.stringify(v) !== JSON.stringify(bot.settings.voice);
   return (
@@ -157,9 +159,27 @@ function VoiceSection() {
           )}
         </Field>
         <Switch checked={v.handsFree} onChange={(handsFree) => setV({ ...v, handsFree })} label="Hands-free conversation" description="After an answer is read aloud, the microphone opens again for the next question." />
+        <div>
+          <Switch
+            checked={(v.engine ?? 'auto') === 'server'}
+            onChange={(on) => setV({ ...v, engine: on ? 'server' : 'auto' })}
+            label="Keep voice on this server"
+            description="Browser speech may send visitors' audio, and the answers it reads aloud, to the browser maker's service. With this on, the microphone uses this server, and answers are read aloud only with voices on the visitor's own device."
+          />
+          {v.engine === 'server' && !serverSpeech && (
+            <p className="mt-2 text-xs text-faint">Server speech is switched off on this server, so the microphone is hidden while this is on.</p>
+          )}
+        </div>
       </div>
     </Section>
   );
+}
+
+/** "Keep voice on this server" hides the microphone when the server's own speech model is off or failed. */
+function useServerSpeech(): boolean {
+  const sys = useQuery({ queryKey: ['system'], queryFn: () => api<SystemInfo>('/api/system'), refetchInterval: 15_000 });
+  const stt = sys.data?.models.find((m) => m.job === 'stt');
+  return !stt || (stt.state !== 'off' && stt.state !== 'failed');
 }
 
 function ContactSection() {
@@ -249,11 +269,38 @@ function StorageSection() {
               { label: 'Search data', value: s.data.search, slot: 3, hint: 'Word and meaning indexes' },
             ]}
           />
+          {s.data.plan && (
+            <div className="mt-5 grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
+              <UsageBar
+                label="Your plan's file storage"
+                used={s.data.plan.storageUsed}
+                limit={s.data.plan.storageLimit}
+                text={`File storage: ${formatBytes(s.data.plan.storageUsed)} of ${formatBytes(s.data.plan.storageLimit)}`}
+              />
+              <UsageBar
+                label="Your plan's text pages"
+                used={s.data.plan.pagesUsed}
+                limit={s.data.plan.pagesLimit}
+                text={`Text pages: ${s.data.plan.pagesUsed.toLocaleString('en-IN')} of ${s.data.plan.pagesLimit.toLocaleString('en-IN')}`}
+              />
+            </div>
+          )}
           <p className="mt-4 rounded-lg bg-surface-2 px-3 py-2 text-xs text-muted">
             {s.data.documents} document{s.data.documents === 1 ? '' : 's'} in this workspace. The built-in library ({formatBytes(s.data.library.files + s.data.library.text + s.data.library.search)}) is stored once for everyone and is not counted here.
           </p>
         </>
       )}
+    </Section>
+  );
+}
+
+/** The owner's data as one file. A plain link, so the browser streams the download. */
+function ExportSection() {
+  return (
+    <Section title="Export your data" description="Your FAQs, leads, questions and the list of your documents, as one file. It works at any time, also while your workspace is paused.">
+      <LinkButton href="/api/export" download variant="secondary">
+        Download export
+      </LinkButton>
     </Section>
   );
 }
@@ -365,6 +412,7 @@ export default function SettingsPage() {
         </div>
         <SynonymsSection />
         <StorageSection />
+        <ExportSection />
         <SystemSection />
       </div>
     </div>

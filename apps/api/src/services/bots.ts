@@ -1,4 +1,4 @@
-import type { Sql } from '@sutra/db';
+import type { AnySql, Sql } from '@sutra/db';
 import { contentWords, headingQuestion } from '@sutra/engine';
 import {
   CORNER_STYLES,
@@ -13,7 +13,9 @@ import {
   swatchById,
   THEME_PRESETS,
   type Appearance,
+  type Availability,
   type QuickButton,
+  type VoiceEngineSetting,
   type VoiceLang,
   type WidgetConfig,
 } from '@sutra/shared';
@@ -21,7 +23,7 @@ import { newPublishableKey } from '../lib/security';
 
 export interface BotSettings {
   appearance: Appearance;
-  voice: { lang: VoiceLang; handsFree: boolean; enabled: boolean };
+  voice: { lang: VoiceLang; handsFree: boolean; enabled: boolean; engine: VoiceEngineSetting };
   contact: { enabled: boolean; prompt: string; notifyEmail: string };
   quickButtons: QuickButton[];
   suggestions: string[];
@@ -50,7 +52,7 @@ export function defaultSettings(name: string): BotSettings {
       pattern: 'weave',
       header: 'plain',
     },
-    voice: { lang: 'en-IN', handsFree: true, enabled: true },
+    voice: { lang: 'en-IN', handsFree: true, enabled: true, engine: 'auto' },
     contact: { enabled: true, prompt: 'Leave your details and we will get back to you.', notifyEmail: '' },
     quickButtons: [],
     suggestions: [],
@@ -113,7 +115,8 @@ function slugify(name: string): string {
   );
 }
 
-export async function createBot(sql: Sql, workspaceId: string, name: string, allowedDomains: string[] = []): Promise<{ id: string; slug: string; publishableKey: string }> {
+/** Takes AnySql so POST /api/bots can insert inside the transaction that holds the assistants lock. */
+export async function createBot(sql: AnySql, workspaceId: string, name: string, allowedDomains: string[] = []): Promise<{ id: string; slug: string; publishableKey: string }> {
   const base = slugify(name);
   for (let attempt = 0; attempt < 5; attempt++) {
     const slug = attempt === 0 ? base : `${base}-${Math.random().toString(36).slice(2, 6)}`;
@@ -149,7 +152,9 @@ export async function autoSuggestions(sql: Sql, botId: string, own: string[], li
 }
 
 /** Everything the widget needs to draw itself; contains nothing secret. */
-export async function widgetConfig(sql: Sql, bot: { id: string; name: string; settings: unknown }, sttFallback: boolean): Promise<WidgetConfig> {
+/** `availability` only when the server runs plans: while taking messages, the chips are FAQ questions (the only
+ *  questions answered then). */
+export async function widgetConfig(sql: Sql, bot: { id: string; name: string; settings: unknown }, sttFallback: boolean, availability?: Availability): Promise<WidgetConfig> {
   const s = readSettings(bot.name, bot.settings);
   const cats = await sql<{ id: string; name: string; swatch: string }[]>`
     SELECT c.id, c.name, c.swatch FROM categories c
@@ -164,10 +169,11 @@ export async function widgetConfig(sql: Sql, bot: { id: string; name: string; se
     appearance: s.appearance,
     voice: s.voice,
     categories: cats.map((c) => ({ id: c.id, name: c.name, swatch: swatchById(c.swatch).id })),
-    suggestions: await autoSuggestions(sql, bot.id, s.suggestions),
+    suggestions: availability === 'limited' ? faqs.slice(0, 4).map((f) => f.question) : await autoSuggestions(sql, bot.id, s.suggestions),
     quickButtons: s.quickButtons,
     contact: { enabled: s.contact.enabled, prompt: s.contact.prompt },
     faqHints: faqs.map((f) => ({ q: f.question, k: [...new Set(contentWords(f.question))].slice(0, 8) })),
     sttFallback,
+    ...(availability !== undefined ? { availability } : {}),
   };
 }

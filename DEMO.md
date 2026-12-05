@@ -118,6 +118,22 @@ Sign up at http://localhost:4800/signup. The welcome wizard asks for a name, tak
 
 ---
 
+## 4. Plans and billing (when switched on)
+
+Plans and billing are off by default, so steps 1 to 3 never show them. To see them:
+
+1. **Switch on manual mode.** In `.env`, set `BILLING_MODE=manual` and a sample note such as `BILLING_MANUAL_NOTE=Pay by UPI to shop@upi\nor by bank transfer: account 0000 0000, IFSC SAMP0000001`. Restart the API and the worker (stop `pnpm sutra up` and start it again).
+2. **The pricing page.** Open http://localhost:4800/pricing (the landing page now has a Pricing link). Switch the period between Monthly, Quarterly and Annual: every card's price changes, and the line under the switch says how the prices are billed.
+3. **The trial.** Sign up at http://localhost:4800/signup and open **Plan and billing** (under Account in the sidebar). It shows the 14-day free trial, the days left and this month's usage.
+4. **Send a request.** Under "Choose a plan", pick Growth, monthly, and press **Send request**. The request reaches the admin's inbox: open Mailpit at http://localhost:4814 to read it. The page shows "Request sent on … for Growth, billed monthly." and the payment note from step 1.
+5. **Apply it.** Run `pnpm --filter @sutra/api billing set-plan <email> growth monthly` with the email you signed up with. Reload Plan and billing: the plan is Active, with the date it is paid until.
+6. **Lead-capture.** Run `pnpm --filter @sutra/api billing set-used <email> 12500` (Growth's 10,000 answers plus 2,500 free), wait 30 seconds, and open the new assistant's share page (`http://localhost:4800/b/<slug>`, from Install). Ask a question: the reply says it cannot answer right now and offers **Leave your question**. Send it, then find it in the Inbox and in Unanswered. The dashboard shows the "taking messages" banner. `billing set-used <email> 0` brings answers back. (The demo site on :4802 embeds the sample assistant, which is never limited, so it cannot show this.)
+7. **Paused.** `pnpm --filter @sutra/api billing pause <email>` shows the paused chat on the same share page (no answers, only "Leave your question") and the red banner in the dashboard. `billing resume <email>` ends it.
+
+Set `BILLING_MODE=off` (or remove it) and restart to go back to the demo as it was.
+
+---
+
 ## What runs where
 
 Everything runs on this machine. Answers come from small local models: a search model, a re-ranker and a reader that finds the exact words, plus Whisper for server-side speech. No text is sent to an outside AI service. The optional AI plugin is off unless the server is configured for it.

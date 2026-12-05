@@ -17,6 +17,9 @@ import { ask } from '../services/ask';
 import { createBot, readSettings, styleFields, type BotSettings } from '../services/bots';
 import { addDocumentFromPath, bumpBot, restoreDocument, softDeleteDocument, workspaceUsage } from '../services/files';
 import { addLibraryToBot } from '../services/library';
+import { assertCanAddAssistant, assertNotPaused, assertPlaygroundRoom, assertRestoreRoom, assertTrialWebsites } from '../services/billing/enforce';
+import { billingOn } from '../services/billing/mode';
+import { planStorage } from '../services/billing/view';
 import { forgetPublishableKey } from './v1';
 import { HttpError, isUuid, ownedBot, requireCsrf, requireUser } from './util';
 
@@ -117,6 +120,7 @@ function mergeSettings(cur: BotSettings, patch: Partial<BotSettings>): BotSettin
     if (v.lang && (['en-IN', 'en-US', 'en-GB'] as VoiceLang[]).includes(v.lang)) next.voice.lang = v.lang;
     if (typeof v.handsFree === 'boolean') next.voice.handsFree = v.handsFree;
     if (typeof v.enabled === 'boolean') next.voice.enabled = v.enabled;
+    if (v.engine === 'auto' || v.engine === 'server') next.voice.engine = v.engine;
   }
   if (patch.contact) {
     const c = patch.contact;
@@ -160,7 +164,15 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     const body = req.body as { name?: string; includeLibrary?: boolean; allowedDomains?: string[] };
     const name = cleanStr(body.name, 60) || 'My assistant';
     const domains = (body.allowedDomains ?? []).map(normalizeDomain).filter((d) => /^[a-z0-9*.-]+(:\d+)?$/.test(d)).slice(0, 20);
-    const bot = await createBot(sql, user.workspaceId, name, domains);
+    await assertTrialWebsites(sql, user.workspaceId, domains);
+    // In billing modes the count and the insert share one transaction under the assistants lock, so two requests
+    // at once cannot both pass the plan's limit.
+    const bot = billingOn()
+      ? await sql.begin(async (tx) => {
+          await assertCanAddAssistant(tx, user.workspaceId);
+          return createBot(tx, user.workspaceId, name, domains);
+        })
+      : await createBot(sql, user.workspaceId, name, domains);
     if (body.includeLibrary) {
       const lib = await addLibraryToBot(sql, store, bot.id);
       for (const id of lib.toRead) await enqueueIngest(boss, id);
@@ -185,6 +197,8 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     let domains = bot.allowed_domains;
     if (Array.isArray(body.allowedDomains)) {
       domains = [...new Set(body.allowedDomains.map(normalizeDomain).filter((d) => /^(\*\.)?[a-z0-9.-]+(:\d+)?$/.test(d)))].slice(0, 20);
+      // Only the hosts being added are checked, so a trial keeps the websites it already has.
+      await assertTrialWebsites(sql, user.workspaceId, domains.filter((d) => !bot.allowed_domains.includes(d)));
     }
     await sql`UPDATE bots SET name = ${name}, settings = ${sql.json(next as never)}, allowed_domains = ${domains}, updated_at = now() WHERE id = ${bot.id}`;
     forgetPublishableKey(bot.publishable_key);
@@ -207,6 +221,7 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     requireCsrf(req);
     const user = requireUser(req);
     const bot = await ownedBot(sql, user, (req.params as { id: string }).id);
+    await assertNotPaused(ctx, user.workspaceId);
     const lib = await addLibraryToBot(sql, store, bot.id);
     for (const id of lib.toRead) await enqueueIngest(boss, id);
     return lib;
@@ -231,6 +246,7 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     requireCsrf(req);
     const user = requireUser(req);
     const bot = await ownedBot(sql, user, (req.params as { id: string }).id);
+    await assertNotPaused(ctx, user.workspaceId);
     const part = await req.file({ limits: { fileSize: LIMITS.maxFileBytes, files: 1 } });
     if (!part) throw new HttpError(400, 'Choose a file to upload.');
     const fields = part.fields as Record<string, { value?: unknown } | undefined>;
@@ -248,7 +264,7 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
       const filename = part.filename || 'document';
       const title = cleanStr(fields.title?.value, 200) || filename.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ').trim() || 'Document';
       const res = await addDocumentFromPath(sql, store, { workspaceId: user.workspaceId, botId: bot.id, categoryId, localPath: tmp, filename, title });
-      if (res.status !== 'ready' && !res.duplicate) await enqueueIngest(boss, res.fileId);
+      if (res.requeued || (res.status !== 'ready' && !res.duplicate)) await enqueueIngest(boss, res.fileId);
       const rows = await sql.unsafe<DocRow[]>(`${DOC_SELECT} WHERE d.id = $1`, [res.documentId]);
       return { document: rows[0] ? docOut(rows[0]) : null, reusedFile: res.reusedFile, duplicate: res.duplicate };
     } finally {
@@ -260,6 +276,7 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     requireCsrf(req);
     const user = requireUser(req);
     const bot = await ownedBot(sql, user, (req.params as { id: string }).id);
+    await assertNotPaused(ctx, user.workspaceId);
     const body = req.body as { url?: string; categoryId?: string | null; maxPages?: number };
     const url = cleanStr(body.url, 500);
     const categoryId = body.categoryId && isUuid(body.categoryId) ? body.categoryId : null;
@@ -291,7 +308,7 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
         kind: 'url',
         meta: { pages: result.pageList, title: result.title },
       });
-      if (res.status !== 'ready' && !res.duplicate) await enqueueIngest(boss, res.fileId);
+      if (res.requeued || (res.status !== 'ready' && !res.duplicate)) await enqueueIngest(boss, res.fileId);
       return { documentId: res.documentId, pages: result.pages };
     } finally {
       await rm(tmp, { force: true });
@@ -335,6 +352,10 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     requireCsrf(req);
     const user = requireUser(req);
     const id = (req.params as { id: string }).id;
+    if (isUuid(id)) {
+      await assertNotPaused(ctx, user.workspaceId);
+      await assertRestoreRoom(sql, user.workspaceId, id);
+    }
     if (!isUuid(id) || !(await restoreDocument(sql, user.workspaceId, id))) throw new HttpError(410, 'This document can no longer be restored.');
     return { ok: true };
   });
@@ -576,6 +597,8 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
     requireCsrf(req);
     const user = requireUser(req);
     const bot = await ownedBot(sql, user, (req.params as { id: string }).id);
+    await assertNotPaused(ctx, user.workspaceId);
+    await assertPlaygroundRoom(ctx, user.workspaceId, new Date());
     const body = req.body as AskRequest;
     const question = cleanStr(body.question, 500);
     if (!question) throw new HttpError(400, 'Type a question.');
@@ -627,7 +650,9 @@ export async function dashboardRoutes(app: FastifyInstance, ctx: AppContext, bos
 
   app.get('/api/storage', { schema: { hide: true } }, async (req) => {
     const user = requireUser(req);
-    return workspaceUsage(sql, user.workspaceId);
+    const base = await workspaceUsage(sql, user.workspaceId);
+    const plan = billingOn() ? await planStorage(sql, user.workspaceId, new Date()) : null;
+    return plan ? { ...base, plan } : base;
   });
 
   // ------------------------------------------------------------------ header search

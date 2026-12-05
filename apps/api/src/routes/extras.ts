@@ -8,6 +8,7 @@ import type { AppContext } from '../context';
 import { sendMail } from '../lib/mail';
 import { RateLimiter } from '../lib/ratelimit';
 import { readSettings } from '../services/bots';
+import { billingGate } from '../services/billing/gate';
 import { resolvePublicBot } from './v1';
 import { HttpError, ownedBot, requireCsrf, requireUser } from './util';
 
@@ -58,6 +59,9 @@ export async function extraRoutes(app: FastifyInstance, ctx: AppContext): Promis
   /** Speech to text on our own server (Whisper), for browsers without built-in speech recognition. */
   app.post('/v1/transcribe', { schema: { hide: true } }, async (req) => {
     const { bot } = await resolvePublicBot(ctx, req);
+    // Never a 402 while paused: a widget shows any error here as a voice failure, so it gets the paused state instead.
+    const gate = await billingGate(ctx, bot.workspace_id);
+    if (gate.on && gate.availability === 'paused') return { text: '', availability: 'paused' };
     // ?partial=1: a live caption while the visitor is still speaking. Best effort only.
     const partial = (req.query as { partial?: string }).partial === '1';
     if (partial) {

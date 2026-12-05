@@ -5,7 +5,10 @@ import { LEAD_CHANNEL, type EventHub } from '../events';
 import { sendMail } from '../lib/mail';
 import { limits } from '../lib/ratelimit';
 import { sign, verify } from '../lib/security';
+import { normalizeQuestion } from '@sutra/engine';
 import { readSettings } from '../services/bots';
+import { billingOn } from '../services/billing/mode';
+import { ownerContact } from '../services/billing/state';
 import { config } from '../config';
 import { resolvePublicBot } from './v1';
 import { HttpError, isUuid, ownedBot, requireCsrf, requireUser } from './util';
@@ -39,21 +42,33 @@ export async function leadRoutes(app: FastifyInstance, ctx: AppContext, hub: Eve
           message: Type.Optional(Type.String({ maxLength: 2000 })),
           consent: Type.Boolean(),
           questionId: Type.Optional(Type.Union([Type.String({ maxLength: 20 }), Type.Null()])),
+          /** "Leave your question" while the assistant is paused or taking messages (billing modes only). */
+          question: Type.Optional(Type.String({ maxLength: 500 })),
         }),
       },
     },
     async (req) => {
       const { bot } = await resolvePublicBot(ctx, req);
       if (limits.handoff.take(`ip:${req.ip}`)) throw new HttpError(429, 'You have sent several requests just now. Please wait a minute.', 'rate_limited');
-      const body = req.body as { name: string; email?: string; phone?: string; message?: string; consent: boolean; questionId?: string | null };
+      const body = req.body as { name: string; email?: string; phone?: string; message?: string; consent: boolean; questionId?: string | null; question?: string };
       if (!body.consent) throw new HttpError(400, 'Please tick the box so we may contact you.', 'consent');
       const email = body.email?.trim() || null;
       const phone = body.phone?.trim() || null;
       if (!email && !phone) throw new HttpError(400, 'Leave an email or a phone number so we can reply.', 'contact_required');
       if (email && !EMAIL.test(email)) throw new HttpError(400, 'That email address does not look right.', 'bad_email');
       if (phone && !PHONE.test(phone)) throw new HttpError(400, 'That phone number does not look right.', 'bad_phone');
-      const message = (body.message ?? '').trim();
-      const qid = body.questionId && /^\d+$/.test(body.questionId) ? Number(body.questionId) : null;
+      const billing = billingOn();
+      const question = billing ? (body.question ?? '').trim() : '';
+      const message = (body.message ?? '').trim() || question;
+      let qid = body.questionId && /^\d+$/.test(body.questionId) ? Number(body.questionId) : null;
+      if (question && qid === null) {
+        // Filed as an unanswered question too, so it shows in Unanswered and in the Inbox.
+        const channel = req.headers['x-sutra-channel'] === 'share' ? 'share' : 'widget';
+        const [q] = await sql<{ id: number }[]>`
+          INSERT INTO questions (bot_id, text, norm, outcome, via, channel)
+          VALUES (${bot.id}, ${question}, ${normalizeQuestion(question)}, 'none', 'text', ${channel}) RETURNING id`;
+        qid = q?.id ?? null;
+      }
       const [lead] = await sql<{ id: string; created_at: Date }[]>`
         INSERT INTO leads (workspace_id, bot_id, question_id, name, email, phone, message, consent)
         VALUES (${bot.workspace_id}, ${bot.id},
@@ -63,8 +78,12 @@ export async function leadRoutes(app: FastifyInstance, ctx: AppContext, hub: Eve
       if (message) await sql`INSERT INTO lead_messages (lead_id, sender, body) VALUES (${lead!.id}, 'visitor', ${message})`;
       await notify(ctx, { botId: bot.id, leadId: lead!.id, kind: 'lead', data: { id: lead!.id, name: body.name.trim() }, to: 'owner' });
       const s = readSettings(bot.name, bot.settings);
-      if (s.contact.notifyEmail) {
-        void sendMail(ctx.log, s.contact.notifyEmail, `New message for ${bot.name}`, `${body.name.trim()} would like to talk to a person.\n\nReply from your Inbox: ${config.publicUrl}/app/inbox\n`);
+      // In billing modes the "Leave your question" form shows even with contact switched off, so a lead always
+      // reaches someone: the workspace owner when the assistant has no notify address. The text never includes the
+      // question.
+      const notifyTo = s.contact.notifyEmail || (billing ? ((await ownerContact(sql, bot.workspace_id))?.email ?? '') : '');
+      if (notifyTo) {
+        void sendMail(ctx.log, notifyTo, `New message for ${bot.name}`, `${body.name.trim()} would like to talk to a person.\n\nReply from your Inbox: ${config.publicUrl}/app/inbox\n`);
       }
       return { leadId: lead!.id, token: sign({ l: lead!.id, b: bot.id } satisfies LeadToken, 30 * 24 * 3600) };
     },

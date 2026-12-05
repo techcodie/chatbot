@@ -1,5 +1,5 @@
 import type { Sql } from '@sutra/db';
-import { ALL_STAGES, answerQuestion, DEFAULT_THRESHOLDS, normalizeQuestion, type EngineCard, type EngineResult, type ModelHub, type Thresholds } from '@sutra/engine';
+import { ALL_STAGES, answerQuestion, DEFAULT_THRESHOLDS, faqCardShape, normalizeQuestion, type EngineCard, type EngineResult, type ModelHub, type Thresholds } from '@sutra/engine';
 import { swatchById, type AnswerCard, type AskRequest, type AskResponse, type AskVia, type CategoryRef, type TraceStep } from '@sutra/shared';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -83,12 +83,20 @@ export interface AskContext {
   models: ModelHub;
 }
 
+/** Counts an answer against the workspace's plan (services/billing/gate.ts). Declared here so this file imports
+ *  nothing from billing; with no meter (off mode, the playground) nothing is counted. */
+export interface AnswerMeter {
+  monthId: number;
+  count(questionId: number): Promise<void>;
+}
+
 export interface AskCall {
   botId: string;
   req: AskRequest;
   channel: 'widget' | 'api' | 'playground' | 'share';
   conversationId: string | null;
   log: boolean;
+  meter?: AnswerMeter;
 }
 
 async function categoryRefs(sql: Sql, botId: string): Promise<Map<string, CategoryRef>> {
@@ -123,6 +131,38 @@ function toCard(c: EngineCard, botId: string, cats: Map<string, CategoryRef>): A
     ...(c.definition ? { definition: c.definition } : {}),
     ...(c.contact ? { contact: c.contact } : {}),
   };
+}
+
+/** The FAQ whose stored question equals this one after normalisation (lead-capture answers only these: no model
+ *  runs). The card is built exactly as the engine builds an FAQ hit. */
+export async function faqOnlyAnswer(ctx: AskContext, botId: string, question: string): Promise<{ card: AnswerCard; faqId: string } | null> {
+  const norm = normalizeQuestion(question.trim().slice(0, 500));
+  if (!norm) return null;
+  const [f] = await ctx.sql<{ id: string; question: string; answer: string; category_id: string | null }[]>`
+    SELECT id, question, answer, category_id FROM faqs
+    WHERE bot_id = ${botId} AND deleted_at IS NULL AND question_norm = ${norm}
+    ORDER BY (origin = 'learned'), created_at LIMIT 1`;
+  if (!f) return null;
+  const engineCard: EngineCard = {
+    chunkId: null,
+    faqId: f.id,
+    kind: 'faq',
+    text: f.answer,
+    highlight: null,
+    score: 1,
+    documentId: null,
+    title: f.question,
+    heading: null,
+    page: null,
+    docKind: 'faq',
+    url: null,
+    categoryId: f.category_id,
+    excerptRange: null,
+    spanScore: null,
+    ...faqCardShape(f.answer),
+  };
+  const cats = await categoryRefs(ctx.sql, botId);
+  return { card: toCard(engineCard, botId, cats), faqId: f.id };
 }
 
 /** Runs one question for a bot: cache, engine, logging, and the public response shape. */
@@ -177,12 +217,17 @@ export async function ask(ctx: AskContext, call: AskCall): Promise<AskResponse> 
       // A follow-up ("and the sherwani?") makes sense only after the question it follows, which is kept with it.
       ...(result.followUpOf ? { fu: result.followUpOf } : {}),
     };
+    // A sourced answer was shown: the rule the Overview uses for "answered", and what a plan counts.
+    const counts = !!call.meter && (outcome === 'sure' || outcome === 'partial' || outcome === 'faq');
     const [row] = await sql<{ id: number }[]>`
-      INSERT INTO questions (bot_id, conversation_id, category_id, text, norm, outcome, confidence, via, channel, cache_hit, answer, latency_ms)
+      INSERT INTO questions (bot_id, conversation_id, category_id, text, norm, outcome, confidence, via, channel, cache_hit, answer, latency_ms, usage_month_id)
       VALUES (${call.botId}, ${call.conversationId}, ${result.categoryId && cats.has(result.categoryId) ? result.categoryId : null}, ${q},
-              ${result.normalized}, ${outcome}, ${result.topScore}, ${via}, ${call.channel}, ${cached}, ${sql.json(answer as never)}, ${ms})
+              ${result.normalized}, ${outcome}, ${result.topScore}, ${via}, ${call.channel}, ${cached}, ${sql.json(answer as never)}, ${ms},
+              ${counts && call.meter ? call.meter.monthId : null})
       RETURNING id`;
     id = row ? String(row.id) : null;
+    // After the INSERT, so the meter can move the question to the month it was really counted in.
+    if (counts && row && call.meter) await call.meter.count(row.id);
   }
 
   const res: AskResponse & { summary?: AnswerSummary } = {

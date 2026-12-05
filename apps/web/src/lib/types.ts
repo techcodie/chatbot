@@ -1,4 +1,4 @@
-import type { Appearance, QuickButton, UploadProgressEvent, VoiceLang } from '@sutra/shared';
+import type { Appearance, QuickButton, UploadProgressEvent, VoiceEngineSetting, VoiceLang } from '@sutra/shared';
 
 /** Shapes returned by the dashboard API (apps/api/src/routes/dashboard.ts and leads.ts). */
 
@@ -10,7 +10,8 @@ export interface Me {
 
 export interface BotSettings {
   appearance: Appearance;
-  voice: { lang: VoiceLang; handsFree: boolean; enabled: boolean };
+  /** engine 'server': "Keep voice on this server" (no browser speech service for visitors). */
+  voice: { lang: VoiceLang; handsFree: boolean; enabled: boolean; engine?: VoiceEngineSetting };
   contact: { enabled: boolean; prompt: string; notifyEmail: string };
   quickButtons: QuickButton[];
   suggestions: string[];
@@ -95,6 +96,8 @@ export interface StorageUsage {
   quota: number;
   documents: number;
   library: { files: number; text: number; search: number };
+  /** Only when the server runs plans: the plan's file storage (originals only) and text pages. */
+  plan?: { storageUsed: number; storageLimit: number; pagesUsed: number; pagesLimit: number };
 }
 
 export interface Overview {

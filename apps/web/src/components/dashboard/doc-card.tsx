@@ -1,6 +1,6 @@
 'use client';
 import { swatchBackground } from '@sutra/shared';
-import { AlertTriangle, BookMarked, Check, FileText, Globe, Link2, Pencil, RefreshCw, ScanText, Shrink, Trash2 } from 'lucide-react';
+import { AlertTriangle, BookMarked, Check, Download, FileText, Globe, Link2, Pencil, RefreshCw, ScanText, Shrink, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/card';
 import { Select } from '@/components/ui/field';
@@ -204,6 +204,18 @@ export function DocCard({
               </option>
             ))}
           </Select>
+          {doc.hasOriginal && doc.kind !== 'url' && (
+            // The file exactly as uploaded: part of "take your data with you", in every mode.
+            <a
+              href={`/api/documents/${doc.id}/original`}
+              download
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text"
+              aria-label={`Download original of ${doc.title}`}
+              title="Download original"
+            >
+              <Download size={14} />
+            </a>
+          )}
           <button type="button" onClick={() => setEditing(true)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-faint hover:bg-surface-2 hover:text-text" aria-label={`Rename ${doc.title}`} title="Rename">
             <Pencil size={14} />
           </button>

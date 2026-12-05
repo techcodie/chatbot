@@ -287,6 +287,8 @@ function CardView(p: {
   alt: boolean;
   spoken: [number, number] | null;
   speaking: boolean;
+  /** Read aloud only with voices on the visitor's own device. */
+  localOnly?: boolean;
   saved: boolean;
   thumbs: Thumbs | null;
   onCopy(): void;
@@ -319,7 +321,7 @@ function CardView(p: {
           >
             <Icon name={copied ? 'check' : 'copy'} size={16} />
           </button>
-          {canSpeak() && (
+          {canSpeak(p.localOnly) && (
             <button type="button" class="ib" aria-pressed={p.speaking} aria-label={p.speaking ? 'Stop reading aloud' : 'Read aloud'} title={p.speaking ? 'Stop' : 'Read aloud'} onClick={p.onSpeak}>
               <Icon name={p.speaking ? 'stop' : 'speak'} size={16} />
             </button>
@@ -371,12 +373,39 @@ function SummaryView({ s, cards }: { s: Summary; cards: AnswerCard[] }) {
   );
 }
 
-export function TurnView({ turn, who, first, speaking, savedIds, contact, on }: { turn: Turn; who: Who; first: boolean; speaking: Speaking | null; savedIds: Set<string>; contact: boolean; on: TurnActions }) {
+/** who and first: the assistant's face, and its name on a chat's first reply. localOnly: read aloud only with voices on
+ *  the visitor's device. handoffLabel: the button on a reply that says the assistant is paused or taking messages.
+ *  personLabel: the way to a person on a reply, which leaves a question instead while the assistant is not answering. */
+export function TurnView({
+  turn,
+  who,
+  first,
+  speaking,
+  savedIds,
+  contact,
+  on,
+  localOnly = false,
+  handoffLabel = 'Leave your question',
+  personLabel = 'Talk to a person',
+}: {
+  turn: Turn;
+  who: Who;
+  first: boolean;
+  speaking: Speaking | null;
+  savedIds: Set<string>;
+  contact: boolean;
+  on: TurnActions;
+  localOnly?: boolean;
+  handoffLabel?: string;
+  personLabel?: string;
+}) {
   const [more, setMore] = useState(false);
   // Only an answer that arrives while this view is open animates in; one restored or revisited is simply there.
   const [fresh] = useState(turn.status === 'loading');
   const res = turn.res;
   const cards = res?.cards ?? [];
+  // Paused, or the plan's answers are used up: say so plainly, and always offer to pass the question on.
+  const notAnswering = !!res && (res.availability === 'limited' || res.availability === 'paused') && cards.length === 0;
   const summary = (res as { summary?: Summary } | null)?.summary ?? null;
   // A correction worth offering, not just the same words in another form.
   const dym = res?.didYouMean && !sameWords(res.didYouMean, turn.q) ? res.didYouMean : null;
@@ -425,7 +454,21 @@ export function TurnView({ turn, who, first, speaking, savedIds, contact, on }: 
               <Icon name="follow" size={14} /> Following up on “{res.followUpOf}”
             </p>
           )}
-          {res.confidence === 'none' ? (
+          {notAnswering ? (
+            // The common questions it still answers follow in the row under the card.
+            <div class="none">
+              <h3 class="nh">
+                <Icon name="spool" size={20} />
+                Not answering new questions right now
+              </h3>
+              <p>{res.message}</p>
+              <div class="row">
+                <button type="button" class="btn pri" onClick={() => on.handoff(turn)}>
+                  <Icon name="person" size={16} /> {handoffLabel}
+                </button>
+              </div>
+            </div>
+          ) : res.confidence === 'none' ? (
             <div class="none">
               <h3 class="nh">
                 <Icon name="spool" size={20} />I could not find that in our documents
@@ -439,7 +482,7 @@ export function TurnView({ turn, who, first, speaking, savedIds, contact, on }: 
                 )}
                 {contact && (
                   <button type="button" class="btn pri" onClick={() => on.handoff(turn)}>
-                    <Icon name="person" size={16} /> Talk to a person
+                    <Icon name="person" size={16} /> {personLabel}
                   </button>
                 )}
                 <button type="button" class="btn gh" onClick={() => on.rephrase(turn)}>
@@ -466,6 +509,7 @@ export function TurnView({ turn, who, first, speaking, savedIds, contact, on }: 
                   alt={i > 0}
                   spoken={speaking?.turnId === turn.id && speaking.card === i ? speaking.range : null}
                   speaking={speaking?.turnId === turn.id && speaking.card === i}
+                  localOnly={localOnly}
                   saved={savedIds.has(card.id)}
                   thumbs={i === 0 ? { value: turn.fb, set: (v) => on.feedback(turn, v) } : null}
                   onCopy={() => on.copy(card)}
@@ -490,7 +534,7 @@ export function TurnView({ turn, who, first, speaking, savedIds, contact, on }: 
                   <span>Sorry about that.</span>
                   {contact && (
                     <button type="button" class="lnk" onClick={() => on.handoff(turn)}>
-                      Talk to a person
+                      {personLabel}
                     </button>
                   )}
                   <button type="button" class="lnk" onClick={() => on.rephrase(turn)}>
@@ -501,9 +545,9 @@ export function TurnView({ turn, who, first, speaking, savedIds, contact, on }: 
             </>
           )}
           {res.suggestions.length > 0 && (
-            <div class="more" role="group" aria-label="Related questions">
+            <div class="more" role="group" aria-label={notAnswering ? 'Common questions' : 'Related questions'}>
               <p class="lbl" aria-hidden="true">
-                Related
+                {notAnswering ? 'Common questions' : 'Related'}
               </p>
               {res.suggestions.slice(0, 3).map((s) => (
                 <button key={s} type="button" class="chip" onClick={() => on.ask(s, 'suggestion')}>

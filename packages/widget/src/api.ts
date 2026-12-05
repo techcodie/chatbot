@@ -1,4 +1,5 @@
 import type { AskRequest, AskResponse, WidgetConfig } from '@sutra/shared';
+import type { WidgetAvailability } from './availability';
 import type { Boot } from './boot';
 
 export class ApiError extends Error {
@@ -54,6 +55,10 @@ async function parse<T>(res: Response): Promise<T> {
 
 /** Every call the widget makes. GETs carry the key in the URL so they need no CORS preflight. */
 export class Api {
+  /** Told when a reply outside /v1/ask says the assistant is paused (a page loaded before the pause still shows the
+   *  microphone, and /v1/transcribe then answers with no text). */
+  onAvailability?: (a: WidgetAvailability) => void;
+
   constructor(
     private readonly boot: Boot,
     private readonly visitor: string,
@@ -113,7 +118,8 @@ export class Api {
       headers: { ...this.headers(false), 'content-type': 'application/octet-stream' },
       body,
     });
-    const out = await parse<{ text: string }>(res);
+    const out = await parse<{ text: string; availability?: WidgetAvailability }>(res);
+    if (out.availability) this.onAvailability?.(out.availability);
     return out.text;
   }
 
@@ -123,7 +129,16 @@ export class Api {
     return res.blob();
   }
 
-  lead(body: { name: string; email?: string; phone?: string; message?: string; consent: boolean; questionId?: string | null }): Promise<{ leadId: string; token: string }> {
+  /** question: "Leave your question" while the assistant is paused or taking messages. */
+  lead(body: {
+    name: string;
+    email?: string;
+    phone?: string;
+    message?: string;
+    consent: boolean;
+    questionId?: string | null;
+    question?: string;
+  }): Promise<{ leadId: string; token: string }> {
     return this.post('/v1/leads', body);
   }
 

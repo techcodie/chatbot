@@ -1,10 +1,13 @@
 /** API contracts shared by the widget, the dashboard and the API. */
+import type { Availability } from './plans';
 
 export type DocKind = 'pdf' | 'docx' | 'txt' | 'md' | 'html' | 'csv' | 'xlsx' | 'url';
 export type Confidence = 'sure' | 'partial' | 'none';
 export type CardKind = 'answer' | 'steps' | 'table' | 'definition' | 'contact' | 'faq';
 export type AskVia = 'text' | 'voice' | 'button' | 'suggestion';
 export type VoiceLang = 'en-IN' | 'en-US' | 'en-GB';
+/** 'auto': the widget picks the browser's speech or the server's; 'server': always the server's. */
+export type VoiceEngineSetting = 'auto' | 'server';
 export type WidgetPosition = 'right' | 'left';
 
 export interface CategoryRef {
@@ -109,6 +112,8 @@ export interface AskResponse {
   cached: boolean;
   trace?: AskTrace;
   ms: number;
+  /** Only when the server runs plans (BILLING_MODE manual or razorpay). */
+  availability?: Availability;
 }
 
 export interface QuickButton {
@@ -167,7 +172,7 @@ export interface WidgetConfig {
   botId: string;
   name: string;
   appearance: Appearance;
-  voice: { lang: VoiceLang; handsFree: boolean; enabled: boolean };
+  voice: { lang: VoiceLang; handsFree: boolean; enabled: boolean; engine?: VoiceEngineSetting };
   categories: CategoryRef[];
   suggestions: string[];
   quickButtons: QuickButton[];
@@ -175,6 +180,8 @@ export interface WidgetConfig {
   /** FAQ questions with short keyword fingerprints, used to rank suggestions against the host page. */
   faqHints: { q: string; k: string[] }[];
   sttFallback: boolean;
+  /** Only when the server runs plans. */
+  availability?: Availability;
 }
 
 export type ThemePresetId = 'atelier-noir' | 'ivory-silk' | 'marigold' | 'indigo-block' | 'mehendi' | 'peacock' | 'rani';
@@ -224,4 +231,37 @@ export interface BrandScan {
   logoUrl: string | null;
   /** Where each colour was found, in the owner's words: "theme-color tag", "--primary in your CSS", "buttons", "logo". */
   evidence: { hex: string; source: string }[];
+}
+
+/** The owner's export (GET /api/export). */
+export interface WorkspaceExport {
+  format: 'sutra-export-1';
+  exportedAt: string;
+  workspace: { id: string; name: string; createdAt: string };
+  assistants: { id: string; name: string; slug: string; createdAt: string }[];
+  documents: {
+    id: string;
+    assistantId: string;
+    title: string;
+    originalName: string | null;
+    kind: string;
+    sizeBytes: number;
+    sourceUrl: string | null;
+    category: string | null;
+    library: boolean;
+    hasOriginal: boolean;
+    createdAt: string;
+  }[];
+  faqs: { id: string; assistantId: string; question: string; answer: string; category: string | null; createdAt: string; updatedAt: string }[];
+  leads: {
+    id: string;
+    assistantId: string;
+    name: string;
+    email: string | null;
+    phone: string | null;
+    status: string;
+    createdAt: string;
+    messages: { sender: string; body: string; createdAt: string }[];
+  }[];
+  questions: { id: string; assistantId: string; text: string; outcome: string; channel: string; via: string; feedback: number | null; createdAt: string }[];
 }

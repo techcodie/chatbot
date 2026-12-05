@@ -104,6 +104,8 @@ export function Composer(p: {
   onJump: (() => void) | null;
   /** A way to a person beside the topics, once the welcome (which shows one) has stepped aside. */
   onPerson: (() => void) | null;
+  /** "Leave your question" while the assistant is paused or taking messages. */
+  personLabel?: string;
   /** A short note ("Saved on this device"), drawn just above the box and whatever its context row holds. */
   toast: ComponentChildren;
 }) {
@@ -222,7 +224,7 @@ export function Composer(p: {
           {p.onPerson && !listening && (
             <button type="button" class="ctxc pp" onClick={p.onPerson}>
               <Icon name="person" size={13} />
-              <span>Talk to a person</span>
+              <span>{p.personLabel ?? 'Talk to a person'}</span>
             </button>
           )}
           {p.follow && (

@@ -1,6 +1,7 @@
 import { LAUNCHER_STYLES, PATTERNS, STORAGE_NS, type AnswerCard, type Appearance, type AskVia, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Api, ApiError, type LeadMessage, type TranscriptMessage } from './api';
+import { composerShown, currentAvailability, leadForm, micAllowed, noticeText, type WidgetAvailability } from './availability';
 import type { Boot } from './boot';
 import { TurnView } from './cards';
 import { dropChat, forgetAsked, keepChat, readChats, readTurns, type Chat } from './chats';
@@ -15,7 +16,7 @@ import type { Lead, SavedAnswer, Speaking, Turn, TurnActions, View } from './sta
 import { local, session, visitorId } from './store';
 import { FIRST_LOOK, followLook, oneOf, readHeadingFont, readSiteFont, rootStyle, textOf, type Look } from './theme';
 import { answerText, copyOf, copyText, downloadBlob, looksLikeFollowUp, reducedMotion, safeHttpUrl, sourceLine, speechOf, uid } from './util';
-import { DeniedSheet, Down, errorText, HandoffView, Menu, PersonView, Resume, SavedView, SourceView, VoiceSheet, Welcome, type LeadForm } from './views';
+import { DeniedSheet, Down, errorText, HandoffView, Menu, Notice, PersonView, Resume, SavedView, SourceView, VoiceSheet, Welcome, type LeadForm } from './views';
 import { startBrowserVoice, startServerVoice, voiceEngine, type VoiceErrorKind, type VoiceHandlers, type VoiceSession } from './voice';
 
 /** What window.Sutra calls into. */
@@ -61,6 +62,9 @@ const ROOMY = '(min-width: 1200px)';
 
 export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const api = useMemo(() => new Api(boot, visitorId()), []);
+  // The latest reply's availability: a plan can run out, or be renewed, while the page is open.
+  const [lastAvailability, setLastAvailability] = useState<WidgetAvailability | undefined>(undefined);
+  api.onAvailability = setLastAvailability;
   const embedded = boot.mode !== 'bubble';
   const page = boot.mode === 'page';
   // Versioned: if the stored shape ever changes, returning visitors start a clean list rather than a broken one.
@@ -141,7 +145,14 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
 
   const lang = config?.voice.lang ?? 'en-IN';
   const name = textOf(appearance?.botName) || config?.name || 'Assistant';
-  const engine = config ? voiceEngine(boot.voice, config.sttFallback) : null;
+  const engine = config ? voiceEngine(boot.voice, config.sttFallback, config.voice.engine ?? 'auto') : null;
+  // "Keep voice on this server": read aloud only with voices on the visitor's own device.
+  const localOnly = config?.voice.engine === 'server';
+  const mode = currentAvailability(config?.availability, lastAvailability);
+  const notice = noticeText(mode, (config?.suggestions.length ?? 0) > 0);
+  const asking = leadForm(mode, !!config?.contact.enabled).variant === 'question';
+  // Every way to a person leaves a question instead while the assistant is not answering.
+  const personLabel = asking ? 'Leave your question' : 'Talk to a person';
 
   // ------------------------------------------------------------------ helpers
   const announce = (text: string) => setSaid((s) => (s === text ? `${text} ` : text));
@@ -241,6 +252,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       lang,
       (range) => setSpeaking((s) => (s && s.turnId === turn.id && s.card === index ? { ...s, range } : s)),
       () => setSpeaking((s) => (s && s.turnId === turn.id && s.card === index ? null : s)),
+      localOnly,
     );
   };
 
@@ -276,6 +288,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     }
     api.ask({ question: q, categoryId: st.category?.id ?? null, via, previous }).then(
       (res) => afterWait(since, () => {
+        // The plan's state holds for every chat, so it is taken even when this answer is no longer shown.
+        if (res.availability) setLastAvailability(res.availability);
         // The visitor opened another chat or started a new one meanwhile: nothing to show, read out or speak.
         if (!S.current.turns.some((t) => t.id === turn.id)) return;
         const done: Turn = { ...turn, status: 'done', res };
@@ -612,6 +626,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       message: f.message.trim() || undefined,
       consent: f.consent,
       questionId,
+      // Filed as an unanswered question too, so the owner sees it in Unanswered as well as the Inbox.
+      question: asking ? f.message.trim().slice(0, 500) : undefined,
     });
     const l: Lead = { token: r.token, leadId: r.leadId, name: f.name.trim() };
     local.set(leadKey, l);
@@ -632,8 +648,25 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     }
   };
 
+  /** "Leave your question": the question itself, so it can be filed as unanswered. */
+  const leaveQuestion = (turn: Turn | null) => {
+    setMenu(false);
+    const last = turn ?? [...S.current.turns].reverse().find((t) => t.status === 'done');
+    go({ name: 'handoff', questionId: turn?.res?.id ?? null, message: last ? last.q.slice(0, 500) : '' });
+  };
+
   const startHandoff = (turn: Turn | null) => {
     setMenu(false);
+    // From the menu, a visitor already talking to the team goes back to that conversation, even while the assistant
+    // is not answering: the widget is the only place to read the team's replies.
+    if (!turn && S.current.lead) {
+      go({ name: 'person' });
+      return;
+    }
+    if (asking) {
+      leaveQuestion(turn);
+      return;
+    }
     if (S.current.lead) {
       go({ name: 'person' });
       return;
@@ -642,6 +675,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     const about = turn ?? [...S.current.turns].reverse().find((t) => t.status === 'done') ?? null;
     go({ name: 'handoff', questionId: turn?.res?.id ?? null, message: about ? `About my question: “${about.q}”` : '' });
   };
+
+  // Say once, through the live region, that the assistant has stopped answering: when the panel is shown, never to a
+  // page whose chat is closed.
+  useEffect(() => {
+    if (notice && (open || embedded)) announce(notice);
+  }, [notice, open]);
 
   // ------------------------------------------------------------------ voice
   const startVoice = async () => {
@@ -934,7 +973,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const lastAnswered = [...turns].reverse().find((t) => t.status === 'done' && t.res && t.res.confidence !== 'none');
   const followChip = !followOff && lastAnswered && draft && voice.phase === 'idle' && looksLikeFollowUp(draft) ? lastAnswered.q : null;
   const left = appearance?.position === 'left';
-  const contact = !!config?.contact.enabled;
+  const contact = leadForm(mode, !!config?.contact.enabled).show;
   const logo = safeHttpUrl(appearance?.logoUrl);
   // Following the page, the chat takes its flat ground too: a fabric texture would be another brand's.
   const pattern = followed ? 'none' : oneOf(PATTERNS, appearance?.pattern, 'weave');
@@ -1009,6 +1048,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           setView({ name: 'chat' });
           focusInput();
         }}
+        variant={asking ? 'question' : 'person'}
+        canGoBack={mode !== 'paused'}
       />
     );
   } else if (view.name === 'person' && lead) {
@@ -1039,6 +1080,24 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         }
       />
     );
+  } else if (mode === 'paused') {
+    // Paused: no answers, chips or quick buttons; visitors can still leave their question, and get back to a
+    // conversation with the team. The assistant's notice opens the form, under its face and name.
+    content = (
+      <>
+        {lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />}
+        <HandoffView
+          name={name}
+          prompt={config.contact.prompt}
+          message={[...turns].reverse()[0]?.q.slice(0, 500) ?? ''}
+          onSubmit={(f) => submitLead(f, null)}
+          onBack={() => undefined}
+          variant="question"
+          canGoBack={false}
+          notice={notice ? { who: { name, logo }, text: notice } : null}
+        />
+      </>
+    );
   } else {
     content = (
       <>
@@ -1055,16 +1114,39 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             lead={lead}
             unread={unread}
             contact={contact}
+            notice={notice}
             onAsk={(q, via) => ask(q, via)}
             onCategory={pickCategory}
             onQuick={onQuick}
             onHandoff={() => startHandoff(null)}
             onResume={() => go({ name: 'person' })}
+            {...(asking ? { onLeaveQuestion: () => leaveQuestion(null) } : {})}
           />
         ) : (
-          lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />
+          <>
+            {lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />}
+            {notice && <Notice who={{ name, logo }} text={notice} onLeave={asking ? () => leaveQuestion(null) : undefined} />}
+          </>
         )}
-        {turns.length > 0 && <div class="thread">{turns.map((t, i) => <TurnView key={t.id} turn={t} who={{ name, logo }} first={i === 0} speaking={speaking} savedIds={savedIds} contact={contact} on={actions} />)}</div>}
+        {turns.length > 0 && (
+          <div class="thread">
+            {turns.map((t, i) => (
+              <TurnView
+                key={t.id}
+                turn={t}
+                who={{ name, logo }}
+                first={i === 0}
+                speaking={speaking}
+                savedIds={savedIds}
+                contact={contact}
+                localOnly={localOnly}
+                handoffLabel="Leave your question"
+                personLabel={personLabel}
+                on={actions}
+              />
+            ))}
+          </div>
+        )}
       </>
     );
   }
@@ -1081,6 +1163,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     quick: links,
     savedCount: saved.length,
     contact,
+    personLabel,
     scale,
     credit: boot.credit ? `${boot.base}/` : null,
     onNew: restart,
@@ -1111,7 +1194,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   };
 
   // The question box is drawn everywhere but the form and the person chat; a toast sits over it when it is there.
-  const boxed = !!config && view.name !== 'handoff' && !(view.name === 'person' && lead);
+  const boxed = !!config && view.name !== 'handoff' && !(view.name === 'person' && lead) && composerShown(mode);
   const toastEl = toast && (
     <div class="toast" key={toast.n} aria-hidden="true">
       {toast.text}
@@ -1206,6 +1289,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             }}
             onDownload={() => void download()}
             onHandoff={() => startHandoff(null)}
+            handoffLabel={personLabel}
             onRestart={restart}
           />
         )}
@@ -1221,7 +1305,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         >
           {content}
         </div>
-        {config && view.name !== 'handoff' && (view.name === 'person' && lead ? <PersonComposer onSend={sendPerson} /> : (
+        {config && view.name !== 'handoff' && (view.name === 'person' && lead ? <PersonComposer onSend={sendPerson} /> : composerShown(mode) && (
           <Composer
             api={api}
             value={draft}
@@ -1241,13 +1325,14 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             follow={followChip}
             onClearFollow={() => setFollowOff(true)}
             voice={voice}
-            mic={{ available: !!config.voice.enabled && !!engine, title: micTitle }}
+            mic={{ available: !!config.voice.enabled && !!engine && micAllowed(mode), title: micTitle }}
             onMic={onMic}
             inputRef={inputRef}
             micRef={micRef}
             levelRef={levelRef}
             footer="Answers come only from our documents."
             onPerson={contact && !railShown && turns.length > 0 && view.name === 'chat' ? () => startHandoff(null) : null}
+            personLabel={personLabel}
             toast={toastEl}
             onJump={
               away && view.name === 'chat' && turns.length
@@ -1316,7 +1401,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
               text={nudgeText}
               name={name}
               logo={logo}
-              chips={chips.filter((q) => q.length <= 40).slice(0, 2)}
+              chips={mode === 'paused' ? [] : chips.filter((q) => q.length <= 40).slice(0, 2)}
               onOpen={openPanel}
               onAsk={(q) => {
                 openPanel();

@@ -4,6 +4,10 @@ import { detectKind, ExtractError, LIMITS } from '@sutra/engine/extract/index';
 import type { DocKind } from '@sutra/shared';
 import { GZIP_KINDS, originalKey, sha256File, storeOriginalFromFile, type ObjectStore } from '@sutra/storage';
 import { bumpBotsForFile, CACHE_CHANNEL } from '../ingest/pipeline';
+import { prettyBytes } from '../lib/bytes';
+import { assertPlanRoom, maxFileBytesFor, tooLargeError } from './billing/enforce';
+import { billingOn } from './billing/mode';
+import { loadBillingRow } from './billing/state';
 
 export class QuotaError extends Error {
   constructor(public readonly friendly: string) {
@@ -55,14 +59,13 @@ export async function workspaceUsage(sql: Sql, workspaceId: string): Promise<Sto
   };
 }
 
-function prettyBytes(n: number): string {
-  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
-  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(0)} MB`;
-  return `${Math.max(1, Math.round(n / 1024))} KB`;
-}
-
-/** Throws the friendly "library is full" error when `bytes` more would go past the workspace quota. */
-export async function assertRoom(sql: Sql, workspaceId: string, bytes: number): Promise<void> {
+/** Throws the friendly "library is full" error when `bytes` more would go past the workspace quota. In billing modes
+ *  the plan decides instead (pages and storage), except for the sample workspace, which keeps today's quota. */
+export async function assertRoom(sql: Sql, workspaceId: string, bytes: number, kind?: DocKind | null): Promise<void> {
+  if (billingOn()) {
+    const row = await loadBillingRow(sql, workspaceId);
+    if (row && !row.isSample) return assertPlanRoom(sql, workspaceId, bytes, kind ?? null);
+  }
   const usage = await workspaceUsage(sql, workspaceId);
   if (usage.quota > 0 && usage.total + bytes > usage.quota) {
     throw new QuotaError(
@@ -102,6 +105,8 @@ export interface AddResult {
   restoredOriginal: boolean;
   kind: DocKind;
   status: string;
+  /** A file the plan's page limit stopped was put back in the queue: the caller must enqueue it. */
+  requeued: boolean;
 }
 
 /**
@@ -130,19 +135,24 @@ export async function addDocumentFromPath(
 ): Promise<AddResult> {
   const size = (await stat(args.localPath)).size;
   if (size > LIMITS.maxFileBytes) throw new ExtractError('too large', 'This file is larger than 200 MB, the limit per file.');
+  if (billingOn()) {
+    const max = await maxFileBytesFor(sql, args.workspaceId);
+    if (size > max) throw tooLargeError(size, max);
+  }
   const detected = args.kind ? { kind: args.kind, mime: args.kind === 'url' ? 'application/x-ndjson' : 'application/octet-stream' } : await detectKind(args.localPath, args.filename);
   const sha = args.sha256 ?? (await sha256File(args.localPath));
   const hex = sha.toString('hex');
   const key = originalKey(args.workspaceId, hex);
 
-  let [file] = await sql<{ id: string; status: string; storage_key: string | null }[]>`
-    SELECT id, status, storage_key FROM files WHERE workspace_id = ${args.workspaceId} AND sha256 = ${sha}`;
+  let [file] = await sql<{ id: string; status: string; storage_key: string | null; meta: { pagesLimit?: boolean } | null }[]>`
+    SELECT id, status, storage_key, meta FROM files WHERE workspace_id = ${args.workspaceId} AND sha256 = ${sha}`;
   let reusedFile = !!file;
   let restoredOriginal = false;
+  let requeued = false;
   if (file) {
     if (!file.storage_key) {
       // Only the text was kept ("Save space") and the owner has given us the same bytes again: keep them.
-      await assertRoom(sql, args.workspaceId, size);
+      await assertRoom(sql, args.workspaceId, size, detected.kind);
       const stored = await storeOriginal(store, key, args.localPath, detected, size, args.stagedKey);
       const back = await sql`
         UPDATE files SET storage_key = ${key}, stored_bytes = ${stored.storedBytes}, gzipped = ${stored.gzipped},
@@ -150,19 +160,31 @@ export async function addDocumentFromPath(
         WHERE id = ${file.id} AND storage_key IS NULL RETURNING id`;
       restoredOriginal = back.length > 0;
     }
+    if (file.status === 'failed' && file.meta?.pagesLimit === true) {
+      // The plan's page limit stopped this file's read: read it again from the start, once pages are free (its
+      // bytes are already counted, so only the pages are checked).
+      await assertRoom(sql, args.workspaceId, 0, detected.kind);
+      const back = await sql`
+        UPDATE files SET status = 'queued', error = NULL, meta = meta - 'pagesLimit', updated_at = now()
+        WHERE id = ${file.id} AND status = 'failed' RETURNING id`;
+      if (back.length > 0) {
+        requeued = true;
+        file = { ...file, status: 'queued' };
+      }
+    }
     const [dup] = await sql<{ id: string }[]>`
       SELECT id FROM documents WHERE bot_id = ${args.botId} AND file_id = ${file.id} AND deleted_at IS NULL LIMIT 1`;
-    if (dup) return { documentId: dup.id, fileId: file.id, reusedFile: true, duplicate: true, restoredOriginal, kind: detected.kind, status: file.status };
+    if (dup) return { documentId: dup.id, fileId: file.id, reusedFile: true, duplicate: true, restoredOriginal, kind: detected.kind, status: file.status, requeued };
   } else {
-    await assertRoom(sql, args.workspaceId, size);
+    await assertRoom(sql, args.workspaceId, size, detected.kind);
     const stored = await storeOriginal(store, key, args.localPath, detected, size, args.stagedKey);
     const meta = { ...(args.meta ?? {}), ...(args.replacesFileId ? { replaces: args.replacesFileId } : {}) };
-    const inserted = await sql<{ id: string; status: string; storage_key: string | null }[]>`
+    const inserted = await sql<{ id: string; status: string; storage_key: string | null; meta: { pagesLimit?: boolean } | null }[]>`
       INSERT INTO files (workspace_id, sha256, kind, mime, size_bytes, storage_key, stored_bytes, gzipped, source_url, meta)
       VALUES (${args.workspaceId}, ${sha}, ${detected.kind}, ${detected.mime}, ${size}, ${key}, ${stored.storedBytes}, ${stored.gzipped},
               ${args.sourceUrl ?? null}, ${sql.json(meta as never)})
       ON CONFLICT (workspace_id, sha256) DO UPDATE SET updated_at = now()
-      RETURNING id, status, storage_key`;
+      RETURNING id, status, storage_key, meta`;
     file = inserted[0]!;
     reusedFile = false;
   }
@@ -171,7 +193,7 @@ export async function addDocumentFromPath(
     VALUES (${args.workspaceId}, ${args.botId}, ${args.categoryId}, ${file.id}, ${args.title.slice(0, 200)}, ${args.filename.slice(0, 255)}, ${args.sourceUrl ?? null})
     RETURNING id`;
   if (file.status === 'ready') await bumpBotsForFile(sql, file.id);
-  return { documentId: doc!.id, fileId: file.id, reusedFile, duplicate: false, restoredOriginal, kind: detected.kind, status: file.status };
+  return { documentId: doc!.id, fileId: file.id, reusedFile, duplicate: false, restoredOriginal, kind: detected.kind, status: file.status, requeued };
 }
 
 /** Removes a stored file and everything derived from it, once no document references it. */

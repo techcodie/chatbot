@@ -11,7 +11,10 @@
     "seed": "tsx src/cli/seed.ts",
     "eval": "tsx src/cli/eval.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "why": "tsx src/cli/why.ts"
+    "why": "tsx src/cli/why.ts",
+    "billing": "tsx src/cli/billing.ts",
+    "billing-retention": "tsx src/cli/billing-retention.ts",
+    "razorpay": "tsx src/cli/razorpay.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

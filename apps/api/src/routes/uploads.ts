@@ -11,6 +11,8 @@ import type { AppContext } from '../context';
 import { enqueueIngest } from '../jobs';
 import type { SessionUser } from '../lib/auth';
 import { randomToken } from '../lib/security';
+import { assertNotPaused, maxFileBytesFor, tooLargeError } from '../services/billing/enforce';
+import { billingOn } from '../services/billing/mode';
 import { addDocumentFromPath, assertRoom, saveSpace, saveSpaceInfo, softDeleteDocument, workspaceUsage } from '../services/files';
 import { HttpError, isUuid, ownedBot, requireCsrf, requireUser } from './util';
 
@@ -172,12 +174,17 @@ export async function uploadRoutes(app: FastifyInstance, ctx: AppContext, boss: 
     requireCsrf(req);
     const user = requireUser(req);
     const bot = await ownedBot(sql, user, (req.params as { id: string }).id);
+    await assertNotPaused(ctx, user.workspaceId);
     const body = (req.body ?? {}) as { filename?: unknown; size?: unknown; lastModified?: unknown; categoryId?: unknown; replaceDocumentId?: unknown };
     const filename = typeof body.filename === 'string' ? body.filename.trim().slice(0, 255) : '';
     if (!filename) throw new HttpError(400, 'The file needs a name.', 'invalid');
     const size = Number(body.size);
     if (!Number.isSafeInteger(size) || size <= 0) throw new HttpError(400, 'This file is empty.', 'empty');
     if (size > LIMITS.maxFileBytes) throw new HttpError(413, 'This file is larger than 200 MB, the limit per file.', 'too_large');
+    if (billingOn()) {
+      const max = await maxFileBytesFor(sql, user.workspaceId);
+      if (size > max) throw tooLargeError(size, max);
+    }
     if (!typeAllowed(filename)) throw new HttpError(400, 'This file type is not supported. Upload a PDF, Word, Excel, CSV, text or Markdown file.', 'unsupported');
     const lastModified = Number.isSafeInteger(Number(body.lastModified)) && Number(body.lastModified) > 0 ? Number(body.lastModified) : null;
 
@@ -273,6 +280,7 @@ export async function uploadRoutes(app: FastifyInstance, ctx: AppContext, boss: 
     requireCsrf(req);
     const user = requireUser(req);
     const first = await ownedUpload(sql, user, (req.params as { uploadId: string }).uploadId);
+    await assertNotPaused(ctx, user.workspaceId);
     const done = (u: UploadRow) => ({ uploadId: u.id, documentId: u.document_id, status: 'done', repeated: true });
     if (first.status === 'done' && first.document_id) return done(first);
     if (first.status !== 'uploading') throw closed(first);
@@ -325,7 +333,7 @@ export async function uploadRoutes(app: FastifyInstance, ctx: AppContext, boss: 
           sha256: got.sha256,
           stagedKey: u.tmp_key,
         });
-        if (res.status !== 'ready' && !res.duplicate) await enqueueIngest(boss, res.fileId);
+        if (res.requeued || (res.status !== 'ready' && !res.duplicate)) await enqueueIngest(boss, res.fileId);
         // A new version replaces the old document (it goes to the trash, with the usual undo window).
         const replaced = old && old.id !== res.documentId && (await softDeleteDocument(sql, user.workspaceId, old.id)) ? old.id : null;
         await sql`UPDATE uploads SET status = 'done', document_id = ${res.documentId}, error = NULL, updated_at = now() WHERE id = ${u.id}`;

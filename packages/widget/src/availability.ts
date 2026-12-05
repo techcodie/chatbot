@@ -1,0 +1,38 @@
+/** Whether the assistant answers, takes messages (its plan's answers are used up) or is paused. Pure, so the rules
+ *  are tested without a browser. Only servers that run plans send it; without it the widget behaves as always. */
+export type WidgetAvailability = 'open' | 'limited' | 'paused';
+
+/** The widget keeps its own copy of the API's wording, because it never imports API code. */
+export const PAUSED_NOTICE =
+  'This assistant is not answering questions at the moment. Leave your question and the team will get back to you.';
+const LIMITED_NOTICE_FAQS =
+  "I can't answer new questions right now. Pick a common question below, or leave your question and the team will get back to you.";
+const LIMITED_NOTICE = "I can't answer new questions right now. Leave your question and the team will get back to you.";
+
+/** The latest reply wins over the config the page loaded with: a plan can run out, or be renewed, mid-chat. */
+export function currentAvailability(config: WidgetAvailability | undefined, lastReply: WidgetAvailability | undefined): WidgetAvailability {
+  return lastReply ?? config ?? 'open';
+}
+
+/** Speech costs a transcription, and a paused or limited assistant would not answer it anyway. */
+export function micAllowed(a: WidgetAvailability): boolean {
+  return a === 'open';
+}
+
+/** Limited assistants still answer exact FAQ questions, so visitors keep the composer; paused ones answer nothing. */
+export function composerShown(a: WidgetAvailability): boolean {
+  return a !== 'paused';
+}
+
+/** When the assistant cannot answer, visitors can always leave their question, even with "Talk to a person" off. */
+export function leadForm(a: WidgetAvailability, contactEnabled: boolean): { show: boolean; variant: 'person' | 'question' } {
+  if (a === 'open') return { show: contactEnabled, variant: 'person' };
+  return { show: true, variant: 'question' };
+}
+
+/** hasFaqs: config.suggestions is not empty (in limited mode those are FAQ questions). */
+export function noticeText(a: WidgetAvailability, hasFaqs: boolean): string | null {
+  if (a === 'paused') return PAUSED_NOTICE;
+  if (a === 'limited') return hasFaqs ? LIMITED_NOTICE_FAQS : LIMITED_NOTICE;
+  return null;
+}

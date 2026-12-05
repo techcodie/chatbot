@@ -7,8 +7,13 @@ import type { AskRequest } from '@sutra/shared';
 import { config } from '../config';
 import type { AppContext } from '../context';
 import { limits } from '../lib/ratelimit';
-import { originAllowed, sha256Buf, verify } from '../lib/security';
+import { isLoopbackDomain, originAllowed, sha256Buf, verify } from '../lib/security';
 import { ask } from '../services/ask';
+import { assertServerApi } from '../services/billing/enforce';
+import { answerMeter, billingGate } from '../services/billing/gate';
+import { adjustForFeedback } from '../services/billing/meter';
+import { billingOn } from '../services/billing/mode';
+import { leadCaptureReply, pausedReply } from '../services/billing/replies';
 import { widgetConfig, type BotSettings } from '../services/bots';
 import { loadScope } from '../services/scope';
 import { HttpError, isUuid, type BotRow } from './util';
@@ -18,7 +23,8 @@ export interface PublicBot {
   via: 'pk' | 'sk';
 }
 
-const pkCache = new Map<string, { bot: BotRow; at: number }>();
+/** `sample`: the bot belongs to the sample workspace; null until loaded (only billing modes load it). */
+const pkCache = new Map<string, { bot: BotRow; at: number; sample: boolean | null }>();
 
 export function forgetPublishableKey(pk: string): void {
   pkCache.delete(pk);
@@ -65,6 +71,7 @@ export async function resolvePublicBot(ctx: AppContext, req: FastifyRequest, bot
       SELECT id, workspace_id FROM secret_keys WHERE key_hash = ${sha256Buf(key)} AND revoked_at IS NULL`;
     if (!k) throw new HttpError(401, 'This secret key is not valid.', 'invalid_key');
     if (limits.secretKey.take(`sk:${k.id}`)) throw new HttpError(429, 'Too many requests for this key. Slow down a little.', 'rate_limited');
+    await assertServerApi(ctx, k.workspace_id);
     void sql`UPDATE secret_keys SET last_used_at = now() WHERE id = ${k.id} AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`.catch(() => undefined);
     const bots = await sql<BotRow[]>`SELECT * FROM bots WHERE workspace_id = ${k.workspace_id} ORDER BY created_at`;
     const bot = botIdHint ? bots.find((b) => b.id === botIdHint) : bots.length === 1 ? bots[0] : undefined;
@@ -77,10 +84,17 @@ export async function resolvePublicBot(ctx: AppContext, req: FastifyRequest, bot
   if (!entry || Date.now() - entry.at > 30_000) {
     const [bot] = await sql<BotRow[]>`SELECT * FROM bots WHERE publishable_key = ${pk}`;
     if (!bot) throw new HttpError(401, 'This publishable key is not valid. It may have been rotated.', 'invalid_key');
-    entry = { bot, at: Date.now() };
+    entry = { bot, at: Date.now(), sample: null };
     pkCache.set(pk, entry);
   }
-  if (!originAllowed(requestOrigin(req), entry.bot.allowed_domains)) {
+  if (billingOn() && entry.sample === null) {
+    const [w] = await sql<{ is_sample: boolean }[]>`SELECT is_sample FROM workspaces WHERE id = ${entry.bot.workspace_id}`;
+    entry.sample = w?.is_sample ?? false;
+  }
+  // In billing modes the sample's assistants answer only on our own site (always allowed) and the local demo site,
+  // so nobody can use the sample as a free plan on their own website.
+  const allowed = billingOn() && entry.sample ? entry.bot.allowed_domains.filter(isLoopbackDomain) : entry.bot.allowed_domains;
+  if (!originAllowed(requestOrigin(req), allowed)) {
     throw new HttpError(403, 'This website is not on the allowed list for this assistant. Add it under Install → Allowed websites.', 'origin_not_allowed');
   }
   return { bot: entry.bot, via: 'pk' };
@@ -142,6 +156,11 @@ const AskReply = Type.Object({
   handoff: Type.Boolean(),
   cached: Type.Boolean(),
   ms: Type.Number(),
+  availability: Type.Optional(
+    Type.Union([Type.Literal('open'), Type.Literal('limited'), Type.Literal('paused')], {
+      description: 'Only when the server runs plans: open, limited (taking messages, FAQ answers only) or paused.',
+    }),
+  ),
   summary: Type.Optional(
     Type.Object(
       {
@@ -161,7 +180,9 @@ export async function v1Routes(app: FastifyInstance, ctx: AppContext): Promise<v
   app.get('/v1/widget/config', { schema: { tags: ['widget'], summary: 'Widget configuration for a publishable key', hide: true } }, async (req, reply) => {
     const { bot } = await resolvePublicBot(ctx, req);
     reply.header('cache-control', 'private, max-age=30');
-    return widgetConfig(sql, bot, ctx.models.ready('stt') || ctx.models.statuses().some((s) => s.job === 'stt' && s.state === 'loading'));
+    const gate = await billingGate(ctx, bot.workspace_id);
+    const stt = ctx.models.ready('stt') || ctx.models.statuses().some((s) => s.job === 'stt' && s.state === 'loading');
+    return widgetConfig(sql, bot, stt, gate.on ? gate.availability : undefined);
   });
 
   app.post(
@@ -177,33 +198,52 @@ export async function v1Routes(app: FastifyInstance, ctx: AppContext): Promise<v
       },
     },
     async (req) => {
+      const started = performance.now();
       const body = req.body as AskRequest & { botId?: string };
       const { bot, via } = await resolvePublicBot(ctx, req, body.botId ?? null);
       if (via === 'pk') {
         const wait = limits.askPerKey.take(`pk:${bot.id}`) || limits.askPerIp.take(`ip:${req.ip}`);
         if (wait) throw new HttpError(429, `You are asking very quickly. Try again in ${wait} seconds.`, 'rate_limited');
       }
-      // The dashboard's designer preview asks real questions but must not count as visitor traffic.
-      const preview = via === 'pk' && req.headers['x-sutra-channel'] === 'preview';
+      // The dashboard's designer preview asks real questions but must not count as visitor traffic. In billing modes
+      // the header is not trusted: any widget can send it (data-preview="1"), so it would make answers free.
+      const preview = !billingOn() && via === 'pk' && req.headers['x-sutra-channel'] === 'preview';
       const conversationId = via === 'pk' && !preview ? await conversationFor(ctx, req, bot.id) : null;
       const categoryId = body.categoryId && isUuid(body.categoryId) ? body.categoryId : null;
       // Schema coercion can turn a null category into "": keep only real ids.
       const prev = body.previous;
       const previous = prev?.question ? { question: prev.question, categoryId: prev.categoryId && isUuid(prev.categoryId) ? prev.categoryId : null } : null;
-      return ask(ctx, {
+      const channel = via === 'pk' ? (req.headers['x-sutra-channel'] === 'share' ? 'share' : 'widget') : 'api';
+      const gate = await billingGate(ctx, bot.workspace_id);
+      if (gate.on && gate.availability === 'paused') return pausedReply(Math.round(performance.now() - started));
+      if (gate.on && gate.availability === 'limited') {
+        return leadCaptureReply(ctx, { botId: bot.id, question: body.question, via: body.via ?? 'text', channel, conversationId, log: !preview, started });
+      }
+      const res = await ask(ctx, {
         botId: bot.id,
         req: { ...body, categoryId, previous, trace: false },
-        channel: via === 'pk' ? (req.headers['x-sutra-channel'] === 'share' ? 'share' : 'widget') : 'api',
+        channel,
         conversationId,
         log: !preview,
+        meter: gate.on ? answerMeter(ctx, gate) : undefined,
       });
+      return gate.on ? { ...res, availability: 'open' as const } : res;
     },
   );
 
   app.post('/v1/feedback', { schema: { hide: true, body: Type.Object({ questionId: Type.String({ maxLength: 20 }), value: Type.Union([Type.Literal(1), Type.Literal(-1), Type.Literal(0)]) }) } }, async (req) => {
-    const { bot } = await resolvePublicBot(ctx, req);
+    const { bot, via } = await resolvePublicBot(ctx, req);
     const { questionId, value } = req.body as { questionId: string; value: 1 | -1 | 0 };
     if (!/^\d+$/.test(questionId)) throw new HttpError(400, 'Bad question id.');
+    if (billingOn()) {
+      // "Not helpful" can take an answer off the month, so votes are rate-limited and checked (§1.1 rule 5).
+      const wait = limits.feedbackPerIp.take(`ip:${req.ip}`) || limits.feedbackPerBot.take(`bot:${bot.id}`);
+      if (wait) throw new HttpError(429, `You are sending feedback very quickly. Try again in ${wait} seconds.`, 'rate_limited');
+      const header = req.headers['x-sutra-visitor'];
+      const visitor = typeof header === 'string' && header.length >= 16 && header.length <= 80 ? header : null;
+      await adjustForFeedback(sql, { questionId: Number(questionId), botId: bot.id, value }, { viaSecretKey: via === 'sk', visitor }, new Date());
+      return { ok: true };
+    }
     await sql`UPDATE questions SET feedback = ${value === 0 ? null : value}, feedback_at = now() WHERE id = ${Number(questionId)} AND bot_id = ${bot.id}`;
     return { ok: true };
   });
@@ -214,7 +254,17 @@ export async function v1Routes(app: FastifyInstance, ctx: AppContext): Promise<v
     if (limits.suggest.take(`ip:${req.ip}`)) return { items: [], didYouMean: null };
     const q = normalizeQuestion(String((req.query as { q?: string }).q ?? '')).slice(0, 120);
     if (q.length < 3) return { items: [], didYouMean: null };
-    const rows = await sql<{ q: string; s: number }[]>`
+    const gate = await billingGate(ctx, bot.workspace_id);
+    if (gate.on && gate.availability === 'paused') return { items: [], didYouMean: null };
+    // While taking messages only FAQ questions are answered, so only they are suggested.
+    const faqsOnly = gate.on && gate.availability === 'limited';
+    const rows = faqsOnly
+      ? await sql<{ q: string; s: number }[]>`
+          SELECT q, max(s) AS s FROM (
+            SELECT question AS q, greatest(word_similarity(${q}, question_norm), CASE WHEN question_norm LIKE ${q + '%'} THEN 1 ELSE 0 END) AS s
+            FROM faqs WHERE bot_id = ${bot.id} AND deleted_at IS NULL AND origin <> 'learned'
+          ) x WHERE s >= 0.45 GROUP BY q ORDER BY s DESC, length(q) LIMIT 5`
+      : await sql<{ q: string; s: number }[]>`
       SELECT q, max(s) AS s FROM (
         SELECT question AS q, greatest(word_similarity(${q}, question_norm), CASE WHEN question_norm LIKE ${q + '%'} THEN 1 ELSE 0 END) AS s
         FROM faqs WHERE bot_id = ${bot.id} AND deleted_at IS NULL AND origin <> 'learned'

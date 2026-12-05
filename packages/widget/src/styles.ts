@@ -256,6 +256,7 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .resume .badge{top:10px;right:10px}
 .resume b{display:block;font-size:var(--fs-ui)}
 .resume span{color:var(--muted);font-size:var(--fs-sm)}
+.notice{margin:14px 0 4px}.notice .none{box-shadow:var(--e1)}.form .notice{margin:0 0 18px}
 
 /* conversation */
 .thread{margin-top:24px}

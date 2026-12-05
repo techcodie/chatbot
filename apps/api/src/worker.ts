@@ -8,7 +8,9 @@ import type PgBoss from 'pg-boss';
 import { config } from './config';
 import { createContext } from './context';
 import { ingestFile, markFailed } from './ingest/pipeline';
-import { enqueueIngest, Q_HOUSEKEEPING, Q_INGEST, startBoss, type IngestJob } from './jobs';
+import { enqueueIngest, Q_BILLING, Q_HOUSEKEEPING, Q_INGEST, requeueDeferred, startBoss, type IngestJob } from './jobs';
+import { billingOn, recordMode } from './services/billing/mode';
+import { runBillingTick } from './services/billing/tick';
 import { purgeDeleted } from './services/files';
 import { runHousekeeping } from './services/housekeeping';
 import { createOcr } from './services/ocr';
@@ -61,7 +63,9 @@ for (let i = 0; i < config.ingestConcurrency; i++) {
     const ctrl = new AbortController();
     controllers.add(ctrl);
     try {
-      await ingestFile({ ...ctx, ocr }, job.data.fileId, ctrl.signal);
+      const result = await ingestFile({ ...ctx, ocr }, job.data.fileId, ctrl.signal);
+      // OCR past the month's number: queued again for later, and this job completes so the slot is free.
+      if (result === 'deferred') await requeueDeferred(boss, job.data.fileId);
     } catch (err) {
       if (job.retryCount >= job.retryLimit) {
         await markFailed(sql, job.data.fileId, 'Something went wrong while reading this file. Please upload it again.');
@@ -78,6 +82,18 @@ await boss.work(Q_HOUSEKEEPING, { batchSize: 1, pollingIntervalSeconds: 30 }, as
   await runHousekeeping(ctx);
 });
 await boss.schedule(Q_HOUSEKEEPING, '17 * * * *');
+
+// Plans and billing: record the mode in every mode (a switch-on moves the trials). Only with billing on is the tick
+// scheduled and polled; pg-boss keeps schedules in its schema, so switching off must remove it.
+await recordMode(sql, new Date());
+if (billingOn()) {
+  await boss.work(Q_BILLING, { batchSize: 1, pollingIntervalSeconds: 30 }, async () => {
+    await runBillingTick(ctx);
+  });
+  await boss.schedule(Q_BILLING, '*/15 * * * *', {}, { tz: 'Asia/Kolkata' });
+} else {
+  await boss.unschedule(Q_BILLING);
+}
 
 // Deleted documents are purged once their undo window has passed.
 const purgeTimer = setInterval(() => {

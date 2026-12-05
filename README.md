@@ -62,7 +62,7 @@ At a busy moment (four or more answers already being worked out) an answer reads
 ## What is where
 
 ```
-apps/api          Fastify API, ingest worker, CLI tools (seed, eval, why)
+apps/api          Fastify API, ingest worker, plans and billing, CLI tools (seed, eval, why, billing)
 apps/web          Next.js: landing page, dashboard, source viewer, share page, /design
 packages/engine   readers (PDF, DOCX, XLSX, CSV, HTML, Markdown, crawl), chunker, models, search and answers
 packages/widget   the embeddable widget (Preact in a Shadow DOM, one file)
@@ -118,3 +118,14 @@ When it is on, a language model from any OpenAI-compatible service (Ollama, Groq
 The keys take turns from a pool with "rotate by" dates. The settings are `AI_PLUGIN_ENABLED`, `AI_PLUGIN_BASE_URL`, `AI_PLUGIN_MODEL`, `AI_PLUGIN_KEYS` and `AI_PLUGIN_TIMEOUT_MS`. `DEPLOY.md` section 12 has the details.
 
 > **Privacy warning.** Visitor questions and the matching passages from your documents are sent to the provider's host. Free hosted tiers may keep or train on what they receive. While the plugin is on, every owner's Settings page shows this warning with the host's name.
+
+## Plans and billing
+
+Off by default (`BILLING_MODE=off`): nothing is counted or limited, and there is no pricing page. Only whoever runs the server can switch it on, in `.env`.
+
+- **Manual mode** (`BILLING_MODE=manual`): owners pick a plan in the dashboard's Plan and billing page and send a request. You email them how to pay by bank transfer or UPI, and apply the plan with the admin CLI (`pnpm --filter @sutra/api billing …`).
+- **Razorpay mode** (`BILLING_MODE=razorpay`): owners pay online with Razorpay Checkout, plans renew by subscription, and verified webhooks change the plan. Plans that debit more than ₹15,000 at a time are still paid by request.
+- **Visitors never see an error at a limit.** When a workspace's answers are used up, its assistant takes messages: it still answers exact FAQ questions, and visitors can leave their question for the Inbox. A paused workspace's assistant only takes messages.
+- In both modes, `/pricing` shows the plans and new workspaces start a 14-day free trial. Settings → Export your data and each document's "Download original" work in every mode, off included.
+
+`DEPLOY.md` section 15 has the details: switching on, the Razorpay set-up (test mode first), the emails that go out and the full CLI.

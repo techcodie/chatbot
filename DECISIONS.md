@@ -144,3 +144,41 @@ One line per decision: the choice, why, and what was rejected.
 - **nginx 1.28 (the stable branch) in production.** The config also passes `nginx -t` on 1.27; `ssl_certificate_cache` needs 1.27.4 or newer.
 - **nginx adds HSTS, nosniff and a referrer policy, but no CSP, COEP or CORP**, because the widget loads on other sites. The apps' own copies of the two shared headers are hidden, so each is sent once.
 - **Production pins some settings in `docker-compose.prod.yml`, whatever `.env` says.** The ports are fixed (4800 and 4801), `ALLOW_PRIVATE_CRAWL=0` keeps the crawler off this server's private network, and `NODE_ENV=production`. The web container gets no secrets.
+
+## Plans and billing
+- **One switch, `BILLING_MODE`** (off, manual, razorpay), read on every request. Rejected: a per-workspace switch.
+- **An answer is a logged visitor reply that shows a sourced answer** (sure, partly sure or FAQ). It is taken off again if the visitor who asked marks it not helpful within a day, up to one in ten of the month's answers. Rejected: counting every question, which would charge for "could not find"; refunding any vote, which lets an owner loop over question ids.
+- **The preview header is not trusted in billing modes:** such requests are counted and gated like widget traffic, and owners test in the playground, which has its own per-minute and daily limits. Rejected for now: a signed preview token (no page sends the header today).
+- **Counters, not counts of the questions table.** Housekeeping deletes questions after as little as a day.
+- **Usage months are counted from the period's start in Asia/Kolkata, from the anchor every time.** Quarterly and annual plans get 3 and 12 monthly allowances. Rejected: calendar months (a short first month), and chained months (drift to the 28th).
+- **The web app asks the API for the mode, cached 60 s.** Rejected: an env on the web container (it gets no .env; two switches could disagree), and `NEXT_PUBLIC_` (fixed at build).
+- **The landing and pricing pages render on each request.** Rejected: ISR (wrong for a minute after each deploy), and a client-side check (the link pops in).
+- **Existing workspaces start a 14-day trial when migration 004 runs, and the first start with billing on moves every trial to end at least 14 days later.** Rejected: pausing them at switch-on, and relying on the operator to run `extend-trial`.
+- **Workspaces that existed before switch-on keep the server API until their trial ends.** Rejected: breaking working integrations at switch-on.
+- **In billing modes, storage counts original files only, and pages count text.** Rejected: today's meter total, which counts text twice.
+- **At the page limit, uploads are refused and an overflowing read stops.** Rejected for now: "not searchable yet".
+- **OCR past the month's number is slowed, never refused:** after 20 such pages the read saves its place, gives its reader slot back and is queued again 60 s later at a lower priority. Rejected: waiting inside the job, which holds one of the two reader slots and runs into the 2-hour limit.
+- **Lead-capture answers only exact FAQ matches, uncounted.** Rejected: running the engine with a FAQ filter.
+- **Paused blocks only new documents, crawls, restores, assistants and playground answers; server speech returns no text.** Rejected: a read-only dashboard (the Inbox would go unanswered).
+- **In billing modes the sample workspace is read-only for demo sessions, has no server API, and answers only on our own site.** Rejected: giving it trial limits, which would still leave a free plan for anyone.
+- **A trial cannot add a website whose earlier trial ended without a plan.** Rejected for now: email verification (not built).
+- **Availability is cached 30 s per workspace and updated after each counted answer.**
+- **Emails only from the worker's 15-minute tick, recorded before sending, so each goes once.** Rejected: sending from the request path.
+- **No automatic deletion; `billing-retention delete` needs the workspace id typed.**
+- **State changes come only from verified webhooks and server-side reads.** The browser's Checkout callback only starts polling.
+- **The webhook is signed over the raw bytes and compared with `timingSafeEqual`, in a route with its own buffer parser.** Rejected: re-serialising parsed JSON.
+- **Idempotent on the signed body's hash**, not `x-razorpay-event-id`, which the signature does not cover. Ordered by the event's own time and the payload's status; a cancelled subscription never becomes active again.
+- **Plan changes take effect at the next renewal:** a new subscription with `start_at`, and the old one cancelled at the cycle end. Rejected: changing a subscription's plan (not allowed for UPI, eMandate and domestic cards), and automatic proration (not built).
+- **Answer packs are one-time orders; storage packs are asked for with a request and added by the admin.**
+- **Plans that debit more than ₹15,000 a period are paid by request, in both modes.** Rejected: subscriptions that the bank asks the customer to approve at every renewal, which would fail into past due unattended.
+- **A cancellation is stored in the same transaction that decides it and retried every tick until Razorpay accepts it; an unexpected charge is emailed to the admin.**
+- **Unused answers carry over only between months of the same plan that ran to their end; `billing renew` extends a manual period from its old end.** Rejected: carrying across `set-plan` (a stub month would carry).
+- **Quarterly is a monthly plan with interval 3.** Rejected: `quarterly` (not in Razorpay's error reference).
+- **Provider plan ids are kept per key mode.**
+- **The server API follows plans.json: Pro and Business.**
+- **"Keep voice on this server" is off by default. When on, it wins over a page's `data-voice="browser"`, and answers are read aloud only with the visitor's own device's voices.** Rejected: letting the embed code break the owner's promise to visitors.
+- **Export and Download original ship in every mode, off included, and the export is streamed.** They are new routes and change no existing one. Rejected: building the export in memory.
+- **Postgres memory comes from .env, defaulting to today's values, including `shm_size`.**
+- **Banner and pricing wording lives in `packages/shared` (`pricing-copy.ts`), next to its tests.** It depends on the mode, the trial and whether a subscription pays, so no banner promises what the workspace cannot do. Rejected: writing it inside the dashboard, which has no unit harness.
+- **Each /pricing card renders all three prices and CSS shows the chosen one.** Monthly works without JavaScript and the period switch is the page's only client code. Rejected: rendering the cards on the client.
+- **"Download original" sits on each document card, beside Rename and Delete.** The cards are where the documents page keeps its row actions.

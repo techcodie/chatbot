@@ -4,6 +4,7 @@ import {
   BookOpenText,
   CircleHelp,
   Code2,
+  CreditCard,
   FileStack,
   FlaskConical,
   Inbox,
@@ -24,7 +25,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { LogoMark, ThemeToggle } from '@/components/brand';
 import { Kbd } from '@/components/ui/card';
 import { api, formatBytes, post } from '@/lib/api';
+import { useBilling } from '@/lib/billing';
 import { keys, useBot } from '@/lib/bot-context';
+import { BillingBanner } from './billing-banner';
 import type { LeadRow, QuestionRow, SearchResults, StorageUsage } from '@/lib/types';
 
 interface NavItem {
@@ -39,6 +42,9 @@ function useNav(): { group: string; items: NavItem[] }[] {
   const unanswered = useQuery({ queryKey: keys.questions(bot.id, 'unanswered'), queryFn: () => api<QuestionRow[]>(`/api/bots/${bot.id}/questions?filter=unanswered`) });
   const leads = useQuery({ queryKey: keys.leads(bot.id), queryFn: () => api<LeadRow[]>(`/api/bots/${bot.id}/leads`) });
   const waiting = (leads.data ?? []).filter((l) => l.status === 'open' && l.last_sender === 'visitor').length;
+  const billing = useBilling();
+  // Shown only while the server runs plans; an unknown mode (still loading) hides it rather than flashing it.
+  const account = billing.data && billing.data.mode !== 'off' ? [{ group: 'Account', items: [{ href: '/app/billing', label: 'Plan and billing', icon: CreditCard }] }] : [];
   return [
     {
       group: 'Assistant',
@@ -66,6 +72,7 @@ function useNav(): { group: string; items: NavItem[] }[] {
         { href: '/app/settings', label: 'Settings', icon: Settings },
       ],
     },
+    ...account,
   ];
 }
 
@@ -103,15 +110,22 @@ function BotSwitcher() {
 function StorageMini() {
   const s = useQuery({ queryKey: keys.storage, queryFn: () => api<StorageUsage>('/api/storage') });
   if (!s.data) return null;
-  const share = s.data.quota > 0 ? s.data.total / s.data.quota : 0;
+  // With plans, storage is the plan's (original files only) and text pages are shown beside it.
+  const plan = s.data.plan;
+  const used = plan ? plan.storageUsed : s.data.total;
+  const limit = plan ? plan.storageLimit : s.data.quota;
+  const share = limit > 0 ? used / limit : 0;
   return (
     <Link href="/app/settings#storage" className="block rounded-xl px-3 py-2 hover:bg-surface-2">
       <div className="flex items-baseline justify-between text-2xs text-faint">
         <span className="font-semibold uppercase tracking-[0.12em]">Storage</span>
-        <span className="tabular-nums">
-          {formatBytes(s.data.total)} / {formatBytes(s.data.quota)}
-        </span>
+        <span className="tabular-nums">{plan ? `${formatBytes(used)} of ${formatBytes(limit)}` : `${formatBytes(used)} / ${formatBytes(limit)}`}</span>
       </div>
+      {plan && (
+        <p className="mt-0.5 text-right text-2xs tabular-nums text-faint">
+          {plan.pagesUsed.toLocaleString('en-IN')} of {plan.pagesLimit.toLocaleString('en-IN')} text pages
+        </p>
+      )}
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
         <div className="h-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${Math.min(1, Math.max(0.01, share))})` }} />
       </div>
@@ -348,6 +362,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </Link>
           </div>
         )}
+        <BillingBanner />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:py-8">{children}</main>
       </div>
     </div>

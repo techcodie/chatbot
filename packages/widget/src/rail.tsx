@@ -15,6 +15,8 @@ export interface RailProps {
   quick: QuickButton[];
   savedCount: number;
   contact: boolean;
+  /** "Leave your question" while the assistant is paused or taking messages. */
+  personLabel?: string;
   scale: number;
   /** Where "Made with Sutra" leads, when the page asked for the credit. */
   credit: string | null;
@@ -177,7 +179,7 @@ export function Rail(p: RailProps) {
         {p.contact && (
           <button type="button" class="rrow" onClick={p.onHandoff}>
             <Icon name="person" size={16} />
-            <span class="rt">Talk to a person</span>
+            <span class="rt">{p.personLabel ?? 'Talk to a person'}</span>
           </button>
         )}
         <div class="sizes" role="group" aria-label="Text size">
