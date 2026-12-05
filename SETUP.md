@@ -83,10 +83,10 @@ Sutra was built and tested on a Mac. It has not been tested on Windows or on a L
 
 1. **Make sure Docker Desktop is open** and says the engine is running.
 
-2. **Download Sutra.** Put the address of the Sutra repository in place of `<repository address>`. On GitHub, the green Code button shows it.
+2. **Download Sutra:**
 
    ```bash
-   git clone <repository address> sutra
+   git clone https://github.com/techcodie/chatbot sutra
    ```
 
    **You should see:** `Cloning into 'sutra'...`, then `done`. You now have a folder called `sutra`.
@@ -451,7 +451,7 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
    ```
 
    ```bash
-   git clone <repository address> /opt/sutra
+   git clone https://github.com/techcodie/chatbot /opt/sutra
    ```
 
    ```bash
@@ -590,20 +590,12 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
 
 ## 7. Plans and billing
 
-Plans and billing are being added to Sutra in a separate update. To see whether your copy has them:
-
-```bash
-grep BILLING_MODE .env.example
-```
-
-If nothing prints, your copy has no plans yet. The settings below then do nothing, and nothing about plans is shown or enforced.
-
-With the update, one setting in the server's `.env` decides how plans work:
+Sutra can run the plans on its pricing page (`/pricing`): answers a month, file storage, text pages, assistants and a 14-day free trial. One setting in the server's `.env` decides how. Its lines are already in `.env.example`, empty, which means off:
 
 | `BILLING_MODE` | What it does | Settings it needs |
 |---|---|---|
 | `off`: the default, also for an empty or unknown value | Nothing is enforced and nothing is shown. Sutra works as before. | none |
-| `manual` | Plans are enforced, after a free trial. Owners ask for a plan in the dashboard, then pay you by bank transfer or UPI. You apply each payment with a command on the server. | `BILLING_MANUAL_NOTE`: how to pay, shown on the billing page and in emails (`\n` starts a new line). `BILLING_ADMIN_EMAIL`: where plan requests go; when empty, the address in `MAIL_FROM`. Working email: `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`. |
+| `manual` | Plans are enforced, after the free trial. Owners ask for a plan from Plan and billing in the dashboard, then pay you by bank transfer or UPI. You apply each payment with a command on the server. | `BILLING_MANUAL_NOTE`: how to pay, shown on the billing page and in emails (`\n` starts a new line). `BILLING_ADMIN_EMAIL`: where plan requests go; when empty, the address in `MAIL_FROM`. Working email: `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`. |
 | `razorpay` | As manual, and owners can also pay online with a Razorpay subscription. | Everything manual needs, plus `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`, and a webhook in the Razorpay Dashboard pointing at `https://<your domain>/v1/billing/razorpay/webhook`. |
 
 After changing any of these, apply them:
@@ -614,12 +606,13 @@ docker compose -f docker-compose.prod.yml up -d api worker
 
 On your own computer (section 2), `.env` is read only when Sutra starts: run `pnpm sutra down`, then `pnpm sutra up`.
 
-- Switching billing on pauses nobody at once: every running or ended trial is moved forward first.
+- Switching billing on pauses nobody at once: every running or ended trial is moved to end at least 14 days later.
 - The sample workspace is never counted or paused.
-- In `razorpay` mode with a key missing, plans are still enforced, online payment says it is not set up yet, and the API logs an error at start.
+- When a workspace's answers for the month run out, its chat takes messages: it still answers its common questions, and visitors can leave their question for the team. When a workspace is paused, its chat only takes questions.
+- In `razorpay` mode with a key or the webhook secret missing, plans are still enforced, online payment says it is not set up yet, and the API logs an error at start.
 - Use Razorpay's test keys (`rzp_test_…`) first, then the live ones (`rzp_live_…`).
 - The values belong only in `.env` on the server. Never put them in a document, an email, a chat or a commit.
-- The update adds section 15 to `DEPLOY.md`, with the daily routine and every billing command.
+- `DEPLOY.md` section 15 has the rest: the daily routine, Razorpay's test mode and going live, the webhook's events, the emails owners receive, and every billing command (`sutra-billing`, `sutra-billing-retention`, `sutra-razorpay`). On your own computer the same commands run as `pnpm --filter @sutra/api billing <command>`, and likewise `billing-retention` and `razorpay`.
 
 ---
 
