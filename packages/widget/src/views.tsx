@@ -200,6 +200,11 @@ export function SourceView({ api, token, card, pane = false, onBack }: { api: Ap
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
+  // Try again goes away while the document is fetched again: focus waits on the back button rather than falling to the page.
+  const retry = () => {
+    back.current?.focus({ preventScroll: true });
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let live = true;
     setErr(null);
@@ -282,17 +287,21 @@ export function SourceView({ api, token, card, pane = false, onBack }: { api: Ap
           <div class="sec target">
             <MarkIn text={card.text} needle={ownMark} />
           </div>
-          {err ? (
-            <div class="sv-err" role="status">
-              <Icon name="info" size={15} />
-              <span>{err.text}</span>
-              {err.retry && (
-                <button type="button" class="lnk" onClick={() => setAttempt((n) => n + 1)}>
-                  Try again
-                </button>
-              )}
-            </div>
-          ) : (
+          {/* One live region that stays in place, so the line is read out when its words arrive. */}
+          <div class={err ? 'sv-err' : undefined} role="status">
+            {err && (
+              <>
+                <Icon name="info" size={15} />
+                <span>{err.text}</span>
+                {err.retry && (
+                  <button type="button" class="lnk" onClick={retry}>
+                    Try again
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          {!err && (
             <div class="sv-wait">
               <span class="sr">Opening the full document…</span>
               <div class="sk" style={{ width: '92%' }} />
@@ -315,7 +324,7 @@ export function SourceView({ api, token, card, pane = false, onBack }: { api: Ap
           <Icon name="info" size={16} />
           <span>{err.text}</span>
           {err.retry && (
-            <button type="button" class="lnk" onClick={() => setAttempt((n) => n + 1)}>
+            <button type="button" class="lnk" onClick={retry}>
               Try again
             </button>
           )}

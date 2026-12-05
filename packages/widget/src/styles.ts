@@ -70,7 +70,8 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .main{position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
 /* the larger window: a roomier bubble with the conversation centred in it; each switch settles from the launcher corner */
 @media (min-width:720px){
-.panel.wide{width:min(720px,calc(100vw - 40px));height:calc(100vh - 112px)}
+.panel.wide{width:min(720px,calc(100vw - 40px));height:min(780px,calc(100vh - 172px));height:min(780px,calc(100dvh - 172px))}
+.wide .welcome{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding-bottom:12px}
 .wide .body,.wide .composer{padding-left:max(18px,calc(50% - 320px));padding-right:max(18px,calc(50% - 320px))}
 .wide .ta{left:max(12px,calc(50% - 326px));right:max(12px,calc(50% - 326px))}
 .wide .off{margin-left:max(18px,calc(50% - 320px));margin-right:max(18px,calc(50% - 320px))}
