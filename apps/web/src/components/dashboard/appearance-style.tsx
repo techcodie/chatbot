@@ -113,7 +113,7 @@ export function StyleCard({ a, onChange }: { a: Appearance; onChange: (p: Partia
             </Field>
           )}
         </div>
-        <Field label="Greeting bubble" hint={`Pops up beside the chat button after a few seconds; leave it empty for none. ${a.nudge.length}/90`}>
+        <Field label="Greeting bubble" hint={`Pops up beside the chat button after a few seconds; leave it empty for none. Phones show about the first 60 characters, so put the point first. ${a.nudge.length}/90`}>
           {(p) => <Input {...p} value={a.nudge} maxLength={90} onChange={(e) => onChange({ nudge: e.target.value })} placeholder="Need an outfit for Saturday? Ask me!" />}
         </Field>
         <div className="grid gap-5 sm:grid-cols-2">

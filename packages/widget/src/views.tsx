@@ -2,7 +2,7 @@ import { swatchBackground, type AnswerCard, type CategoryRef, type QuickButton, 
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, type Api, type LeadMessage, type SourceData } from './api';
-import { Byline, type Who } from './cards';
+import { Body, Byline, type Who } from './cards';
 import { Icon } from './icons';
 import type { Lead, SavedAnswer } from './state';
 import { safeHttpUrl, sourceLabel, sourceTrouble, timeAgo } from './util';
@@ -237,6 +237,11 @@ export function SourceView({ api, token, card, pane = false, onBack }: { api: Ap
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
+  // Try again goes away while the document is fetched again: focus waits on the back button rather than falling to the page.
+  const retry = () => {
+    back.current?.focus({ preventScroll: true });
+    setAttempt((n) => n + 1);
+  };
   useEffect(() => {
     let live = true;
     setErr(null);
@@ -319,17 +324,21 @@ export function SourceView({ api, token, card, pane = false, onBack }: { api: Ap
           <div class="sec target">
             <MarkIn text={card.text} needle={ownMark} />
           </div>
-          {err ? (
-            <div class="sv-err" role="status">
-              <Icon name="info" size={15} />
-              <span>{err.text}</span>
-              {err.retry && (
-                <button type="button" class="lnk" onClick={() => setAttempt((n) => n + 1)}>
-                  Try again
-                </button>
-              )}
-            </div>
-          ) : (
+          {/* One live region that stays in place, so the line is read out when its words arrive. */}
+          <div class={err ? 'sv-err' : undefined} role="status">
+            {err && (
+              <>
+                <Icon name="info" size={15} />
+                <span>{err.text}</span>
+                {err.retry && (
+                  <button type="button" class="lnk" onClick={retry}>
+                    Try again
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          {!err && (
             <div class="sv-wait">
               <span class="sr">Opening the full document…</span>
               <div class="sk" style={{ width: '92%' }} />
@@ -352,7 +361,7 @@ export function SourceView({ api, token, card, pane = false, onBack }: { api: Ap
           <Icon name="info" size={16} />
           <span>{err.text}</span>
           {err.retry && (
-            <button type="button" class="lnk" onClick={() => setAttempt((n) => n + 1)}>
+            <button type="button" class="lnk" onClick={retry}>
               Try again
             </button>
           )}
@@ -442,14 +451,16 @@ export function HandoffView(p: {
       <div class="two">
         <div>
           <label for="sutra-e">Email</label>
-          <input id="sutra-e" type="email" autoComplete="email" maxLength={200} value={f.email} onInput={set('email')} />
+          <input id="sutra-e" type="email" autoComplete="email" maxLength={200} value={f.email} onInput={set('email')} aria-describedby="sutra-one" />
         </div>
         <div>
           <label for="sutra-p">Phone</label>
-          <input id="sutra-p" type="tel" autoComplete="tel" maxLength={30} value={f.phone} onInput={set('phone')} />
+          <input id="sutra-p" type="tel" autoComplete="tel" maxLength={30} value={f.phone} onInput={set('phone')} aria-describedby="sutra-one" />
         </div>
       </div>
-      <p class="hint">Email or phone: one is enough.</p>
+      <p class="hint" id="sutra-one">
+        Email or phone: one is enough.
+      </p>
       <label for="sutra-m">{asking ? 'Your question' : 'How can we help?'}</label>
       <textarea id="sutra-m" maxLength={asking ? 500 : 2000} value={f.message} onInput={set('message')} required={asking} />
       <label class="consent">
@@ -541,7 +552,13 @@ export function SavedView({ saved, onRemove, onBack }: { saved: SavedAnswer[]; o
           {saved.map((s) => (
             <li key={s.id}>
               <p class="sq">{s.q}</p>
-              <p class="st">{s.text}</p>
+              {s.card ? (
+                <div class="st sb">
+                  <Body card={s.card} spoken={null} />
+                </div>
+              ) : (
+                <p class="st">{s.text}</p>
+              )}
               <div class="ss">
                 <span>
                   {s.source} · {timeAgo(s.at)}

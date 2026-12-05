@@ -52,13 +52,13 @@ export const CSS = `
 .l-avatar .li{font:600 26px/1 var(--serif)}
 .lb{position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-text);display:grid;place-items:center;box-shadow:0 0 0 2px var(--surface);transition:transform .3s,opacity .2s}
 .launcher[aria-expanded="true"] .lb{opacity:0;transform:scale(.5)}
-.nudge{display:block;width:max-content;max-width:min(272px,calc(100vw - 112px));padding:10px 12px 12px 14px;margin-bottom:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r-card) var(--r-card) 5px var(--r-card);box-shadow:var(--e2);animation:rise var(--t3) var(--out) both}
+.nudge{display:block;position:relative;width:max-content;max-width:min(272px,calc(100vw - 112px));padding:10px 12px 12px 14px;margin-bottom:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r-card) var(--r-card) 5px var(--r-card);box-shadow:var(--e2);animation:rise var(--t3) var(--out) both}
 .dock.left .nudge{border-radius:var(--r-card) var(--r-card) var(--r-card) 5px}
-.nudge-h{display:flex;align-items:center;gap:8px;margin:-2px -6px 0 0}
+.nudge-h{display:flex;align-items:center;gap:8px;margin:-2px 30px 0 0}
 .nudge-h .av{width:28px;height:28px;border-radius:var(--r-sm);background:var(--accent);color:var(--accent-text);display:grid;place-items:center;font:600 13px/1 var(--serif);overflow:hidden;flex:none}
 .nudge-h .av img{width:100%;height:100%;object-fit:cover}
 .nudge-h b{flex:1;min-width:0;font:650 var(--fs-sm)/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nudge .nudge-x{width:32px;height:32px;border-radius:50%;color:var(--muted)}
+.nudge .nudge-x{position:absolute;top:5px;right:5px;width:32px;height:32px;border-radius:50%;color:var(--muted)}
 .nudge .nudge-t{display:block;width:100%;border:0;background:transparent;padding:6px 0 0;text-align:left;font:500 calc(14px*var(--s,1))/1.45 var(--sans);overflow-wrap:anywhere}
 .nudge-c{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .nudge-c .chip{padding:6px 11px;font-size:var(--fs-sm)}
@@ -70,7 +70,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .main{position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
 /* the larger window: a roomier bubble with the conversation centred in it; each switch settles from the launcher corner */
 @media (min-width:720px){
-.panel.wide{width:min(720px,calc(100vw - 40px));height:calc(100vh - 112px)}
+/* the larger window keeps clear of the page's top bar, but is never shorter than the regular window */
+.panel.wide{width:min(720px,calc(100vw - 40px));height:max(min(780px,calc(100vh - 172px)),min(600px,calc(100vh - 112px)));height:max(min(780px,calc(100dvh - 172px)),min(600px,calc(100dvh - 112px)))}
+.wide .welcome{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding-bottom:12px}
 .wide .body,.wide .composer{padding-left:max(18px,calc(50% - 320px));padding-right:max(18px,calc(50% - 320px))}
 .wide .ta{left:max(12px,calc(50% - 326px));right:max(12px,calc(50% - 326px))}
 .wide .off{margin-left:max(18px,calc(50% - 320px));margin-right:max(18px,calc(50% - 320px))}
@@ -158,9 +160,17 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 /* the dock spans the screen so a wide pill and the bubble share it: the bubble gives way rather than running off the edge */
 .dock{left:20px}
 .dock.left{right:20px}
-.nudge{max-width:220px;min-width:0;margin:0}
+.nudge{max-width:calc(100vw - 116px);min-width:0;margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:start;padding-right:38px}
 .nudge-c{display:none}
-.nudge .nt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* the face alone stands for the name, beside up to three lines of the owner's words */
+.nudge-h{display:contents}
+.nudge-h b{display:none}
+.nudge .nudge-t{padding-top:4px}
+.nudge .nt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* beside a wide pill the bubble stands above it, with the screen's width, rather than squeezing in next to it */
+.dock.pill{flex-direction:column-reverse;align-items:flex-end}
+.dock.left.pill{align-items:flex-start}
+.dock.pill .nudge{max-width:min(330px,100%)}
 }
 
 /* header */
@@ -194,14 +204,14 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .band .hd :focus-visible{outline-color:var(--accent-text)}
 .band .hd .avatar{background:var(--bg);color:var(--accent-strong)}
 /* the conversation fades out before it reaches the band's pinked edge */
-.band .body{-webkit-mask-image:linear-gradient(transparent,#000 16px);mask-image:linear-gradient(transparent,#000 16px)}
+.band .body{-webkit-mask-image:linear-gradient(transparent 0 10px,#000 34px);mask-image:linear-gradient(transparent 0 10px,#000 34px);scroll-padding-top:36px}
 /* on the larger window and the full page a texture covers far more: half as strong there */
 .panel.wide,.page .panel{--ink:color-mix(in srgb,var(--weave) 50%,transparent)}
 /* following the page: no stitch rings, which are this widget's own fabric rather than the site's */
 .follow .launcher::after,.follow .avatar::after,.follow .by .av::after{display:none}
 
 /* body */
-.body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 18px 30px;scroll-behavior:smooth;position:relative}
+.body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 18px 30px;scroll-behavior:smooth;position:relative;scroll-padding:12px 0 30px}
 .body::-webkit-scrollbar{width:9px}
 .body::-webkit-scrollbar-thumb{background:var(--line);border-radius:9px;border:3px solid transparent;background-clip:padding-box}
 .view{animation:fade var(--t3) var(--out) both}
@@ -337,11 +347,14 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .acts .ib{width:32px;height:32px}
 .fb{display:flex;margin-left:4px;padding-left:4px;border-left:1px solid var(--line)}
 /* older answers keep only their source in sight; their actions come back on hover, or when the card is tapped or focused */
-.turn:not(:last-child) .acts .ib:not([aria-pressed="true"]){opacity:0;transition:opacity var(--t2)}
+.turn:not(:last-child) .acts .ib{opacity:0;transition:opacity var(--t2)}
+.svd{display:none}
+.turn:not(:last-child) .svd{display:inline-flex;align-items:center;gap:4px;font:500 var(--fs-cap)/1 var(--sans);color:var(--muted);padding:0 4px}
+.turn:not(:last-child):hover .svd,.turn:not(:last-child) .card:focus-within .svd{display:none}
 .turn:not(:last-child) .fb{border-color:transparent}
 .turn:not(:last-child):hover .acts .ib,.turn:not(:last-child) .card:focus-within .acts .ib{opacity:1}
 .turn:not(:last-child):hover .fb,.turn:not(:last-child) .card:focus-within .fb{border-color:var(--line)}
-@media (hover:none){.turn:not(:last-child) .card:not(:focus-within) .acts{display:none}}
+@media (hover:none){.turn:not(:last-child) .card:not(:focus-within) .acts{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}}
 .more{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
 .more .lbl{width:100%;margin:0 0 2px}
 .more .chip{display:inline-flex;align-items:center;gap:6px;padding:7px 10px 7px 13px;font:550 var(--fs-ui)/1.35 var(--sans)}
@@ -499,15 +512,18 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .sk::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 15%,var(--hover) 35%,rgba(255,255,255,.16) 50%,var(--hover) 65%,transparent 85%);transform:translateX(-100%);animation:silk 1.5s ease-in-out infinite}
 .form label{display:block;font-size:calc(12px*var(--s,1));font-weight:650;color:var(--muted);margin:12px 0 5px}
 .form input[type=text],.form input[type=email],.form input[type=tel],.form textarea{width:100%;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:min(var(--r-btn),14px);padding:10px 12px;font:450 calc(14px*var(--s,1))/1.4 var(--sans);outline:0}
-.form textarea{min-height:76px;resize:vertical}
+.form textarea{min-height:76px;resize:none}
 .form input:focus,.form textarea:focus{border-color:var(--accent-line2);box-shadow:0 0 0 3px var(--accent-soft)}
 .form .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:480px){.form .two{grid-template-columns:1fr}}
 .form .hint{margin:6px 0 0;font-size:var(--fs-cap);color:var(--muted)}
 .form .go{padding:12px 0 2px}
-.form:has(input:not([type=checkbox]):focus,textarea:focus) .go{position:sticky;bottom:0;padding-top:24px;background:linear-gradient(to bottom,transparent,var(--bg) 24px);box-shadow:0 30px 0 var(--bg)}
+.form:has(input:not([type=checkbox]):focus,textarea:focus) .go{position:sticky;bottom:0;padding-top:18px;background:linear-gradient(transparent,var(--bg) 35%)}
 .consent,.form .consent{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-sm);font-weight:450;color:var(--muted);margin:14px 0;line-height:1.5}
-.consent input{width:18px;height:18px;accent-color:var(--accent);margin:1px 0 0;flex:none}
+.consent input{-webkit-appearance:none;appearance:none;width:20px;height:20px;margin:0;flex:none;display:grid;place-items:center;border:1.5px solid var(--muted);border-radius:6px;background:var(--surface);cursor:pointer;transition:background-color var(--t1),border-color var(--t1)}
+.consent input:checked{background:var(--accent);border-color:var(--accent)}
+.consent input:checked::after{content:"";width:5px;height:10px;margin-top:-2px;border:solid var(--accent-text);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.consent input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ferr{color:var(--danger);font-size:var(--fs-sm);margin:0 0 10px}
 .intro{font:500 calc(20px*var(--s,1))/1.25 var(--serif);margin:0 0 4px}
 .intro:focus{outline:0}
@@ -524,9 +540,14 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .off .ic{color:var(--accent-strong)}
 .note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:calc(var(--r-card) - 2px);background:var(--surface);border:1px solid var(--line);color:var(--muted);font-size:var(--fs-sm);line-height:1.5;margin:0 0 14px}
 .saved{list-style:none;margin:0;padding:0}
-.saved li{background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--r-card) - 1px);padding:12px 14px;margin:0 0 10px}
+.saved>li{background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--r-card) - 1px);padding:12px 14px;margin:0 0 10px}
 .saved .sq{font-size:calc(12px*var(--s,1));color:var(--muted);margin:0 0 4px}
 .saved .st{margin:0;font-size:calc(13.5px*var(--s,1));line-height:1.55;white-space:pre-line}
+.saved .sb{white-space:normal;--fs-body:calc(13.5px*var(--s,1))}
+.saved .sb .contact{gap:6px}
+.saved .sb .ci{width:26px;height:26px}
+.saved .sb>:first-child{margin-top:0}
+.saved .sb>:last-child{margin-bottom:0}
 .saved .ss{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--fs-cap);color:var(--muted);margin:8px 0 0}
 .empty{text-align:center;color:var(--muted);font-size:calc(13px*var(--s,1));padding:26px 10px}
 .empty svg{margin:0 auto 10px;color:var(--accent-strong)}

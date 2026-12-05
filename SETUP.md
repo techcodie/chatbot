@@ -132,7 +132,7 @@ Sutra was built and tested on a Mac. It has not been tested on Windows or on a L
 
    If it ends with "Sutra started with problems" or a red `✖` line instead, go to section 9.
 
-   You can close the Terminal now: Sutra keeps running until you stop it. After restarting the computer, open Docker Desktop and run `pnpm sutra up` again.
+   You can close the Terminal now: Sutra keeps running until you stop it. After restarting the computer, open Docker Desktop, open Terminal, type `cd sutra` and press Return, then run `pnpm sutra up` again.
 
 5. **Wait for the answer models.** The first time, Sutra downloads its models (about 200 MB) and reads the sample documents in the background. Check on it:
 
@@ -175,7 +175,7 @@ Demo login: `demo@sutra.local` with the password `atelier-demo`. The sample shop
 
 ### Everyday commands
 
-Run these inside the `sutra` folder.
+Run these inside the `sutra` folder. In a new Terminal window, type `cd sutra` and press Return first.
 
 See what is running:
 
@@ -201,7 +201,7 @@ Start again:
 pnpm sutra up
 ```
 
-Store the built-in library and the sample shop again, if they are missing. It is safe to repeat.
+While Sutra is running (after `pnpm sutra up`), store the built-in library and the sample shop again, if they are missing. It is safe to repeat.
 
 ```bash
 pnpm sutra seed
@@ -211,7 +211,7 @@ pnpm sutra seed
 
 ### Ports and files
 
-Sutra uses the ports 4800 to 4814, on your computer only (127.0.0.1). Other devices, such as your phone, cannot reach them.
+Sutra uses the ports 4800 to 4814. The API (4801), the demo shop (4802), the database, the file storage and Mailpit (4810 to 4814) listen on this computer only (127.0.0.1). The web app on 4800 also answers other devices on the same network, at `http://<this computer's address>:4800`, so anyone on the same Wi-Fi can open its pages, the sign-in page among them. The links and QR codes Sutra makes still point at `localhost`, so they do not open on a phone. On shared Wi-Fi, stop Sutra (`pnpm sutra down`) when you are not using it.
 
 | Port | What |
 |---|---|
@@ -267,7 +267,7 @@ Sutra uses the ports 4800 to 4814, on your computer only (127.0.0.1). Other devi
 
    **You should see:** the next visitor who asks it gets your answer. Look at this page once a week.
 
-Also useful: **FAQs** (answers you write yourself; they are used before the documents), **Categories** (groups of documents that visitors can pick from), and, in **Settings**, "Words that mean the same" (the words your customers use, such as two names for one garment).
+Also useful: **FAQs** (answers you write yourself; they are used before the documents), **Categories** (groups of documents; visitors see them as **Topics** in the chat and can pick from them), and, in **Settings**, "Words that mean the same" (the words your customers use, such as two names for one garment).
 
 ---
 
@@ -299,11 +299,10 @@ Also useful: **FAQs** (answers you write yourself; they are used before the docu
    | Website | Steps |
    |---|---|
    | Plain HTML | Open the HTML of every page where the chat should appear, or the shared footer or layout file. Paste the snippet just before the closing `</body>` tag. Save and publish. |
-   | WordPress | Go to Appearance → Theme File Editor, or use a plugin such as "WPCode" → Header & Footer. Paste the snippet into the Footer section. Save. |
+   | WordPress | Install the free plugin WPCode: Plugins → Add New Plugin, search for WPCode, then Install Now and Activate. Open Code Snippets → Header & Footer, paste the snippet into the Footer box and click Save Changes. It stays when the theme updates. |
    | Shopify | In Shopify admin, go to Online Store → Themes → … → Edit code. Open `layout/theme.liquid` and paste the snippet just before `</body>`. Save. |
-   | Wix | Open Settings → Custom code → + Add Custom Code. Paste the snippet, choose "All pages" and place it in "Body - end". Apply and publish the site. |
-   | React | Paste the snippet just before `</body>` in `public/index.html` (Create React App) or `index.html` (Vite). Deploy as usual. |
-   | Next.js | In the root layout, add `<Script src="https://your-sutra-address/widget.js" data-bot="pk_live_…" strategy="lazyOnload" />`, with `Script` from `next/script`. Deploy as usual. |
+   | Wix | Custom code needs a paid Wix plan with your own domain connected. Open Settings → Custom code → + Add Custom Code. Paste the snippet, choose "All pages" and place it in "Body - end". Apply and publish the site. |
+   | React / Next.js | React: paste the snippet just before `</body>` in `public/index.html` (Create React App) or `index.html` (Vite). Next.js: in the root layout, add `<Script src="https://your-sutra-address/widget.js" data-bot="pk_live_…" strategy="lazyOnload" />`, with `Script` from `next/script`. Deploy as usual. |
 
    **Send to my developer**, under step 3 of Install, emails the snippet and the steps for the platform you pick.
 
@@ -318,7 +317,7 @@ These go on the `<script>` tag, next to `data-bot`. Everything else about the ch
 | Setting | What it does | Default | Example |
 |---|---|---|---|
 | `src` | Where the chat comes from: your Sutra address followed by `/widget.js`. Required. | none | `src="https://chat.example.com/widget.js"` |
-| `data-bot` | The publishable key: which assistant to show. Required. Without it nothing appears, and the browser console says why. | none | `data-bot="pk_live_…"` |
+| `data-bot` | The publishable key: which assistant to show. Required. Without it nothing appears. If it is there but empty, the browser console says `[Sutra] The widget script needs data-bot…`; if it is missing altogether, the console stays silent, so compare the tag with the one under Install. | none | `data-bot="pk_live_…"` |
 | `data-mode` | `bubble`: a chat button in the corner. `inline`: the chat inside a box on the page (needs `data-target`). `page`: the chat fills the whole window, with the visitor's chats in a side list, like the hosted chat page. | `bubble` | `data-mode="inline"` |
 | `data-target` | For `data-mode="inline"`: the box to draw the chat in, as a CSS selector. Give the box a height; the chat fills it. | none | `data-target="#sutra-chat"` |
 | `data-theme` | Forces one fabric look, whatever Appearance says: `atelier-noir`, `ivory-silk`, `marigold`, `indigo-block`, `mehendi`, `peacock` or `rani`. Or `follow`: wear the colours of the page the chat is on. | the look saved in Appearance | `data-theme="follow"` |
@@ -371,11 +370,11 @@ Every assistant also has a page of its own, for shops without a website: `<your 
 
 1. **Find your link.** Open **Install**. Under step 3, "Share it anywhere", the **Chat page** box shows the link. Click **Copy**, or **Open the chat page**.
 
-   **You should see:** a full-page chat in your assistant's look. On the left: a new chat button, the visitor's recent chats, the collections and your quick links. On a wide screen, a source opens beside the answer. On a phone, the side list folds away behind a menu button.
+   **You should see:** a full-page chat in your assistant's look. On the left: **New chat**, **Recent chats** (kept on the visitor's device), **Topics** (your categories) and **Quick links**, with saved answers, Talk to a person and the text size at the foot. On a wide screen, a source opens beside the answer. On a phone, the side list folds away behind a menu button.
 
 2. **Share the link.** Put it in an Instagram bio, a WhatsApp message or an email signature. It needs no allowed websites, because it runs on Sutra's own address.
 
-3. **Print the QR code.** In the **QR code** box, click **Download PNG**, or **SVG for print** for sharp printing.
+3. **Print the QR code.** In the **QR code** box, click **Download PNG**, or **SVG for print** for sharp printing. Or click **Print a counter card**: it downloads an A6 card with your assistant's name and colours, the QR code and the page address, ready to print at the counter or at a print shop.
 
    **You should see:** a phone camera that scans the code opens the chat page.
 
@@ -393,7 +392,7 @@ Good to know:
 
 Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the `deploy/` folder) were checked without running them (the compose file, `nginx -t`, shellcheck and hadolint), but the production image has not yet been built and run end to end (`RUN-REPORT.md`, "What does not work yet"). Do the first run on a spare server, before the real one.
 
-1. **Get a server:** Ubuntu 24.04 LTS or Debian 12, with 4 CPU cores and 8 GB of memory (4 GB works with 4 GB of swap) and 40 GB of disk. It must be Linux: the production setup uses the host's network, which Docker Desktop on a Mac or on Windows does not offer.
+1. **Get a server:** Ubuntu 24.04 LTS or Debian 12, with 4 CPU cores and 8 GB of memory (4 GB works with 4 GB of swap; step 3 shows how to add it) and 40 GB of disk. It must be Linux: the production setup uses the host's network, which Docker Desktop on a Mac or on Windows does not offer.
 
 2. **Point your domain at it.** Add an `A` record for your domain, for example `chat.example.com`, holding the server's IPv4 address. Check from your own computer:
 
@@ -403,7 +402,27 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
 
    **You should see:** the server's address.
 
-3. **Install Docker on the server** (`DEPLOY.md` section 3). Run these one by one:
+3. **Connect to the server and install Docker** (`DEPLOY.md` section 3).
+
+   Connect first. In Terminal on your Mac, type the line below with your server's address (the hosting company's welcome email gives the address and the login), and answer `yes` the first time it asks. Every command from here on runs in that window, on the server.
+
+   ```bash
+   ssh root@<server address>
+   ```
+
+   Install the two tools the next steps use. If you are logged in as `root` and it says `sudo: command not found`, run `apt-get install -y sudo` first, then this again:
+
+   ```bash
+   sudo apt-get update && sudo apt-get install -y curl git
+   ```
+
+   On a server with 4 GB of memory, add 4 GB of swap, because building Sutra needs about 3 GB of free memory. Skip this with 8 GB:
+
+   ```bash
+   sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+   ```
+
+   Then install Docker. Run these one by one:
 
    ```bash
    curl -fsSL https://get.docker.com -o get-docker.sh
@@ -417,7 +436,7 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
    sudo usermod -aG docker "$USER"
    ```
 
-   Log out and back in, then check:
+   Type `exit`, then connect again with the same `ssh` command, and check:
 
    ```bash
    docker compose version
@@ -447,7 +466,7 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
    sed -i 's/sutra\.example\.com/chat.example.com/g' deploy/nginx.conf
    ```
 
-   **You should see:** "Wrote .env for https://chat.example.com with new random secrets". Open `.env` and read it: every setting is explained there. Decide `SUTRA_SAMPLE` (keep `0` on a private server, since anyone can open the sample with one click), email (`SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`) and backups (`BACKUP_DIR`, `BACKUP_AT`, `BACKUP_TZ`, `BACKUP_KEEP_DAYS`). Keep a copy of `.env` in a password manager.
+   **You should see:** "Wrote .env for https://chat.example.com with new random secrets". Open it with `nano .env` and read it: every setting is explained there (Ctrl+O, then Return, saves a change; Ctrl+X closes it). Decide `SUTRA_SAMPLE` (keep `0` on a private server, since anyone can open the sample with one click), email (`SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`) and backups (`BACKUP_DIR`, `BACKUP_AT`, `BACKUP_TZ`, `BACKUP_KEEP_DAYS`). Keep a copy of `.env` in a password manager.
 
 5. **Build and start** (`DEPLOY.md` section 5). The first build takes 10 to 20 minutes.
 
@@ -473,13 +492,13 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
 
    **You should see:** `https://chat.example.com` opens with a padlock.
 
-   Certificates last 90 days, and nothing renews them until you add this line with `crontab -e`:
+   Certificates last 90 days, and nothing renews them until you add the line below. Run `crontab -e`. The first time, it asks for an editor: choose nano (type its number, usually `1`, then Return). Paste the line at the end, then press Ctrl+O, Return, Ctrl+X:
 
    ```text
    17 3 * * * cd /opt/sutra && sh deploy/certbot.sh renew >> "$HOME/sutra-certbot.log" 2>&1
    ```
 
-7. **Create the first account** at `https://chat.example.com/signup`. Sign-ups stay open to anyone who finds the page. To close them, uncomment the `location = /api/auth/signup` block in `deploy/nginx.conf`, then:
+7. **Create the first account** at `https://chat.example.com/signup`. Sign-ups stay open to anyone who finds the page. To close them, run `nano deploy/nginx.conf` and find the four lines from `# location = /api/auth/signup {` to `# }`. At the start of each of those lines, delete the `#` and the space after it. Press Ctrl+O, Return, Ctrl+X, then:
 
    ```bash
    docker compose -f docker-compose.prod.yml restart nginx
@@ -497,10 +516,44 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
 
 10. **Email.** Sutra sends mail through an SMTP server that accepts it without a password, such as a relay on the same server (`DEPLOY.md` section 11). It cannot log in to a mail provider by itself. Without email, Sutra still works: requests show in the Inbox, and failed emails are only logged.
 
+    To set up the relay, you need your mail provider's SMTP address, port 587, and a username and password for it. Use them in place of `smtp.your-provider.com`, `username` and `password` below. Install Postfix. When it asks, choose **Satellite system**, enter your domain (such as `chat.example.com`) as the mail name, and give `[smtp.your-provider.com]:587` as the relay host:
+
+    ```bash
+    sudo apt-get install -y postfix libsasl2-modules
+    ```
+
+    ```bash
+    sudo postconf -e 'relayhost = [smtp.your-provider.com]:587' 'inet_interfaces = loopback-only' 'smtp_sasl_auth_enable = yes' 'smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd' 'smtp_sasl_security_options = noanonymous' 'smtp_tls_security_level = encrypt'
+    ```
+
+    Run `sudo nano /etc/postfix/sasl_passwd`, type this one line, then press Ctrl+O, Return, Ctrl+X:
+
+    ```text
+    [smtp.your-provider.com]:587 username:password
+    ```
+
+    ```bash
+    sudo chmod 600 /etc/postfix/sasl_passwd && sudo postmap /etc/postfix/sasl_passwd && sudo systemctl restart postfix
+    ```
+
+    In `.env`, set `MAIL_FROM` to an address your provider sends for (`SMTP_HOST=127.0.0.1` and `SMTP_PORT=25` stay as they are), then apply it:
+
+    ```bash
+    docker compose -f docker-compose.prod.yml up -d api worker
+    ```
+
+    **You should see:** a **Talk to a person** request sent from your chat arrives in your inbox.
+
 11. **Updating to a new version** (`DEPLOY.md` section 8). In `/opt/sutra`, run these one by one. The first makes a backup.
 
     ```bash
     docker compose -f docker-compose.prod.yml exec backup backup.sh
+    ```
+
+    Your domain, written into `deploy/nginx.conf` in step 4 (and the sign-up lines of step 7), is a change Git would refuse to pull over. Put it aside, pull, and put it back:
+
+    ```bash
+    git stash
     ```
 
     ```bash
@@ -508,11 +561,23 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
     ```
 
     ```bash
+    git stash pop
+    ```
+
+    If `git stash` said "No local changes to save", skip `git stash pop`. If `git stash pop` reports a conflict, run `git checkout HEAD -- deploy/nginx.conf`, then `git stash drop`, then the `sed` line from step 4 again (and redo step 7 if you closed sign-ups).
+
+    ```bash
     docker compose -f docker-compose.prod.yml build
     ```
 
     ```bash
     docker compose -f docker-compose.prod.yml up -d
+    ```
+
+    `up -d` does not reload nginx when only its settings file changed, so restart it:
+
+    ```bash
+    docker compose -f docker-compose.prod.yml restart nginx
     ```
 
     ```bash
@@ -546,6 +611,8 @@ After changing any of these, apply them:
 ```bash
 docker compose -f docker-compose.prod.yml up -d api worker
 ```
+
+On your own computer (section 2), `.env` is read only when Sutra starts: run `pnpm sutra down`, then `pnpm sutra up`.
 
 - Switching billing on pauses nobody at once: every running or ended trial is moved forward first.
 - The sample workspace is never counted or paused.
@@ -672,7 +739,7 @@ The message names the part that is not answering. Read its log in `.tmp/logs/` (
 - Open the browser's console (right-click the page → Inspect → Console) and look for a line starting with `[Sutra]`:
   - "This website is not on the allowed list for this assistant": add the website under Install → "Allow your websites", then click **Save websites**. `shop.in` covers `www.shop.in` but no other subdomain; use `*.shop.in` for those.
   - "This publishable key is not valid. It may have been rotated.": the key was changed under API keys. Copy the snippet from Install again and replace the old one.
-  - "The widget script needs data-bot": the `data-bot` setting is missing.
+  - "The widget script needs data-bot": the `data-bot` setting is empty. If the setting is missing altogether, nothing is printed: compare the tag on the page with the one under Install.
   - `data-mode="inline" needs data-target`: the `data-target` matches nothing on the page.
 - The script's address must be your Sutra server's address. A snippet pointing at `localhost` shows the chat only in your own browser.
 

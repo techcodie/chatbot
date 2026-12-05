@@ -126,11 +126,16 @@ Restart nginx after every change to `deploy/nginx.conf`.
 ```bash
 cd /opt/sutra
 docker compose -f docker-compose.prod.yml exec backup backup.sh    # a backup first
+git stash                                                           # sets aside your domain in deploy/nginx.conf
 git pull                                                            # or copy the new files
+git stash pop                                                       # puts it back (skip if stash saved nothing)
 docker compose -f docker-compose.prod.yml build
 docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml restart nginx            # up -d does not reload a changed nginx.conf
 docker image prune -f                                               # removes the old image
 ```
+
+`deploy/nginx.conf` is tracked by Git and holds your domain (section 4) and perhaps the closed sign-ups (section 7), so a plain `git pull` stops whenever an update changes it. If `git stash pop` reports a conflict, run `git checkout HEAD -- deploy/nginx.conf`, then `git stash drop`, then the `sed` line from section 4 again (and close sign-ups again if you had).
 
 `init` applies any new database migrations before the API and the worker start again. Migrations only move forward. To go back to an older version, check it out, rebuild, and restore the backup you made before the update (section 9).
 
@@ -202,6 +207,17 @@ Sutra emails an owner when a visitor asks to talk to a person, and can send inst
 
 - **A relay on this server.** Postfix as a "satellite system" listens on 127.0.0.1:25 and forwards to your mail provider with its username and password. This is the default setting.
 - **A provider that allows the server's IP address without a password.** Put its host and port in `.env`.
+
+To set up the relay, with your provider's SMTP address, port 587, username and password in place of `smtp.your-provider.com`, `username` and `password`: install Postfix and, when asked, choose "Satellite system", enter your domain as the mail name and give `[smtp.your-provider.com]:587` as the relay host.
+
+```bash
+sudo apt-get install -y postfix libsasl2-modules
+sudo postconf -e 'relayhost = [smtp.your-provider.com]:587' 'inet_interfaces = loopback-only' 'smtp_sasl_auth_enable = yes' 'smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd' 'smtp_sasl_security_options = noanonymous' 'smtp_tls_security_level = encrypt'
+echo '[smtp.your-provider.com]:587 username:password' | sudo tee /etc/postfix/sasl_passwd > /dev/null
+sudo chmod 600 /etc/postfix/sasl_passwd && sudo postmap /etc/postfix/sasl_passwd && sudo systemctl restart postfix
+```
+
+Set `MAIL_FROM` in `.env` to an address your provider sends for (keep `SMTP_HOST=127.0.0.1` and `SMTP_PORT=25`), run `docker compose -f docker-compose.prod.yml up -d api worker`, and send a "Talk to a person" request from the chat to test.
 
 Without email, Sutra still works: notices appear in the dashboard's Inbox, and failed emails are only logged.
 

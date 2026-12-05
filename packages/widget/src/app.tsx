@@ -40,6 +40,15 @@ const VOICE_ERR: Record<VoiceErrorKind, string> = {
 const OFFLINE = 'You are offline. I will ask again as soon as you reconnect.';
 /** The line under the header while the connection is gone, also read out when it goes. */
 const OFFLINE_NOTE = 'You are offline. I will be ready when you reconnect.';
+/** Shown while the chat is drawn from the copy kept on this device because the shop's settings could not be fetched. */
+const STALE_NOTE = 'I cannot reach the shop right now. I will keep trying.';
+
+/** A config kept from an earlier visit, if it still has every part this version draws from. */
+function keptConfig(v: unknown): WidgetConfig | null {
+  const c = v as Partial<WidgetConfig> | null;
+  const ok = !!c && typeof c === 'object' && typeof c.name === 'string' && !!c.appearance && typeof c.appearance === 'object';
+  return ok && Array.isArray(c.categories) && Array.isArray(c.suggestions) && Array.isArray(c.quickButtons) && Array.isArray(c.faqHints) && !!c.voice && !!c.contact ? (c as WidgetConfig) : null;
+}
 
 /** Holds a reply until the waiting row has shown for 350 ms, so a cached answer does not flash the needle for one frame. */
 function afterWait(since: number, fn: () => void): void {
@@ -74,9 +83,13 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const leadKey = `lead:${boot.key}`;
   // Set once the chat has been opened or the greeting bubble dismissed: the bubble then stays away for this tab session.
   const nudgeKey = `nudge-off:${boot.key}`;
+  // The last config this browser received, kept on this device only, so a failed request still draws the chat.
+  const cfgKey = `cfg:${boot.key}`;
 
   const [config, setConfig] = useState<WidgetConfig | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // True while the chat is drawn from the kept copy because the latest config request failed.
+  const [stale, setStale] = useState(false);
   const [reload, setReload] = useState(0);
   const [appearance, setAppearance] = useState<Appearance | null>(null);
   const [open, setOpen] = useState(() => embedded || boot.open || session.get(`open:${boot.key}`, false));
@@ -140,7 +153,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const nudgeOff = useRef(false);
 
   // Callbacks created earlier (voice, timers, window.Sutra) read the latest state through this.
-  const S = useRef({ turns, category, followOff, config, open, view, lead, mode: 'open' as WidgetAvailability });
+  const S = useRef({ turns, category, followOff, config, open, view, lead, stale, failed, mode: 'open' as WidgetAvailability });
 
   const lang = config?.voice.lang ?? 'en-IN';
   const name = textOf(appearance?.botName) || config?.name || 'Assistant';
@@ -148,7 +161,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   // "Keep voice on this server": read aloud only with voices on the visitor's own device.
   const localOnly = config?.voice.engine === 'server';
   const mode = currentAvailability(config?.availability, lastAvailability);
-  S.current = { turns, category, followOff, config, open, view, lead, mode };
+  S.current = { turns, category, followOff, config, open, view, lead, stale, failed, mode };
   const notice = noticeText(mode, (config?.suggestions.length ?? 0) > 0);
   const asking = leadForm(mode, !!config?.contact.enabled).variant === 'question';
   // Every way to a person leaves a question instead while the assistant is not answering.
@@ -180,7 +193,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const scrollIn = (el: HTMLElement) => {
     const body = bodyRef.current;
     if (!body) return;
-    body.scrollTo({ top: Math.max(0, el.offsetTop - 12), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    // Stop below what covers the conversation's top: the colour band's faded edge asks for more room than a plain header.
+    const pad = parseFloat(getComputedStyle(body).scrollPaddingTop) || 12;
+    body.scrollTo({ top: Math.max(0, el.offsetTop - pad), behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
 
   /** Scrolls the conversation just enough to show what came in under an answer, never the page around the widget. */
@@ -188,8 +203,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     const body = bodyRef.current;
     const el = body?.querySelector<HTMLElement>(selector);
     if (!body || !el) return;
-    // The box's fade overlaps the conversation's foot by 24px; keep a little air above it too.
-    const below = el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 44;
+    // Measure what lies over the conversation's foot (the box's fade, however tall the rows above the box have grown),
+    // and keep a little air above it too.
+    const foot = body.getBoundingClientRect().bottom;
+    const box = body.parentElement?.querySelector<HTMLElement>('.composer');
+    const cover = box ? Math.max(0, foot - box.getBoundingClientRect().top) : 0;
+    const below = el.getBoundingClientRect().bottom - foot + cover + 20;
     if (below > 0) body.scrollTo({ top: body.scrollTop + below, behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
 
@@ -224,14 +243,44 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       (c) => {
         setConfig(c);
         setAppearance(c.appearance);
+        setFailed(null);
+        setStale(false);
+        if (!boot.preview) local.set(cfgKey, c);
       },
       (e: unknown) => {
         const m = errorText(e);
-        setFailed(m);
         console.warn(`[Sutra] ${m}`);
+        // A key the server refuses (removed, paused, another site's) is not drawn from an old copy, and the copy goes.
+        const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+        if (refused) {
+          if (!boot.preview) local.set(cfgKey, null);
+          setConfig(null);
+          setStale(false);
+          return setFailed(m);
+        }
+        // Otherwise (no connection, the server failing) draw from the copy kept on this device, say so, and try again later.
+        const kept = S.current.config ?? (boot.preview ? null : keptConfig(local.get<unknown>(cfgKey, null)));
+        if (!kept) return setFailed(m);
+        if (!S.current.config) {
+          setConfig(kept);
+          setAppearance(kept.appearance);
+        }
+        setStale(true);
       },
     );
   }, [reload]);
+
+  // While the config is missing or a kept copy, ask again when the connection comes back and when the chat opens.
+  const retryConfig = () => {
+    if (S.current.stale || S.current.failed) setReload((n) => n + 1);
+  };
+  useEffect(() => {
+    window.addEventListener('online', retryConfig);
+    return () => window.removeEventListener('online', retryConfig);
+  }, []);
+  useEffect(() => {
+    if (open) retryConfig();
+  }, [open]);
 
   // Follow mode (data-theme="follow", or the owner's setting on the owner's own website): wear the host page's colours,
   // and keep up as it changes theme. A layout effect, so the saved look never flashes before the page's.
@@ -310,7 +359,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       }),
       (e: unknown) =>
         afterWait(since, () => {
-          if (S.current.turns.some((t) => t.id === turn.id)) update(turn.id, { status: 'error', error: navigator.onLine === false ? OFFLINE : errorText(e) });
+          if (!S.current.turns.some((t) => t.id === turn.id)) return;
+          update(turn.id, { status: 'error', error: navigator.onLine === false ? OFFLINE : errorText(e) });
+          // The failed reply is taller than the waiting row: bring it, with its Try again, into view as an answer would be.
+          if (S.current.turns[S.current.turns.length - 1]?.id === turn.id) scrollTo.current = turn.id;
         }),
     );
   };
@@ -535,11 +587,15 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   };
 
   // In bubble mode only, 4 s after the config arrives, unless this tab has already opened the chat or dismissed the bubble.
+  // The dashboard's preview (data-preview="1") shows it after half a second, so the owner sees the bubble they write.
   useEffect(() => {
-    if (!textOf(config?.appearance.nudge).trim() || embedded || boot.preview || nudgeRetired()) return;
-    const t = setTimeout(() => {
-      if (!nudgeRetired()) setNudge(true);
-    }, 4000);
+    if (!textOf(config?.appearance.nudge).trim() || embedded || nudgeRetired()) return;
+    const t = setTimeout(
+      () => {
+        if (!nudgeRetired()) setNudge(true);
+      },
+      boot.preview ? 500 : 4000,
+    );
     return () => clearTimeout(t);
   }, [config]);
 
@@ -549,8 +605,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   }, [open]);
 
   // On a phone the bubble sits over the shop's own page: it steps aside by itself after 8 s or at the first scroll.
+  // Not in the dashboard's preview: there the owner is writing the bubble and needs to keep seeing it.
   useEffect(() => {
-    if (!nudge || open || !window.matchMedia?.('(max-width: 480px)').matches) return;
+    if (!nudge || open || boot.preview || !window.matchMedia?.('(max-width: 480px)').matches) return;
     const t = setTimeout(retireNudge, 8000);
     window.addEventListener('scroll', retireNudge, { passive: true, once: true });
     return () => {
@@ -699,7 +756,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     }
     // From the menu or the welcome, the message still starts from the last question asked, if there is one.
     const about = turn ?? [...S.current.turns].reverse().find((t) => t.status === 'done') ?? null;
-    go({ name: 'handoff', questionId: turn?.res?.id ?? null, message: about ? `About my question: “${about.q}”` : '' });
+    // The lead is linked to the same question its message quotes, so the owner sees both together.
+    go({ name: 'handoff', questionId: about?.res?.id ?? null, message: about ? `About my question: “${about.q}”` : '' });
   };
 
   // Say once, through the live region, that the assistant has stopped answering: when the panel is shown, never to a
@@ -790,7 +848,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     save: (turn, card) => {
       setSaved((list) => {
         const has = list.some((s) => s.id === card.id);
-        const next = has ? list.filter((s) => s.id !== card.id) : [{ id: card.id, q: turn.q, text: copyOf(card).split('\n\nSource:')[0] ?? card.text, source: sourceLine(card.source), at: Date.now() }, ...list].slice(0, 50);
+        const next = has ? list.filter((s) => s.id !== card.id) : [{ id: card.id, q: turn.q, text: copyOf(card).split('\n\nSource:')[0] ?? card.text, source: sourceLine(card.source), at: Date.now(), card }, ...list].slice(0, 50);
         local.set('saved', next);
         flash(has ? 'Removed from saved answers' : 'Saved on this device');
         return next;
@@ -1005,6 +1063,18 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const pattern = followed ? 'none' : oneOf(PATTERNS, appearance?.pattern, 'weave');
   const band = appearance?.header === 'band';
   const nudgeText = textOf(appearance?.nudge).trim().slice(0, 90);
+  const launcherKind = oneOf(LAUNCHER_STYLES, appearance?.launcher, 'round');
+  // In the dashboard's preview the bubble follows the owner's typing: it shows again as soon as there are words.
+  useEffect(() => {
+    if (!boot.preview || embedded || !S.current.config) return;
+    nudgeOff.current = false;
+    setNudge(!!nudgeText && !S.current.open);
+  }, [nudgeText]);
+  // The newest reply already offers a person (not found, failed, a thumb down, the shop's contact card):
+  // the chip over the box would only say it twice.
+  const lastTurn = turns[turns.length - 1];
+  const lastOffersPerson =
+    !!lastTurn && (lastTurn.status === 'error' || (lastTurn.status === 'done' && (lastTurn.res?.confidence === 'none' || lastTurn.fb === -1 || lastTurn.res?.cards[0]?.kind === 'contact')));
   // The rail sits beside the conversation in the full-page chat, unless the window is narrow (then it is a drawer).
   const railShown = page && !narrow;
   const onScale = (d: number) => {
@@ -1023,7 +1093,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   // Beside the rail, the header names the open chat; the rail already carries the assistant's name.
   const heading = !railShown ? name : mode === 'paused' ? 'Leave your question' : (chats.find((c) => c.id === chatId)?.title ?? turns[0]?.q ?? 'New chat');
 
-  if (failed && !embedded) return null;
+  // Bubble mode draws nothing until there is a config: a fresh one, or the copy kept from an earlier visit.
   if (!config && !embedded) return null;
 
   const micTitle =
@@ -1294,10 +1364,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             </button>
           )}
         </div>
-        {offline && (
+        {(offline || stale) && (
           <p class="off">
             <Icon name="info" size={15} />
-            {OFFLINE_NOTE}
+            {offline ? OFFLINE_NOTE : STALE_NOTE}
           </p>
         )}
         {menu && config && (
@@ -1362,7 +1432,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             micRef={micRef}
             levelRef={levelRef}
             footer="Answers come only from our documents."
-            onPerson={contact && !notice && !railShown && turns.length > 0 && view.name === 'chat' ? () => startHandoff(null) : null}
+            onPerson={contact && !notice && !railShown && turns.length > 0 && view.name === 'chat' && !lastOffersPerson ? () => startHandoff(null) : null}
             personLabel={personLabel}
             toast={toastEl}
             onJump={
@@ -1416,9 +1486,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   return (
     <div class={`root ${boot.mode}${open ? ' is-open' : ''}${followed ? ' follow' : ''}`} style={vars} ref={rootRef} onKeyDown={onKey}>
       {!embedded && (
-        <div class={`dock${left ? ' left' : ''}`}>
+        <div class={`dock${left ? ' left' : ''}${launcherKind === 'pill' ? ' pill' : ''}`}>
           <Launcher
-            kind={oneOf(LAUNCHER_STYLES, appearance?.launcher, 'round')}
+            kind={launcherKind}
             label={textOf(appearance?.launcherLabel).trim().slice(0, 24) || 'Ask us'}
             name={name}
             logo={logo}

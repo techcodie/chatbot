@@ -190,7 +190,7 @@ function shift(r: [number, number] | null, by: number): [number, number] | null 
   return r ? [r[0] - by, r[1] - by] : null;
 }
 
-function Body({ card, spoken }: { card: AnswerCard; spoken: [number, number] | null }) {
+export function Body({ card, spoken }: { card: AnswerCard; spoken: [number, number] | null }) {
   if (card.kind === 'steps' && card.steps?.length) {
     const { starts } = speechOf(card);
     const on = spoken ? starts.reduce((acc, s, i) => (spoken[0] >= s ? i : acc), -1) : -1;
@@ -308,6 +308,12 @@ function CardView(p: {
       </div>
       <div class="cf">
         <SourceChip card={card} onOpen={p.onOpen} />
+        {/* On an older answer the actions step back: a quiet tag beside the source says it is saved (the bookmark says it to screen readers). */}
+        {p.saved && (
+          <span class="svd" aria-hidden="true">
+            <Icon name="saved" size={12} /> Saved
+          </span>
+        )}
         <div class="acts">
           <button
             type="button"

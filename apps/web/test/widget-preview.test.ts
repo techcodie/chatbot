@@ -9,7 +9,7 @@ const look: Appearance = { preset: p.id, accent: p.accent, mode: p.mode, botName
 const input = { appearance: look, quickButtons: [], suggestions: [], categories: [], contact: true, voice: true };
 
 /** The JSON the frame reads back, as its boot script parses it. */
-function frameData(doc: string): { config: { appearance: Appearance; quickButtons: unknown[] }; session: Record<string, string> } {
+function frameData(doc: string): { config: { appearance: Appearance; quickButtons: unknown[] }; session: Record<string, string>; widget: Record<string, string>; quickNudge: boolean } {
   const m = /<script id="sutra-preview-data" type="application\/json">([\s\S]*?)<\/script>/.exec(doc);
   if (!m?.[1]) throw new Error('no data');
   return JSON.parse(m[1]);
@@ -25,10 +25,32 @@ describe('the Appearance preview frame', () => {
   });
 
   it('opens the chat for the welcome and the answer, and leaves it closed for the closed view', () => {
-    const doc = (view: 'welcome' | 'answer' | 'closed') => frameDocument({ config: previewConfig(input), view, site: null, now: 0 });
-    expect(doc('welcome')).toContain(`data-bot="${PREVIEW_KEY}" data-open="1"`);
-    expect(doc('answer')).toContain('data-open="1"');
-    expect(doc('closed')).not.toContain('data-open');
+    const data = (view: 'welcome' | 'answer' | 'closed') => frameData(frameDocument({ config: previewConfig(input), view, site: null, now: 0 }));
+    expect(data('welcome').widget).toEqual({ 'data-bot': PREVIEW_KEY, 'data-open': '1', 'data-preview': '1' });
+    expect(data('answer').widget['data-open']).toBe('1');
+    // The closed view shows the greeting bubble, which the widget's preview mode keeps off.
+    expect(data('closed').widget).toEqual({ 'data-bot': PREVIEW_KEY });
+    expect(data('closed').quickNudge).toBe(true);
+    expect(data('welcome').quickNudge).toBe(false);
+  });
+
+  it('draws the chat page as /b/<slug> does: the whole page, with the credit, and no stand-in website', () => {
+    const doc = frameDocument({ config: previewConfig(input), view: 'answer', mode: 'page', site: null, now: 0 });
+    expect(frameData(doc).widget).toEqual({ 'data-bot': PREVIEW_KEY, 'data-mode': 'page', 'data-credit': '1', 'data-preview': '1' });
+    expect(doc).toContain('<div class="site" aria-hidden="true" hidden>');
+    expect(frameData(doc).quickNudge).toBe(false);
+  });
+
+  it('loads the widget only from the boot script, after storage, speech recognition and the microphone are swapped out', () => {
+    const doc = frameDocument({ config: previewConfig(input), view: 'welcome', site: null, now: 0 });
+    // No widget tag of its own: if any swap fails, the boot script never offers the loader and the frame says so.
+    expect(doc).not.toMatch(/<script[^>]*src=/);
+    const boot = doc.slice(doc.indexOf('function memory'), doc.indexOf('window.__sutraLoad='));
+    for (const swap of ["swap(window,'localStorage',L)", "swap(window,'sessionStorage',S)", "swap(window,'SpeechRecognition',undefined)", "swap(window,'webkitSpeechRecognition',undefined)", "swap(md,'getUserMedia',deny)"]) expect(boot).toContain(swap);
+    expect(boot.indexOf('if(!ok)return;')).toBeLessThan(boot.indexOf('window.fetch='));
+    expect(doc).toContain('if(window.__sutraLoad)window.__sutraLoad();else');
+    // The greeting bubble's wait is shortened only once, as the widget starts, never for later timers.
+    expect(doc).toContain('if(ms===4000){window.setTimeout=later;ms=500}');
   });
 
   it('seeds the example conversation in the shape the widget keeps, for the answer view only', () => {
@@ -46,6 +68,14 @@ describe('the Appearance preview frame', () => {
     expect(c.appearance.follow).toBe(false);
     expect(c.suggestions).toEqual(['A?', 'B?']);
     expect(c.quickButtons.map((b) => b.label)).toEqual(['L1', 'L2', 'L3', 'L4', 'L5', 'L6']);
+  });
+
+  it('puts the website logo on the page behind the chat only as a plain https address', () => {
+    const doc = (logo: string) => frameDocument({ config: previewConfig(input), view: 'closed', site: { bg: '#fff', ink: '#123', accent: '#a3215f', logo }, now: 0 });
+    expect(doc('https://shop.example/logo.png')).toContain('<img class="logo" src="https://shop.example/logo.png" alt="">');
+    expect(doc('https://x.example/a.png" onerror="alert(1)')).not.toContain('onerror');
+    expect(doc('javascript:alert(1)')).not.toContain('<img');
+    expect(doc('https://cdn.example/logo.png?w=64&h=64')).toContain('src="https://cdn.example/logo.png?w=64&amp;h=64"');
   });
 
   it('lets only plain hex colours paint the page behind the chat', () => {

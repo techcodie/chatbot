@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import Script from 'next/script';
 import { cache } from 'react';
+import { publicBase } from '@/lib/public-url';
 
 const API = process.env.SUTRA_API_URL ?? `http://127.0.0.1:${process.env.API_PORT ?? 4801}`;
 
@@ -21,12 +22,20 @@ const load = cache(async (slug: string): Promise<Share | null> => {
 });
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const s = await load((await params).slug);
+  const { slug } = await params;
+  const s = await load(slug);
   if (!s) return { title: 'Chat page not found' };
   // The shop's own page: its name alone in the tab and in link previews, without the product's name after it.
   const title = `Ask ${s.name}`;
   const description = `Chat with ${s.name}. Answers come from its own documents, with the page they came from.`;
-  return { title: { absolute: title }, description, openGraph: { title, description, type: 'website' }, twitter: { card: 'summary_large_image', title, description } };
+  // Read when the page is asked for, so the picture and the address in a shared link carry this server's PUBLIC_URL.
+  return {
+    metadataBase: publicBase(),
+    title: { absolute: title },
+    description,
+    openGraph: { title, description, type: 'website', url: `/b/${slug}` },
+    twitter: { card: 'summary_large_image', title, description },
+  };
 }
 
 /** The phone's browser bar takes the chat's background, so the page reads as one surface. */

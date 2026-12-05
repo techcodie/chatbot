@@ -3,8 +3,9 @@ import type { AnswerCard, Appearance, AskResponse, CategoryRef, QuickButton, Wid
 /**
  * The Appearance preview runs the real widget (the same /widget.js visitors load) in a frame of its own, drawn
  * from the owner's unsaved settings. The frame answers every call the widget makes itself, from a fixed
- * example conversation, and keeps the widget's storage in memory: the preview sends nothing anywhere, writes
- * nothing to the browser, and can never drift from what visitors see.
+ * example conversation, keeps the widget's storage in memory and gives it no speech recognition or microphone:
+ * the preview sends nothing anywhere, writes nothing to the browser, and can never drift from what visitors see.
+ * The widget is loaded only once all of that is in place; if the browser refuses any of it, the frame says so.
  */
 
 /** What the preview shows: the chat as it opens, the chat after a question and a follow-up, or the page with the chat closed. */
@@ -109,8 +110,10 @@ const SOURCE = {
 export interface FrameOptions {
   config: WidgetConfig;
   view: PreviewView;
+  /** 'page': the full-page chat of the hosted chat page (/b/<slug>), which is always open; else the bubble on a website. */
+  mode?: 'bubble' | 'page';
   /** The page behind the chat: the website's own colours when known, else a neutral page. */
-  site: { bg: string; ink: string; accent: string } | null;
+  site: { bg: string; ink: string; accent: string; logo?: string | null } | null;
   now: number;
 }
 
@@ -125,14 +128,24 @@ function hex(v: string | undefined, fallback: string): string {
 }
 
 /**
- * Runs in the frame before the widget: memory storage seeded with the example conversation, every widget call
- * answered in the frame, focus taken only once the owner has clicked into the preview (so typing in the form is
- * never pulled into it), and the greeting bubble's few seconds' wait shortened.
+ * Runs in the frame before the widget: memory storage seeded with the example conversation, no speech recognition
+ * or microphone (the browser's own recognition would send the owner's voice to its maker), every widget call
+ * answered in the frame, and focus taken only once the owner has clicked into the preview (so typing in the form is
+ * never pulled into it). Only when every swap held does it offer window.__sutraLoad, which adds the widget. In the
+ * closed view the greeting bubble's few seconds' wait is shortened: the first 4 s timer, set as the widget starts,
+ * runs at 0.5 s, and the browser's own timer is back at once (or after 3 s), so no later timer is touched.
  */
 const BOOT = `(function(){
 var D=JSON.parse(document.getElementById('sutra-preview-data').textContent);
 function memory(seed){var m=new Map(Object.entries(seed||{}));return{get length(){return m.size},key:function(i){return Array.from(m.keys())[i]||null},getItem:function(k){return m.has(String(k))?m.get(String(k)):null},setItem:function(k,v){m.set(String(k),String(v))},removeItem:function(k){m.delete(String(k))},clear:function(){m.clear()}}}
-try{Object.defineProperty(window,'localStorage',{configurable:true,value:memory()});Object.defineProperty(window,'sessionStorage',{configurable:true,value:memory(D.session)})}catch(e){}
+function swap(o,k,v){try{Object.defineProperty(o,k,{configurable:true,writable:true,value:v})}catch(e){}}
+var L=memory(),S=memory(D.session),md=navigator.mediaDevices;
+function deny(){return Promise.reject(new DOMException('Not in the preview.','NotAllowedError'))}
+swap(window,'localStorage',L);swap(window,'sessionStorage',S);swap(window,'indexedDB',undefined);
+swap(window,'SpeechRecognition',undefined);swap(window,'webkitSpeechRecognition',undefined);
+if(md)swap(md,'getUserMedia',deny);
+var ok=false;try{ok=window.localStorage===L&&window.sessionStorage===S&&!window.indexedDB&&!window.SpeechRecognition&&!window.webkitSpeechRecognition&&(!md||md.getUserMedia===deny)}catch(e){}
+if(!ok)return;
 function reply(body,status){return new Promise(function(r){setTimeout(function(){r(new Response(JSON.stringify(body),{status:status||200,headers:{'content-type':'application/json'}}))},status?0:D.delay)})}
 var asked=0;
 window.fetch=function(input,init){var u;try{u=new URL(typeof input==='string'?input:input.url)}catch(e){return reply({error:{code:'preview',message:'Not in the preview.'}},400)}
@@ -145,8 +158,25 @@ if(p==='/v1/feedback')return reply({ok:true},200);
 return reply({error:{code:'preview',message:'This is the preview. On your website this works for real.'}},400)};
 window.EventSource=function(){throw new Error('preview')};
 var focus=HTMLElement.prototype.focus;HTMLElement.prototype.focus=function(o){if(document.hasFocus())focus.call(this,o)};
-var later=window.setTimeout;window.setTimeout=function(fn,ms){var rest=Array.prototype.slice.call(arguments,2);return later.apply(window,[fn,ms===4000?500:ms].concat(rest))};
+if(D.quickNudge){var later=window.setTimeout;window.setTimeout=function(fn,ms){var rest=Array.prototype.slice.call(arguments,2);if(ms===4000){window.setTimeout=later;ms=500}return later.apply(window,[fn,ms].concat(rest))};later(function(){window.setTimeout=later},3000)}
+window.__sutraLoad=function(){var s=document.createElement('script');s.src='/widget.js';Object.keys(D.widget).forEach(function(k){s.setAttribute(k,D.widget[k])});document.body.appendChild(s)};
 })();`;
+
+/** At the end of the page: the widget, when the frame is safe for it, else a plain line saying why there is none. */
+const LOAD = `if(window.__sutraLoad)window.__sutraLoad();else{var n=document.createElement('p');n.className='nope';n.textContent='The live preview cannot run safely in this browser. Your chat itself is not affected.';document.body.appendChild(n)}`;
+
+/**
+ * The widget's script attributes. The chat page draws the whole page itself, with the Made with Sutra credit, as
+ * /b/<slug> does. data-preview turns on the widget's own preview guards (no feedback calls, calls marked as the
+ * preview) on top of the frame's; the closed view goes without it, because the widget keeps the greeting bubble
+ * off in preview mode and the closed view is where the owner sees that bubble.
+ */
+export function widgetAttributes(o: Pick<FrameOptions, 'mode' | 'view'>): Record<string, string> {
+  const a: Record<string, string> = { 'data-bot': PREVIEW_KEY };
+  if (o.mode === 'page') Object.assign(a, { 'data-mode': 'page', 'data-credit': '1', 'data-preview': '1' });
+  else if (o.view !== 'closed') Object.assign(a, { 'data-open': '1', 'data-preview': '1' });
+  return a;
+}
 
 /** The whole document of the preview frame: a stand-in page, the example data, the frame's own answers, and the widget. */
 export function frameDocument(o: FrameOptions): string {
@@ -159,11 +189,16 @@ export function frameDocument(o: FrameOptions): string {
     example: exampleAnswer(0),
     source: SOURCE,
     delay: 450,
+    widget: widgetAttributes(o),
+    quickNudge: o.mode !== 'page' && o.view === 'closed',
   };
   const bg = hex(o.site?.bg, '#f7f2e9');
   const ink = hex(o.site?.ink, '#1e1626');
   const accent = hex(o.site?.accent, ink);
-  const open = o.view === 'closed' ? '' : ' data-open="1"';
+  // The website's logo where its own would sit, so the page behind the chat looks like the owner's.
+  const logo = o.site?.logo && /^https:\/\/[^\s"'<>]+$/.test(o.site.logo) ? o.site.logo.replace(/&/g, '&amp;') : null;
+  const brand = logo ? `<img class="logo" src="${logo}" alt=""><span class="b" style="width:120px;height:16px"></span>` : '<span class="b" style="width:96px;height:20px"></span>';
+  const page = o.mode === 'page';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 html,body{margin:0;height:100%}
@@ -174,19 +209,21 @@ body{background:${bg};font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe
 .nav{display:flex;gap:12px}
 .hero{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin-top:26px}
 .col{display:flex;flex-direction:column;gap:10px}
+.brand{display:flex;align-items:center;gap:10px}.logo{width:34px;height:34px;border-radius:8px;object-fit:cover}
 .btn{width:120px;height:34px;margin-top:10px;border-radius:7px;background:${accent};opacity:.85}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:26px}
 .tile{display:flex;flex-direction:column;gap:8px}
+.nope{position:absolute;left:16px;right:16px;bottom:16px;margin:0;padding:12px 14px;border-radius:10px;background:#fff;color:#1e1626;font-size:14px}
 @media (max-width:600px){.nav{display:none}.hero{grid-template-columns:1fr}.tiles{grid-template-columns:1fr 1fr}.tile:nth-child(n+3){display:none}}
 </style>
 <script id="sutra-preview-data" type="application/json">${scriptJson(data)}</script>
 <script>${BOOT}</script>
 </head><body>
-<div class="site" aria-hidden="true">
-<div class="row"><span class="b" style="width:96px;height:20px"></span><span class="nav"><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span></span></div>
+<div class="site" aria-hidden="true"${page ? ' hidden' : ''}>
+<div class="row"><span class="brand">${brand}</span><span class="nav"><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span></span></div>
 <div class="hero"><div class="col"><span class="b" style="width:80%;height:24px"></span><span class="b" style="width:60%;height:24px"></span><span class="b" style="width:100%;height:12px;margin-top:8px"></span><span class="b" style="width:92%;height:12px"></span><span class="b" style="width:66%;height:12px"></span><span class="btn"></span></div><span class="b" style="height:160px"></span></div>
 <div class="tiles">${'<div class="tile"><span class="b" style="height:80px"></span><span class="b" style="width:75%;height:10px"></span><span class="b" style="width:50%;height:10px"></span></div>'.repeat(4)}</div>
 </div>
-<script src="/widget.js" data-bot="${PREVIEW_KEY}"${open}></script>
+<script>${LOAD}</script>
 </body></html>`;
 }

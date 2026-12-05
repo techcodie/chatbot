@@ -4,9 +4,12 @@ import './globals.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { PRODUCT_DESCRIPTION, PRODUCT_NAME, PRODUCT_TAGLINE } from '@sutra/shared';
+import { publicBase } from '@/lib/public-url';
 import { Providers } from './providers';
 
 export const metadata: Metadata = {
+  // Absolute links in link previews (the chat page's picture) point at PUBLIC_URL, not at this server's own address.
+  metadataBase: publicBase(),
   title: { default: `${PRODUCT_NAME} · ${PRODUCT_TAGLINE}`, template: `%s · ${PRODUCT_NAME}` },
   description: PRODUCT_DESCRIPTION,
   icons: { icon: '/favicon.svg' },
