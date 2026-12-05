@@ -2,6 +2,7 @@ import { swatchBackground, type AnswerCard, type CategoryRef, type QuickButton, 
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ApiError, type Api, type LeadMessage, type SourceData } from './api';
+import { Body } from './cards';
 import { Icon } from './icons';
 import type { Lead, SavedAnswer } from './state';
 import { safeHttpUrl, sourceLabel, sourceTrouble, timeAgo } from './util';
@@ -483,7 +484,13 @@ export function SavedView({ saved, onRemove, onBack }: { saved: SavedAnswer[]; o
           {saved.map((s) => (
             <li key={s.id}>
               <p class="sq">{s.q}</p>
-              <p class="st">{s.text}</p>
+              {s.card ? (
+                <div class="st sb">
+                  <Body card={s.card} spoken={null} />
+                </div>
+              ) : (
+                <p class="st">{s.text}</p>
+              )}
               <div class="ss">
                 <span>
                   {s.source} · {timeAgo(s.at)}

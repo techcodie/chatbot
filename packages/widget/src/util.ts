@@ -108,6 +108,11 @@ export function copyOf(card: AnswerCard): string {
     const r = rowView(card.table);
     if (r) body = [r.title, ...r.pairs.map((p) => `${p.k}: ${p.v}`)].filter(Boolean).join('\n');
   } else if (card.kind === 'definition' && card.definition) body = `${card.definition.term}: ${card.definition.meaning}`;
+  else if (card.kind === 'contact' && card.contact) {
+    const { phones, emails, addresses } = card.contact;
+    const lines = [...phones.map((x) => `Phone: ${x}`), ...emails.map((x) => `Email: ${x}`), ...addresses.map((x) => `Address: ${x}`)];
+    if (lines.length) body = lines.join('\n');
+  }
   return `${body}\n\nSource: ${sourceLine(card.source)}`;
 }
 

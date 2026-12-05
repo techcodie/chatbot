@@ -18,6 +18,8 @@ export interface SavedAnswer {
   text: string;
   source: string;
   at: number;
+  /** The answer's card, so the saved copy keeps its shape (rows, steps, table). Older saves have only the text. */
+  card?: AnswerCard;
 }
 
 export interface Lead {

@@ -344,11 +344,14 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .acts .ib{width:32px;height:32px}
 .fb{display:flex;margin-left:4px;padding-left:4px;border-left:1px solid var(--line)}
 /* older answers keep only their source in sight; their actions come back on hover, or when the card is tapped or focused */
-.turn:not(:last-child) .acts .ib:not([aria-pressed="true"]){opacity:0;transition:opacity var(--t2)}
+.turn:not(:last-child) .acts .ib{opacity:0;transition:opacity var(--t2)}
+.svd{display:none}
+.turn:not(:last-child) .svd{display:inline-flex;align-items:center;gap:4px;font:500 var(--fs-cap)/1 var(--sans);color:var(--muted);padding:0 4px}
+.turn:not(:last-child):hover .svd,.turn:not(:last-child) .card:focus-within .svd{display:none}
 .turn:not(:last-child) .fb{border-color:transparent}
 .turn:not(:last-child):hover .acts .ib,.turn:not(:last-child) .card:focus-within .acts .ib{opacity:1}
 .turn:not(:last-child):hover .fb,.turn:not(:last-child) .card:focus-within .fb{border-color:var(--line)}
-@media (hover:none){.turn:not(:last-child) .card:not(:focus-within) .acts{display:none}}
+@media (hover:none){.turn:not(:last-child) .card:not(:focus-within) .acts{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}}
 .more{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 0}
 .more .lbl{width:100%;margin:0 0 2px}
 .more .chip{display:inline-flex;align-items:center;gap:6px;padding:7px 10px 7px 13px;font:550 var(--fs-ui)/1.35 var(--sans)}
@@ -533,6 +536,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .saved li{background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--r-card) - 1px);padding:12px 14px;margin:0 0 10px}
 .saved .sq{font-size:calc(12px*var(--s,1));color:var(--muted);margin:0 0 4px}
 .saved .st{margin:0;font-size:calc(13.5px*var(--s,1));line-height:1.55;white-space:pre-line}
+.saved .sb{white-space:normal}
+.saved .sb>:first-child{margin-top:0}
+.saved .sb>:last-child{margin-bottom:0}
 .saved .ss{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--fs-cap);color:var(--muted);margin:8px 0 0}
 .empty{text-align:center;color:var(--muted);font-size:calc(13px*var(--s,1));padding:26px 10px}
 .empty svg{margin:0 auto 10px;color:var(--accent-strong)}

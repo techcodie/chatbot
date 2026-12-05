@@ -772,7 +772,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     save: (turn, card) => {
       setSaved((list) => {
         const has = list.some((s) => s.id === card.id);
-        const next = has ? list.filter((s) => s.id !== card.id) : [{ id: card.id, q: turn.q, text: copyOf(card).split('\n\nSource:')[0] ?? card.text, source: sourceLine(card.source), at: Date.now() }, ...list].slice(0, 50);
+        const next = has ? list.filter((s) => s.id !== card.id) : [{ id: card.id, q: turn.q, text: copyOf(card).split('\n\nSource:')[0] ?? card.text, source: sourceLine(card.source), at: Date.now(), card }, ...list].slice(0, 50);
         local.set('saved', next);
         flash(has ? 'Removed from saved answers' : 'Saved on this device');
         return next;
