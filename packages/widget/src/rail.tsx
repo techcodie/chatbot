@@ -32,7 +32,7 @@ export interface RailProps {
 }
 
 /**
- * The full-page chat's left rail: the brand, a new chat, the chats kept on this device, the collections and the
+ * The full-page chat's left rail: the brand, a new chat, the chats kept on this device, the topics (collections) and the
  * owner's quick links, with saved answers, a person and the text size at its foot.
  */
 export function Rail(p: RailProps) {
@@ -137,7 +137,7 @@ export function Rail(p: RailProps) {
         {p.categories.length > 0 && (
           <>
             <p class="lbl" id="sutra-rcat">
-              Collections
+              Topics
             </p>
             <div role="group" aria-labelledby="sutra-rcat">
               {p.categories.map((c) => {

@@ -42,12 +42,10 @@ export const CSS = `
 .badge{position:absolute;top:3px;right:3px;width:14px;height:14px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 2.5px var(--bg);animation:pop var(--t3) var(--spring) both}
 .root .launcher,.root .send{color:var(--accent-text)}
 .l-pill{width:auto;height:52px;padding:0 20px 0 16px;grid-template-columns:auto auto;column-gap:8px}
-.l-pill .ll{grid-area:1/2;display:grid;font:650 15px/1 var(--sans);white-space:nowrap}
+.l-pill .ll{grid-area:1/2;font:650 15px/1 var(--sans);white-space:nowrap}
 /* open, the pill keeps its shape: its words turn to "Close" as the glyph turns to an X */
-.l-pill .lw{grid-area:1/1;transition:opacity var(--t2),transform var(--t3) var(--out)}
-.l-pill .lc{opacity:0;transform:translateY(6px)}
-.l-pill[aria-expanded="true"] .lw{opacity:0;transform:translateY(-6px)}
-.l-pill[aria-expanded="true"] .lc{opacity:1;transform:none}
+.l-pill .lc,.l-pill[aria-expanded="true"] .lw{display:none}
+.l-pill[aria-expanded="true"] .lc{display:inline;animation:fade var(--t3) var(--out)}
 .l-pill .badge{top:-3px;right:-3px}
 .l-avatar .chat{width:100%;height:100%;border-radius:inherit;overflow:hidden;display:grid;place-items:center}
 .l-avatar img{width:100%;height:100%;object-fit:cover}
@@ -218,6 +216,8 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .hero{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px 0 8px}
 .hero .wh{display:flex;flex-direction:column;align-items:center;text-align:center}
 .hero .wh .avatar{width:64px;height:64px;font-size:28px;margin-bottom:18px}
+/* on a narrow page the header already shows the face */
+@media (max-width:959px){.hero .wh .avatar{display:none}}
 .hero .greet{font-size:calc(clamp(28px,3.2vw,40px)*var(--s,1));line-height:1.12;max-width:20em;margin-bottom:10px}
 .hero .greet-sub{font-size:var(--fs-body)}
 .hero .starter{box-shadow:var(--e1);animation:rise var(--t3) var(--out) backwards;animation-delay:calc(var(--i,0)*70ms)}
