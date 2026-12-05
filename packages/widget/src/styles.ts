@@ -70,7 +70,8 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .main{position:relative;display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
 /* the larger window: a roomier bubble with the conversation centred in it; each switch settles from the launcher corner */
 @media (min-width:720px){
-.panel.wide{width:min(720px,calc(100vw - 40px));height:min(780px,calc(100vh - 172px));height:min(780px,calc(100dvh - 172px))}
+/* the larger window keeps clear of the page's top bar, but is never shorter than the regular window */
+.panel.wide{width:min(720px,calc(100vw - 40px));height:max(min(780px,calc(100vh - 172px)),min(600px,calc(100vh - 112px)));height:max(min(780px,calc(100dvh - 172px)),min(600px,calc(100dvh - 112px)))}
 .wide .welcome{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding-bottom:12px}
 .wide .body,.wide .composer{padding-left:max(18px,calc(50% - 320px));padding-right:max(18px,calc(50% - 320px))}
 .wide .ta{left:max(12px,calc(50% - 326px));right:max(12px,calc(50% - 326px))}
@@ -167,7 +168,7 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .nudge .nudge-t{padding-top:4px}
 .nudge .nt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 /* beside a wide pill the bubble stands above it, with the screen's width, rather than squeezing in next to it */
-.dock.pill{flex-direction:column;align-items:flex-end}
+.dock.pill{flex-direction:column-reverse;align-items:flex-end}
 .dock.left.pill{align-items:flex-start}
 .dock.pill .nudge{max-width:min(330px,100%)}
 }

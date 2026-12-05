@@ -182,7 +182,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const scrollIn = (el: HTMLElement) => {
     const body = bodyRef.current;
     if (!body) return;
-    body.scrollTo({ top: Math.max(0, el.offsetTop - 12), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    // Stop below what covers the conversation's top: the colour band's faded edge asks for more room than a plain header.
+    const pad = parseFloat(getComputedStyle(body).scrollPaddingTop) || 12;
+    body.scrollTo({ top: Math.max(0, el.offsetTop - pad), behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
 
   /** Scrolls the conversation just enough to show what came in under an answer, never the page around the widget. */
