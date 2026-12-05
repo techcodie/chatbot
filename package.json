@@ -13,7 +13,7 @@
     "stop": "node scripts/sutra.mjs down",
     "dev": "node scripts/sutra.mjs dev",
     "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
-    "test": "vitest run",
+    "test": "vitest run && pnpm --filter @sutra/web test",
     "e2e": "playwright test",
     "eval": "pnpm --filter @sutra/api run eval",
     "build:widget": "pnpm --filter @sutra/widget run build",
