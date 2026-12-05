@@ -27,6 +27,36 @@ export function fitText(measure: (s: string) => number, text: string, max: numbe
   return `${s.trimEnd()}…`;
 }
 
+/** Source and target rectangles for drawImage: where an image goes in a square face of `size`. */
+export interface Placement {
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  dx: number;
+  dy: number;
+  dw: number;
+  dh: number;
+}
+
+/**
+ * How a logo of w×h sits in the square face: a square or nearly square logo fills it, centre-cropped; a wide or tall
+ * one, such as a wordmark, fits whole on the white disc with a margin. Never stretched, so a printed card never
+ * shows a squashed logo.
+ */
+export function logoPlacement(w: number, h: number, size: number): Placement {
+  if (!(w > 0 && h > 0)) return { sx: 0, sy: 0, sw: w, sh: h, dx: 0, dy: 0, dw: size, dh: size };
+  const r = w / h;
+  if (r >= 0.85 && r <= 1.18) {
+    const side = Math.min(w, h);
+    return { sx: (w - side) / 2, sy: (h - side) / 2, sw: side, sh: side, dx: 0, dy: 0, dw: size, dh: size };
+  }
+  const k = (size * 0.78) / Math.max(w, h);
+  const dw = w * k;
+  const dh = h * k;
+  return { sx: 0, sy: 0, sw: w, sh: h, dx: (size - dw) / 2, dy: (size - dh) / 2, dw, dh };
+}
+
 function load(src: string, cors: boolean): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -104,8 +134,10 @@ export async function drawCounterCard({ appearance: a, qrUrl, shareUrl }: CardIn
   ctx.save();
   roundRect(ctx, mid - face / 2, fy, face, face, 54);
   ctx.clip();
-  if (logo) ctx.drawImage(logo, mid - face / 2, fy, face, face);
-  else {
+  if (logo) {
+    const l = logoPlacement(logo.naturalWidth || face, logo.naturalHeight || face, face);
+    ctx.drawImage(logo, l.sx, l.sy, l.sw, l.sh, mid - face / 2 + l.dx, fy + l.dy, l.dw, l.dh);
+  } else {
     ctx.fillStyle = onAccent;
     ctx.font = `600 120px ${SERIF}`;
     ctx.textAlign = 'center';
