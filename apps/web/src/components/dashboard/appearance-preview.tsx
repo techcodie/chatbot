@@ -217,8 +217,8 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offer]);
   // The website's own colours paint the page behind the chat, so the owner sees it on a page like theirs.
-  const site = a.palette ? { bg: a.palette.bg, ink: a.palette.text, accent: a.accent } : null;
-  const siteKey = site ? `${site.bg}${site.ink}${site.accent}` : '';
+  const site = a.palette ? { bg: a.palette.bg, ink: a.palette.text, accent: a.accent, logo: a.logoUrl?.trim() || null } : null;
+  const siteKey = site ? `${site.bg}${site.ink}${site.accent}${site.logo ?? ''}` : '';
   const doc = useMemo(
     () => frameDocument({ config: previewConfig({ appearance: a, quickButtons, suggestions, categories, contact, voice }), view, site, now: Date.now() }),
     // Built from the settled offer; the look reaches the frame live.

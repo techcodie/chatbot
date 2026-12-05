@@ -48,6 +48,14 @@ describe('the Appearance preview frame', () => {
     expect(c.quickButtons.map((b) => b.label)).toEqual(['L1', 'L2', 'L3', 'L4', 'L5', 'L6']);
   });
 
+  it('puts the website logo on the page behind the chat only as a plain https address', () => {
+    const doc = (logo: string) => frameDocument({ config: previewConfig(input), view: 'closed', site: { bg: '#fff', ink: '#123', accent: '#a3215f', logo }, now: 0 });
+    expect(doc('https://shop.example/logo.png')).toContain('<img class="logo" src="https://shop.example/logo.png" alt="">');
+    expect(doc('https://x.example/a.png" onerror="alert(1)')).not.toContain('onerror');
+    expect(doc('javascript:alert(1)')).not.toContain('<img');
+    expect(doc('https://cdn.example/logo.png?w=64&h=64')).toContain('src="https://cdn.example/logo.png?w=64&amp;h=64"');
+  });
+
   it('lets only plain hex colours paint the page behind the chat', () => {
     const doc = frameDocument({ config: previewConfig(input), view: 'closed', site: { bg: 'red;}</style><script>', ink: '#123', accent: '#a3215f' }, now: 0 });
     expect(doc).toContain('background:#f7f2e9');

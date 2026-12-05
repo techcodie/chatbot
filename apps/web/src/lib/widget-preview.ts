@@ -110,7 +110,7 @@ export interface FrameOptions {
   config: WidgetConfig;
   view: PreviewView;
   /** The page behind the chat: the website's own colours when known, else a neutral page. */
-  site: { bg: string; ink: string; accent: string } | null;
+  site: { bg: string; ink: string; accent: string; logo?: string | null } | null;
   now: number;
 }
 
@@ -163,6 +163,9 @@ export function frameDocument(o: FrameOptions): string {
   const bg = hex(o.site?.bg, '#f7f2e9');
   const ink = hex(o.site?.ink, '#1e1626');
   const accent = hex(o.site?.accent, ink);
+  // The website's logo where its own would sit, so the page behind the chat looks like the owner's.
+  const logo = o.site?.logo && /^https:\/\/[^\s"'<>]+$/.test(o.site.logo) ? o.site.logo.replace(/&/g, '&amp;') : null;
+  const brand = logo ? `<img class="logo" src="${logo}" alt=""><span class="b" style="width:120px;height:16px"></span>` : '<span class="b" style="width:96px;height:20px"></span>';
   const open = o.view === 'closed' ? '' : ' data-open="1"';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -174,6 +177,7 @@ body{background:${bg};font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe
 .nav{display:flex;gap:12px}
 .hero{display:grid;grid-template-columns:1.1fr 1fr;gap:18px;margin-top:26px}
 .col{display:flex;flex-direction:column;gap:10px}
+.brand{display:flex;align-items:center;gap:10px}.logo{width:34px;height:34px;border-radius:8px;object-fit:cover}
 .btn{width:120px;height:34px;margin-top:10px;border-radius:7px;background:${accent};opacity:.85}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:26px}
 .tile{display:flex;flex-direction:column;gap:8px}
@@ -183,7 +187,7 @@ body{background:${bg};font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe
 <script>${BOOT}</script>
 </head><body>
 <div class="site" aria-hidden="true">
-<div class="row"><span class="b" style="width:96px;height:20px"></span><span class="nav"><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span></span></div>
+<div class="row"><span class="brand">${brand}</span><span class="nav"><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span></span></div>
 <div class="hero"><div class="col"><span class="b" style="width:80%;height:24px"></span><span class="b" style="width:60%;height:24px"></span><span class="b" style="width:100%;height:12px;margin-top:8px"></span><span class="b" style="width:92%;height:12px"></span><span class="b" style="width:66%;height:12px"></span><span class="btn"></span></div><span class="b" style="height:160px"></span></div>
 <div class="tiles">${'<div class="tile"><span class="b" style="height:80px"></span><span class="b" style="width:75%;height:10px"></span><span class="b" style="width:50%;height:10px"></span></div>'.repeat(4)}</div>
 </div>
