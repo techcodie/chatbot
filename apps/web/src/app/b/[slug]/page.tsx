@@ -22,7 +22,11 @@ const load = cache(async (slug: string): Promise<Share | null> => {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const s = await load((await params).slug);
-  return s ? { title: `Ask ${s.name}`, description: `Chat with ${s.name}. Answers come from its own documents, with the page they came from.` } : { title: 'Chat page not found' };
+  if (!s) return { title: 'Chat page not found' };
+  // The shop's own page: its name alone in the tab and in link previews, without the product's name after it.
+  const title = `Ask ${s.name}`;
+  const description = `Chat with ${s.name}. Answers come from its own documents, with the page they came from.`;
+  return { title: { absolute: title }, description, openGraph: { title, description, type: 'website' }, twitter: { card: 'summary_large_image', title, description } };
 }
 
 /** The phone's browser bar takes the chat's background, so the page reads as one surface. */
@@ -41,10 +45,11 @@ export default async function SharePage({ params }: { params: Promise<{ slug: st
   if (!share) notFound();
   // The same colours the widget draws with, so nothing flashes before it mounts and a website palette reaches the page too.
   const look = themeTokens(share.appearance, null);
+  // The page's main landmark, so nothing on it sits outside one; the widget's chat inside is its own named region.
   return (
-    <div className="flex h-dvh flex-col" style={{ background: look['--bg'], color: look['--text'] }}>
+    <main className="flex h-dvh flex-col" style={{ background: look['--bg'], color: look['--text'] }} aria-label={`Chat with ${share.name}`}>
       <div id="sutra-page" className="min-h-0 flex-1" />
       <Script src="/widget.js" data-bot={share.publishableKey} data-mode="page" data-target="#sutra-page" data-credit="1" strategy="afterInteractive" />
-    </div>
+    </main>
   );
 }
