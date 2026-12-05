@@ -15,6 +15,7 @@ import { enqueueIngest } from '../jobs';
 import { limits } from '../lib/ratelimit';
 import { randomToken, sha256Buf } from '../lib/security';
 import { addDocumentFromPath, bumpBot, softDeleteDocument } from '../services/files';
+import { assertNotPaused, assertServerApi } from '../services/billing/enforce';
 import { HttpError, isUuid } from './util';
 
 /** Server-to-server API: everything here needs a secret key and is scoped to that key's workspace. */
@@ -26,6 +27,7 @@ async function secretWorkspace(ctx: AppContext, req: FastifyRequest): Promise<st
   if (!k) throw new HttpError(401, 'This secret key is not valid.', 'invalid_key');
   if (limits.secretKey.take(`sk:${k.id}`)) throw new HttpError(429, 'Too many requests for this key. Slow down a little.', 'rate_limited');
   void ctx.sql`UPDATE secret_keys SET last_used_at = now() WHERE id = ${k.id} AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`.catch(() => undefined);
+  await assertServerApi(ctx, k.workspace_id);
   return k.workspace_id;
 }
 
@@ -81,6 +83,7 @@ export async function restRoutes(app: FastifyInstance, ctx: AppContext, boss: Pg
     },
     async (req) => {
       const ws = await secretWorkspace(ctx, req);
+      await assertNotPaused(ctx, ws);
       const part = await req.file({ limits: { fileSize: LIMITS.maxFileBytes, files: 1 } });
       if (!part) throw new HttpError(400, 'Attach a file in the "file" field.');
       const fields = part.fields as Record<string, { value?: unknown } | undefined>;
@@ -99,7 +102,7 @@ export async function restRoutes(app: FastifyInstance, ctx: AppContext, boss: Pg
         const filename = part.filename || 'document';
         const title = (typeof fields.title?.value === 'string' && fields.title.value.trim().slice(0, 200)) || filename.replace(/\.[a-z0-9]+$/i, '');
         const res = await addDocumentFromPath(sql, store, { workspaceId: ws, botId, categoryId: cat, localPath: tmp, filename, title });
-        if (res.status !== 'ready' && !res.duplicate) await enqueueIngest(boss, res.fileId);
+        if (res.requeued || (res.status !== 'ready' && !res.duplicate)) await enqueueIngest(boss, res.fileId);
         return { id: res.documentId, status: res.duplicate ? 'duplicate' : res.status, kind: res.kind, reusedFile: res.reusedFile };
       } finally {
         await rm(tmp, { force: true });

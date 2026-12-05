@@ -265,6 +265,14 @@ export function createS3Store(cfg: StorageConfig): ObjectStore {
 /** Formats whose originals are stored gzipped; PDF, DOCX and XLSX are already compressed. */
 export const GZIP_KINDS = new Set(['txt', 'md', 'html', 'csv', 'url']);
 
+/** Deletes every object under a prefix (a workspace's own keys, when its data is deleted). Returns how many. */
+export async function deletePrefix(store: ObjectStore, prefix: string): Promise<number> {
+  const keys: string[] = [];
+  for await (const o of store.list(prefix)) keys.push(o.key);
+  for (const k of keys) await store.delete(k);
+  return keys.length;
+}
+
 export function originalKey(workspaceId: string | null, sha256hex: string): string {
   return workspaceId ? `ws/${workspaceId}/${sha256hex}` : `library/${sha256hex}`;
 }

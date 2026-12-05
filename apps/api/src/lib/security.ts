@@ -51,6 +51,11 @@ export function normalizeDomain(d: string): string {
 }
 
 /** True if a browser Origin is on the bot's allowed list ("*.shop.in" covers subdomains). */
+/** localhost or 127.0.0.1, with any port: every developer tests there, and no visitor can reach it. */
+export function isLoopbackDomain(d: string): boolean {
+  return /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizeDomain(d));
+}
+
 export function originAllowed(origin: string | undefined, allowed: string[]): boolean {
   if (!origin) return false;
   let host: string;

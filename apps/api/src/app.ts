@@ -25,6 +25,7 @@ import { restRoutes } from './routes/rest';
 import { HttpError } from './routes/util';
 import { v1Routes } from './routes/v1';
 import { QuotaError } from './services/files';
+import { assertWritable } from './services/billing/enforce';
 
 const PUBLIC_DIR = join(REPO_ROOT, 'apps/api/public');
 
@@ -112,6 +113,9 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
   app.addHook('preHandler', async (req) => {
     if (req.url.startsWith('/api/') && !req.url.startsWith('/api/auth/login') && !req.url.startsWith('/api/auth/signup')) {
       req.user = await readSession(ctx.sql, req);
+      // Billing modes: demo sessions in the sample workspace are read-only. One check here covers every route,
+      // including ones added later.
+      assertWritable(req.user, req.method, req.routeOptions.url);
     }
   });
 
@@ -160,6 +164,9 @@ export async function buildApp({ ctx, boss, hub, extra = [] }: AppDeps): Promise
   await (await import('./routes/uploads')).uploadRoutes(app, ctx, boss);
   await leadRoutes(app, ctx, hub);
   await extraRoutes(app, ctx);
+  await (await import('./routes/billing')).billingRoutes(app, ctx);
+  await (await import('./routes/billing-pay')).billingPayRoutes(app, ctx);
+  await (await import('./routes/export')).exportRoutes(app, ctx);
   await (await import('./routes/gaps')).gapRoutes(app, ctx);
   for (const register of extra) await register(app);
   return app;

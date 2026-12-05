@@ -14,6 +14,8 @@ import type { DocKind, UploadProgressEvent } from '@sutra/shared';
 import { thumbKey, type ObjectStore } from '@sutra/storage';
 import { config } from '../config';
 import type { Logger } from '../log';
+import { pagesBudget, pagesExceeded, pagesLimitError, PagesLimitError, type PagesBudget } from '../services/billing/enforce';
+import { countOcrPage, ocrOverAllowance } from '../services/billing/meter';
 
 export const BATCH_SIZE = 32;
 export const PROGRESS_CHANNEL = 'sutra_progress';
@@ -174,14 +176,15 @@ async function makeThumbnail(deps: IngestDeps, file: FileRow, path: string, titl
 }
 
 /** Sizes for the storage meter: real column sizes, measured once when a file is finished. */
-export async function measureFile(sql: Sql, fileId: string): Promise<{ textBytes: number; searchBytes: number; chunks: number }> {
-  const [c] = await sql<{ text_bytes: number; search_bytes: number; n: number }[]>`
+export async function measureFile(sql: Sql, fileId: string): Promise<{ textBytes: number; searchBytes: number; chunks: number; textChars: number }> {
+  const [c] = await sql<{ text_bytes: number; search_bytes: number; n: number; text_chars: number }[]>`
     SELECT coalesce(sum(pg_column_size(text) + coalesce(pg_column_size(heading), 0)), 0)::bigint AS text_bytes,
            coalesce(sum(pg_column_size(tsv) + coalesce(pg_column_size(embedding), 0)), 0)::bigint AS search_bytes,
-           count(*)::int AS n
+           count(*)::int AS n,
+           coalesce(sum(length(text)), 0)::bigint AS text_chars
     FROM chunks WHERE file_id = ${fileId}`;
   const [t] = await sql<{ b: number }[]>`SELECT coalesce(sum(pg_column_size(term) + 8), 0)::bigint AS b FROM file_terms WHERE file_id = ${fileId}`;
-  return { textBytes: c?.text_bytes ?? 0, searchBytes: (c?.search_bytes ?? 0) + (t?.b ?? 0), chunks: c?.n ?? 0 };
+  return { textBytes: c?.text_bytes ?? 0, searchBytes: (c?.search_bytes ?? 0) + (t?.b ?? 0), chunks: c?.n ?? 0, textChars: c?.text_chars ?? 0 };
 }
 
 /** Marks every bot that uses this file as changed, so answer caches are dropped. */
@@ -225,7 +228,16 @@ async function importFaqs(sql: Sql, fileId: string, faqs: { question: string; an
  * Reads one stored file into chunks. Resumable: a restart continues after the last checkpoint.
  * Visitors come first: this runs in the low-priority worker process, 1-2 files at a time.
  */
-export async function ingestFile(deps: IngestDeps, fileId: string, signal: AbortSignal): Promise<'done' | 'skipped'> {
+/** Characters already stored for a file, so a resumed read keeps counting its text pages from where it was. */
+async function fileChars(sql: Sql, fileId: string): Promise<number> {
+  const [r] = await sql<{ n: number }[]>`SELECT coalesce(sum(length(text)), 0)::bigint AS n FROM chunks WHERE file_id = ${fileId}`;
+  return r?.n ?? 0;
+}
+
+const OCR_SLOW_MESSAGE = "Reading scanned pages more slowly: this month's OCR pages are used up.";
+
+/** 'deferred': OCR past the month's number; the worker queues the file again for later (plans and billing). */
+export async function ingestFile(deps: IngestDeps, fileId: string, signal: AbortSignal): Promise<'done' | 'skipped' | 'deferred'> {
   const { sql, log } = deps;
   const [file] = await sql<FileRow[]>`
     SELECT id, workspace_id, sha256, kind, storage_key, gzipped, status, checkpoint, thumb_key, meta
@@ -244,7 +256,18 @@ export async function ingestFile(deps: IngestDeps, fileId: string, signal: Abort
   const docIds = await documentIds(sql, fileId);
   const titleRow = await sql<{ title: string }[]>`SELECT title FROM documents WHERE file_id = ${fileId} ORDER BY created_at LIMIT 1`;
   const title = file.meta.title ?? titleRow[0]?.title ?? 'Document';
+  // Billing modes: the plan's text pages (null when off, for the sample and for library files).
+  let budget: PagesBudget | null = null;
+  let chars = 0;
+  const countChars = (batch: ChunkOut[]): void => {
+    if (!budget) return;
+    for (const c of batch) chars += c.text.length;
+    if (pagesExceeded(budget, chars)) throw pagesLimitError(budget.limit);
+  };
+  let slowPages = 0;
   try {
+    budget = await pagesBudget(sql, file.workspace_id, fileId);
+    if (budget) chars = await fileChars(sql, fileId);
     await sql`UPDATE files SET status = 'processing', stage = 'reading', error = NULL, updated_at = now() WHERE id = ${fileId}`;
     await publish(sql, { fileId, documentIds: docIds, status: 'processing', stage: 'reading', page: null, totalPages: null, message: 'Opening the file…' });
     localPath = await downloadOriginal(deps.store, file, dir);
@@ -279,10 +302,21 @@ export async function ingestFile(deps: IngestDeps, fileId: string, signal: Abort
       let blocks = page.blocks;
       if (page.scanned && page.page) {
         if (deps.ocr) {
+          // Past the month's OCR pages reading slows down, never stops: after a batch of pages this run saves its
+          // place and gives its reader slot back, and the worker queues it again for later. Nothing sleeps here.
+          if ((await ocrOverAllowance(sql, file.workspace_id, new Date())) && ++slowPages > config.billing.ocrBatch) {
+            const progress = { stage: 'ocr', page: page.page, totalPages, message: OCR_SLOW_MESSAGE };
+            countChars(pending);
+            await writeBatch(deps, file, pending, { index: lastIndex, chunker: chunker.state(), scanned: [...scanned] }, progress);
+            pending = [];
+            await publish(sql, { fileId, documentIds: docIds, status: 'processing', stage: 'ocr', page: page.page, totalPages, message: OCR_SLOW_MESSAGE });
+            return 'deferred';
+          }
           await sql`UPDATE files SET stage = 'ocr' WHERE id = ${fileId}`;
           await publish(sql, { fileId, documentIds: docIds, status: 'processing', stage: 'ocr', page: page.page, totalPages, message: `Reading scanned page ${page.page} of ${totalPages ?? '?'}` });
           const text = await deps.ocr(localPath, page.page);
           if (text && text.trim()) {
+            await countOcrPage(sql, file.workspace_id, new Date());
             blocks = text
               .split(/\n{2,}/)
               .map((t) => t.replace(/\s+/g, ' ').trim())
@@ -304,6 +338,7 @@ export async function ingestFile(deps: IngestDeps, fileId: string, signal: Abort
             : `Reading… ${page.progress.done}%`;
       const progress = { stage: 'reading', page: page.page, totalPages, message, done: page.progress.done, total: page.progress.total, unit: page.progress.unit };
       if (pending.length >= BATCH_SIZE) {
+        countChars(pending);
         const s = await writeBatch(deps, file, pending, { index: lastIndex, chunker: chunker.state(), scanned: [...scanned] }, progress);
         embedded += s.embedded;
         reused += s.reused;
@@ -316,6 +351,7 @@ export async function ingestFile(deps: IngestDeps, fileId: string, signal: Abort
     }
     pending.push(...chunker.finish());
     if (pending.length) {
+      countChars(pending);
       const s = await writeBatch(deps, file, pending, { index: lastIndex, chunker: chunker.state(), scanned: [...scanned] }, { stage: 'finishing', message: 'Finishing…' });
       embedded += s.embedded;
       reused += s.reused;
@@ -347,7 +383,7 @@ export async function ingestFile(deps: IngestDeps, fileId: string, signal: Abort
     await sql`
       UPDATE files SET status = 'ready', stage = NULL, checkpoint = NULL, error = NULL,
         page_count = ${totalPages}, text_bytes = ${sizes.textBytes}, search_bytes = ${sizes.searchBytes},
-        chunk_count = ${sizes.chunks}, meta = ${sql.json(newMeta as never)}, processed_at = now(), updated_at = now(),
+        chunk_count = ${sizes.chunks}, text_chars = ${sizes.textChars}, meta = ${sql.json(newMeta as never)}, processed_at = now(), updated_at = now(),
         progress = ${sql.json({ stage: 'ready', message: 'Ready' } as never)}
       WHERE id = ${fileId}`;
     await bumpBotsForFile(sql, fileId);
@@ -364,6 +400,13 @@ export async function ingestFile(deps: IngestDeps, fileId: string, signal: Abort
     if (signal.aborted) throw err;
     const friendly = err instanceof ExtractError ? err.friendly : 'Something went wrong while reading this file. Please try again.';
     log.error({ fileId, err: (err as Error).message }, 'ingest failed');
+    if (err instanceof PagesLimitError) {
+      await stopForPages(sql, fileId, friendly);
+      await publish(sql, { fileId, documentIds: docIds, status: 'failed', stage: null, page: null, totalPages: null, message: friendly });
+      // Passages written before the stop may have been in answers.
+      await bumpBotsForFile(sql, fileId);
+      return 'done';
+    }
     if (err instanceof ExtractError) {
       await sql`UPDATE files SET status = 'failed', stage = NULL, error = ${friendly}, updated_at = now() WHERE id = ${fileId}`;
       await publish(sql, { fileId, documentIds: docIds, status: 'failed', stage: null, page: null, totalPages: null, message: friendly });
@@ -375,6 +418,22 @@ export async function ingestFile(deps: IngestDeps, fileId: string, signal: Abort
     await lockConn`SELECT pg_advisory_unlock(hashtext(${fileId}))`.catch(() => undefined);
     lockConn.release();
   }
+}
+
+/**
+ * A read that would pass the plan's text pages: its passages, vocabulary and checkpoint go, so uploading the file
+ * again reads it from the start (a resumed read would add file_terms frequencies twice). Existing documents keep
+ * answering.
+ */
+async function stopForPages(sql: Sql, fileId: string, friendly: string): Promise<void> {
+  await sql.begin(async (tx: TxSql) => {
+    await tx`DELETE FROM chunks WHERE file_id = ${fileId}`;
+    await tx`DELETE FROM file_terms WHERE file_id = ${fileId}`;
+    await tx`
+      UPDATE files SET status = 'failed', stage = NULL, error = ${friendly}, checkpoint = NULL, progress = '{}'::jsonb, text_chars = 0,
+        chunk_count = 0, text_bytes = 0, search_bytes = 0, meta = meta || '{"pagesLimit": true}'::jsonb, updated_at = now()
+      WHERE id = ${fileId}`;
+  });
 }
 
 /** Marks a file failed for good (after the job ran out of retries). */

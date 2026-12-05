@@ -855,7 +855,7 @@ export async function answerQuestion(deps: { sql: Sql; models: ModelHub }, scope
   };
 }
 
-function faqCardShape(answer: string): Partial<EngineCard> {
+export function faqCardShape(answer: string): Partial<EngineCard> {
   const shape = detectCard(answer, answer, 'text');
   return {
     kind: shape.kind === 'answer' ? 'faq' : shape.kind,
