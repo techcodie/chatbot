@@ -1,6 +1,6 @@
 import { contrast, parseColor, themeTokens, toHex, type RGB } from '@sutra/shared';
 import { describe, expect, it } from 'vitest';
-import { BRAND_VARS, brandFromSamples, followsPage, type PageSamples } from '../src/follow';
+import { BRAND_VARS, brandFromSamples, cornersOf, followsPage, type PageSamples } from '../src/follow';
 
 const GREEN = '#2F6B3A';
 const RED = 'rgb(200, 30, 30)';
@@ -123,5 +123,21 @@ describe('followsPage: where the widget wears the page colours', () => {
 
   it('takes only a real true from the setting, which window.Sutra.setAppearance can set to anything', () => {
     for (const v of ['yes', 1, {}, undefined]) expect(followsPage(null, v, sutra, shop), String(v)).toBe(false);
+  });
+});
+
+describe("the page's button shape", () => {
+  it('maps a computed radius to the chat corners: square up to 6px, round from 20px (pills), soft between', () => {
+    expect(cornersOf('0px')).toBe('square');
+    expect(cornersOf('6px')).toBe('square');
+    expect(cornersOf('8px')).toBe('soft');
+    expect(cornersOf('999px')).toBe('round');
+    expect(cornersOf('24px')).toBe('round');
+    expect(cornersOf('')).toBeNull();
+    expect(cornersOf(null)).toBeNull();
+  });
+  it('comes with the look only when the page has a button to read', () => {
+    expect(brandFromSamples(page({ themeColor: GREEN, radius: '8px' }))?.corners).toBe('soft');
+    expect(brandFromSamples(page({ themeColor: GREEN }))).not.toHaveProperty('corners');
   });
 });

@@ -1,4 +1,4 @@
-import { luminance, paletteFromBrand, parseColor, pickBrand, toHex, type BrandCandidate, type Palette, type RGB } from '@sutra/shared';
+import { luminance, paletteFromBrand, parseColor, pickBrand, toHex, type BrandCandidate, type Corners, type Palette, type RGB } from '@sutra/shared';
 
 /**
  * Follow mode: the widget wears the colours of the page it is on. It reads colours only (never the
@@ -18,12 +18,25 @@ export interface PageSamples {
   links: string[];
   /** The first background that is not transparent, from <body> up to <html>. */
   background: string | null;
+  /** The corner radius of the page's first visible button, as computed ("8px"). */
+  radius?: string | null;
 }
 
 /** The look a page suggests: its brand colour as the accent, and colours built around it. */
 export interface PageLook {
   accent: string;
   palette: Palette;
+  /** The page's own button shape, when it has buttons: the chat's corners follow it. */
+  corners?: Corners;
+}
+
+/** A button's computed radius as one of the chat's corner styles: 6px or less is square, a pill is round. */
+export function cornersOf(radius: string | null | undefined): Corners | null {
+  const px = parseFloat(radius ?? '');
+  if (!Number.isFinite(px)) return null;
+  if (px <= 6) return 'square';
+  if (px >= 20) return 'round';
+  return 'soft';
 }
 
 /**
@@ -68,7 +81,8 @@ export function brandFromSamples(s: PageSamples): PageLook | null {
   if (!pick) return null;
   const ground = (s.background ? parseColor(s.background) : null) ?? WHITE;
   const mode = luminance(ground) < 0.35 ? 'dark' : 'light';
-  return { accent: toHex(pick.brand), palette: paletteFromBrand(pick.brand, mode, ground) };
+  const corners = cornersOf(s.radius);
+  return { accent: toHex(pick.brand), palette: paletteFromBrand(pick.brand, mode, ground), ...(corners ? { corners } : {}) };
 }
 
 // ------------------------------------------------------------------ reading the page
@@ -130,8 +144,18 @@ function background(): string | null {
   return null;
 }
 
+/** The radius of the first visible button with a background of its own (not a bare link styled as text). */
+function buttonRadius(): string | null {
+  const els = document.querySelectorAll(BUTTONS);
+  for (let i = 0; i < els.length && i < MAX_LOOKED_AT; i++) {
+    const style = shown(els[i]!);
+    if (style && parseColor(style.backgroundColor)) return style.borderTopLeftRadius;
+  }
+  return null;
+}
+
 export function readPage(): PageSamples {
-  return { themeColor: themeColor(), vars: brandVars(), buttons: colours(BUTTONS, 'backgroundColor'), links: colours(LINKS, 'color'), background: background() };
+  return { themeColor: themeColor(), vars: brandVars(), buttons: colours(BUTTONS, 'backgroundColor'), links: colours(LINKS, 'color'), background: background(), radius: buttonRadius() };
 }
 
 /** Attributes that sites flip to switch theme. */
