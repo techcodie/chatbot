@@ -39,9 +39,9 @@ async function sttSlot<T>(fn: () => Promise<T>): Promise<T> {
 
 const INSTALL_STEPS: Record<string, string[]> = {
   html: ['Open the HTML of every page where the assistant should appear (or your shared footer/layout file).', 'Paste the snippet just before the closing </body> tag.', 'Save and publish. The chat bubble appears in the corner.'],
-  wordpress: ['In WordPress, go to Appearance → Theme File Editor (or use a plugin such as "WPCode" → Header & Footer).', 'Paste the snippet into the Footer section.', 'Save. The chat bubble appears on every page.'],
+  wordpress: ['In WordPress, install the free plugin WPCode: Plugins → Add New Plugin, search for WPCode, then Install Now and Activate.', 'Open Code Snippets → Header & Footer and paste the snippet into the Footer box.', 'Click Save Changes. The chat bubble appears on every page, and stays when the theme updates.'],
   shopify: ['In Shopify admin, go to Online Store → Themes → … → Edit code.', 'Open layout/theme.liquid and paste the snippet just before </body>.', 'Save. The chat bubble appears across the store.'],
-  wix: ['In Wix, open Settings → Custom code → + Add Custom Code.', 'Paste the snippet, choose "All pages" and place it in "Body - end".', 'Apply and publish the site.'],
+  wix: ['In Wix (custom code needs a paid plan with your own domain connected), open Settings → Custom code → + Add Custom Code.', 'Paste the snippet, choose "All pages" and place it in "Body - end".', 'Apply and publish the site.'],
   react: ['Add the snippet to public/index.html (Create React App / Vite) just before </body>, or in Next.js use <Script src="…/widget.js" data-bot="…" strategy="lazyOnload" /> in the root layout.', 'Deploy as usual.', 'The widget loads after the page, so it never slows the first paint.'],
 };
 
