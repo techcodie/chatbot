@@ -206,7 +206,7 @@ Sutra emails an owner when a visitor asks to talk to a person, and can send inst
 - **A relay on this server.** Postfix as a "satellite system" listens on 127.0.0.1:25 and forwards to your mail provider with its username and password. This is the default setting.
 - **A provider that allows the server's IP address without a password.** Put its host and port in `.env`.
 
-To set up the relay, with your provider's SMTP address, port 587, username and password in place of `smtp.your-provider.com`, `username` and `password`: install Postfix and, when asked, choose "Satellite system", keep your domain as the mail name and give `[smtp.your-provider.com]:587` as the relay host.
+To set up the relay, with your provider's SMTP address, port 587, username and password in place of `smtp.your-provider.com`, `username` and `password`: install Postfix and, when asked, choose "Satellite system", enter your domain as the mail name and give `[smtp.your-provider.com]:587` as the relay host.
 
 ```bash
 sudo apt-get install -y postfix libsasl2-modules

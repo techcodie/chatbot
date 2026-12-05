@@ -516,7 +516,7 @@ Be aware: the production files (`Dockerfile`, `docker-compose.prod.yml` and the 
 
 10. **Email.** Sutra sends mail through an SMTP server that accepts it without a password, such as a relay on the same server (`DEPLOY.md` section 11). It cannot log in to a mail provider by itself. Without email, Sutra still works: requests show in the Inbox, and failed emails are only logged.
 
-    To set up the relay, you need your mail provider's SMTP address, port 587, and a username and password for it. Use them in place of `smtp.your-provider.com`, `username` and `password` below. Install Postfix. When it asks, choose **Satellite system**, keep `chat.example.com` (your domain) as the mail name, and give `[smtp.your-provider.com]:587` as the relay host:
+    To set up the relay, you need your mail provider's SMTP address, port 587, and a username and password for it. Use them in place of `smtp.your-provider.com`, `username` and `password` below. Install Postfix. When it asks, choose **Satellite system**, enter your domain (such as `chat.example.com`) as the mail name, and give `[smtp.your-provider.com]:587` as the relay host:
 
     ```bash
     sudo apt-get install -y postfix libsasl2-modules
