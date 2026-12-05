@@ -136,6 +136,8 @@ docker image prune -f                                               # removes th
 
 After changing `.env`, run `docker compose -f docker-compose.prod.yml up -d` again. It recreates the services whose settings changed. Changing `PUBLIC_URL` also needs a `build`, because the landing page shows the address.
 
+`DEMO_URL` in `.env` is where the landing and pricing footers' "See it on a demo shop" link goes. Leave it empty and the link is hidden.
+
 ## 9. Backups and restore
 
 Every night at `BACKUP_AT` (in the time zone `BACKUP_TZ`), the `backup` service writes one dated folder into `BACKUP_DIR` on the server:
@@ -279,5 +281,114 @@ The internal ports (4800, 4801 and 4810 to 4812) listen on 127.0.0.1 only. Docke
   - `WORKER_MODEL_THREADS=1`;
   - `SUTRA_STT=0` skips the speech model, so browsers without built-in speech recognition lose the mic button.
   The memory limits for each service are in `docker-compose.prod.yml`.
-- **Faster answers on a bigger server.** Set `API_MODEL_THREADS` to the number of CPU cores. Postgres settings are in the `command:` of the `postgres` service.
+- **Faster answers on a bigger server.** Set `API_MODEL_THREADS` to the number of CPU cores.
+- **Postgres memory.** Set these in `.env`; an empty value keeps the default.
+
+  | `.env` | Default (today) | 8 GB server | 16 GB server |
+  | --- | --- | --- | --- |
+  | `PG_MEM_LIMIT` | 1g | 2g | 6g |
+  | `PG_SHARED_BUFFERS` | 256MB | 512MB | 1536MB |
+  | `PG_EFFECTIVE_CACHE_SIZE` | 768MB | 1536MB | 4608MB |
+  | `PG_MAINTENANCE_WORK_MEM` | 256MB | 256MB | 1GB |
+  | `PG_SHM_SIZE` | 256m | 512m | 1536m |
+
+  - shared_buffers is about a quarter of the Postgres limit, and effective_cache_size about three quarters. `PG_SHM_SIZE` must be larger than `PG_MAINTENANCE_WORK_MEM`, because index builds use shared memory: a vector index build with too little `/dev/shm` fails with "could not resize shared memory segment … No space left on device".
+  - On 8 GB, the running containers' caps add up to about 8.1 GB (api 2, worker 2, Postgres 2, MinIO 0.75, web 0.75, backup 0.5, nginx 0.125), and the `init` container takes up to 2 GB more while a deploy runs. Real use is lower, but swap is required: add at least 2 GB, and consider `SUTRA_STT=0`.
+  - Apply the change with `docker compose -f docker-compose.prod.yml up -d postgres`. Postgres restarts and the app reconnects.
 - **Something else is using port 80 or 443.** Stop that web server, or move it behind this nginx.
+
+## 15. Plans and billing
+
+Sutra can run the plans on its pricing page: answers a month, file storage, text pages, assistants and the 14-day free trial. One setting in `.env` decides how:
+
+| `BILLING_MODE` | What it does |
+| --- | --- |
+| `off` (the default) | Nothing is enforced and nothing is shown: Sutra works exactly as before. |
+| `manual` | Plans are enforced. Owners send a request from Plan and billing, pay by bank transfer or UPI, and you apply the payment with the commands below. |
+| `razorpay` | As manual, and owners can also pay online by Razorpay subscription. Plans whose debit is above ₹15,000 are still paid by request (see below). |
+
+While the mode is `off`, nothing reads the billing tables, and no limit or email applies.
+
+**Aliases.** Run these from the folder that holds `docker-compose.prod.yml`:
+
+```sh
+alias sutra-billing='docker compose -f docker-compose.prod.yml exec api node /app/node_modules/tsx/dist/cli.mjs src/cli/billing.ts'
+alias sutra-billing-retention='docker compose -f docker-compose.prod.yml exec api node /app/node_modules/tsx/dist/cli.mjs src/cli/billing-retention.ts'
+alias sutra-razorpay='docker compose -f docker-compose.prod.yml exec api node /app/node_modules/tsx/dist/cli.mjs src/cli/razorpay.ts'
+```
+
+Locally, the same commands run as `pnpm --filter @sutra/api billing <command>`.
+
+### Switching on
+
+- The first start with billing on (after it was off, or never on) records the moment and moves every running or ended trial to end at least 14 days later. So nobody is paused at once, however late you switch on. Switching off and on again moves the trials again.
+- Before switching on, run `sutra-billing list --api`. It lists the workspaces whose secret keys were used in the last 30 days. The server API comes with Pro and Business only: workspaces that existed before the switch-on keep it until their trial ends, so tell those owners before then.
+
+### Manual mode
+
+1. In `.env`: `BILLING_MODE=manual`; `BILLING_MANUAL_NOTE` with your bank and UPI details (`\n` for a new line; shown on the billing page and in emails); `BILLING_ADMIN_EMAIL`, where requests go (empty: the address in `MAIL_FROM`).
+2. `docker compose -f docker-compose.prod.yml up -d api worker`.
+3. Every day: `sutra-billing requests`. Each open request prints the line that applies it (`renew`, `set-plan`, `add-pack` or `add-storage`). Run that line once the payment has arrived.
+
+### Razorpay: test mode first
+
+1. **Test keys.** In the Razorpay Dashboard, switch to Test mode and create API keys. Put them in `.env`: `RAZORPAY_KEY_ID=rzp_test_…` and `RAZORPAY_KEY_SECRET=…`. Never commit them.
+2. **Webhook.** Dashboard → Webhooks → Add:
+   - URL `https://<your domain>/v1/billing/razorpay/webhook`;
+   - Secret: `openssl rand -hex 32`, the same value as `RAZORPAY_WEBHOOK_SECRET`;
+   - Events: `subscription.authenticated`, `subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`, `payment.failed`, `order.paid`.
+   - nginx already sends `/v1/` straight to the API.
+3. **Start.** `BILLING_MODE=razorpay`, then `up -d api worker`. With a key or the secret missing, plans are still enforced, online payment answers "not set up yet", and the API logs an error at start.
+4. **Plans.** `sutra-razorpay plans` creates the Razorpay plans for the current key mode and prints their ids.
+5. **Test** with a test workspace and Razorpay's test cards or UPI ids: subscribe; check `sutra-billing show`; fail a payment; cancel; buy a pack; choose a plan over ₹15,000 (Pro quarterly): the page sends a request instead, and you apply it with `set-plan`, then `renew`.
+
+### Going live
+
+- Switch the keys to `rzp_live_…`, add the live webhook with a new secret, and run `sutra-razorpay plans` again. Live plans are separate: ids are kept per key mode.
+- Replace `RAZORPAY_WEBHOOK_SECRET` with the live webhook's secret; do not add it next to the test one. A test secret left in the list would let test-mode events through.
+- Test subscriptions stay in the database marked as test and are never used again: they do not count as a workspace's subscription, events for them change nothing, and the tick does not try to cancel them. To retire them for good, run `UPDATE billing_subscriptions SET role = 'ended', status = 'expired' WHERE account_mode = 'test';` in psql. Reset test workspaces with `set-plan` or `pause`.
+
+### Debits above ₹15,000
+
+Under RBI's e-mandate framework, a recurring debit above ₹15,000 needs the customer's approval every time, so unattended renewals would fail. UPI AutoPay also caps a mandate at ₹1,00,000. These plans are therefore paid each period by payment link or bank transfer, in both modes, and renewed with `sutra-billing renew`:
+
+| Plan | Quarterly | Annual |
+| --- | --- | --- |
+| Growth | ₹6,899 (subscription) | ₹24,990 (by request) |
+| Pro | ₹16,549 (by request) | ₹59,990 (by request) |
+| Business | ₹33,099 (by request) | ₹1,19,990 (by request) |
+
+Every monthly plan, and Starter on every period, renews by subscription.
+
+### Emails
+
+With billing on, the worker checks every 15 minutes and emails the workspace owner, once each: 80% of the month's answers used, answers used up (free extra answers running), taking messages, the trial ending in 3 days, paused, payment due, and the renewal notice (7 days and 1 day before the end when paid by request; 1 day before with a subscription). They need working SMTP (section 11).
+
+### Retention
+
+Nothing is deleted automatically. A paused workspace is kept for 60 days. Run `sutra-billing-retention report` every week: it lists the workspaces past their 60 days and those due within 30, and deletes nothing. `sutra-billing-retention delete <workspace id>` deletes one workspace, its files and its members who belong to no other workspace, after you type its id. It refuses while a Razorpay subscription of the workspace may still charge: cancel it in the Razorpay Dashboard, or run `sutra-razorpay sync <workspace id>`, first.
+
+### Commands
+
+`<workspace>` is a workspace id, the owner's email or the workspace's exact name. Every command that changes a workspace prints "The change reaches the API within 30 seconds."
+
+| Command | Does |
+| --- | --- |
+| `sutra-billing list [--status <s>]` | Each workspace: name, id, owner email, plan, period, status, trial or period end, answers used / paid |
+| `sutra-billing list --api` | Workspaces whose secret keys were used in the last 30 days, and whether each keeps the server API |
+| `sutra-billing show <workspace>` | Plan, status, dates, the usage meters, packs and open requests |
+| `sutra-billing requests` | Open requests, oldest first, each with the line that applies it |
+| `sutra-billing set-plan <workspace> <plan> <period> [--from YYYY-MM-DD[THH:MM]] [--until YYYY-MM-DD] [--force]` | A new plan or period, or a new start after a pause. Nothing carries over into it |
+| `sutra-billing renew <workspace> [--periods N] [--period <period>] [--force]` | The same plan paid again, early or late: the end moves forward from the old end |
+| `sutra-billing add-pack <workspace> <answers-1000\|answers-5000> [--note "…"]` | Adds an answer pack, valid 12 months |
+| `sutra-billing add-storage <workspace> <storage-10gb\|storage-50gb> --until YYYY-MM-DD [--note "…"]` | Adds a storage pack until that date |
+| `sutra-billing end-storage <workspace> <pack id>` | Ends a storage pack now |
+| `sutra-billing resume <workspace>` | Paused → active, when a paid period is running |
+| `sutra-billing pause <workspace>` | Pauses a workspace (kept for 60 days) |
+| `sutra-billing extend-trial <workspace>\|--all --days N` | Adds N days (1 to 90) to the trial, counted from now if it has already ended; it never shortens a trial. A named workspace the admin paused during its trial comes back too; `--all` leaves admin pauses alone |
+| `sutra-billing credit <workspace> <answers>` | Takes answers off this month (for bot spikes) |
+| `sutra-billing set-used <workspace> <answers>` | Sets this month's answer count (corrections and demos) |
+| `sutra-billing-retention [report]` | Dry run of what is due for deletion |
+| `sutra-billing-retention delete <workspace id> [--confirm <workspace id>]` | Deletes one paused workspace past its 60 days |
+| `sutra-razorpay plans` | Creates the missing Razorpay plans for the current key mode |
+| `sutra-razorpay sync [<workspace>]` | Fetches live subscriptions from Razorpay and applies them |

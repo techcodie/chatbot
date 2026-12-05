@@ -52,11 +52,11 @@ services:
     command:
       - postgres
       - -c
-      - shared_buffers=256MB
+      - shared_buffers=${PG_SHARED_BUFFERS:-256MB}
       - -c
-      - effective_cache_size=768MB
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-768MB}
       - -c
-      - maintenance_work_mem=256MB
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-256MB}
       - -c
       - work_mem=8MB
       - -c
@@ -65,13 +65,13 @@ services:
       - "127.0.0.1:4810:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-    shm_size: 256m
+    shm_size: ${PG_SHM_SIZE:-256m}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U sutra -d sutra"]
       interval: 5s
       timeout: 3s
       retries: 30
-    mem_limit: 1g
+    mem_limit: ${PG_MEM_LIMIT:-1g}
     logging: *logging
 
   minio:
@@ -164,6 +164,8 @@ services:
       NODE_ENV: production
       PUBLIC_URL: ${PUBLIC_URL}
       API_PORT: "4801"
+      # Where the footer's "See it on a demo shop" link goes; the link is hidden when this is empty.
+      DEMO_URL: ${DEMO_URL:-}
     depends_on:
       api:
         condition: service_healthy

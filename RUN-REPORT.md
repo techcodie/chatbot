@@ -231,6 +231,30 @@ The 18th, the pill button's accessible name, differs from the spec on purpose (D
 - The scan's DNS lookup has no deadline of its own. The deadline is checked before and after it.
 - The widget has no test harness at App level, so the greeting bubble with storage blocked is tested only through its helpers.
 
+## Added after the build: plans and billing
+
+Plans and billing, switched by one setting on the API (`BILLING_MODE`: off, manual or razorpay). With it off, which is the default, nothing changes.
+- **Plans:** Starter, Growth, Pro and Business, sized by file storage, billed monthly, quarterly or annually, with a 14-day free trial, answer packs and storage packs. The numbers live in `packages/shared/src/plans.ts`.
+- **Counting:** each sourced answer counts once, from the period's start in India time. Unused answers carry over for one month. After the paid answers come free grace answers, then lead-capture: the assistant answers only exact FAQ questions and visitors leave their question for the Inbox. Visitors never see an error.
+- **Limits:** text pages, file storage (original files only), OCR pages (slowed, never refused), assistants and the largest file, checked on the API.
+- **Payments:** manual mode takes requests by email and the admin applies them with `billing` CLI commands. Razorpay mode uses Checkout, subscriptions and verified webhooks. Plans that debit more than ₹15,000 at a time are paid by request in both modes.
+- **Emails** from the worker's 15-minute tick: the trial ending, 80% and 100% of answers, renewals, past due and paused.
+- **Web:** a public `/pricing` page and a Pricing link on the landing page, both shown only while billing is on. The dashboard gets "Plan and billing" (plan, this month's usage, choosing a plan, packs, cancelling), a banner for the most important alert, the plan's numbers next to storage, "Export your data" in Settings and "Download original" on each document.
+- **Widget:** a paused or limited state with "Leave your question" (filed as an unanswered question too), the microphone hidden while not answering, and the owner's new "Keep voice on this server" switch. With that switch on, the widget never uses the browser's speech service and reads answers aloud only with voices on the visitor's device.
+
+**Checks.** `pnpm typecheck` clean; no explicit `any` in 219 files; `pnpm test` 36 files, 400 tests passed; widget 41.6 KB gzipped (budget 60 KB).
+
+**Review.** The design was reviewed before the build: 30 findings, each checked against the code and applied in whole or in part. Three problems were found and fixed while building and checking the web and widget changes:
+- With "Keep voice on this server" on, read-aloud fell back to the browser's default voice when no voice on the device matched the language. That voice can be an online one. It now takes another voice on the device, or reads nothing (`pickVoiceFrom`, tested).
+- The "Leave your question" form's question was marked required, but the form skips the browser's checks, so it could be sent empty. It is now checked like the other fields.
+- A visitor who had already talked to the team was sent back to that conversation instead of the form, so a question asked while the assistant was not answering never reached Unanswered. The question form now always opens.
+
+The browser never changes a plan: Checkout's success only starts polling `/api/billing`, and the plan changes when the API has verified Razorpay's webhook. Razorpay's script loads only on Plan and billing, and only in razorpay mode.
+
+**Still open.**
+- The DEMO.md walk-through (section 4), the axe run on `/pricing` and `/app/billing`, and the two screenshots have not been done yet. `scripts/axe.mjs` now also scans the billing states on a throwaway account it removes afterwards (the sample workspace is exempt, so the demo session shows none of them): `/app/billing` in the trial with every section, the banner while taking messages and while paused, the paused widget on the share page, and the Cancel dialog on a paid plan. It needs billing on in the API and has not been run yet. The stack running on this machine predates the billing code: its API answers 404 to `/v1/billing/public` and its web app is a production build. `/pricing` and the landing page were checked on a separate development server, with the API's public billing route stood in by a stub answering `manual`: both returned 200, with the plans, the two public lines, the questions and the Pricing link, and the period switch's CSS was generated.
+- The product questions in the spec stay open for the owner: proration on upgrades, paying the plans over ₹15,000 online, UPI AutoPay pricing, invoices, "not searchable yet" at the page limit, the server API during trials, analytics history, deletion reminders, the trial emails, the admin address, downgrade details, the export format, bot traffic, GST after registration, a signed preview token and email verification.
+
 ## Evidence
 
 Command output, pasted as printed.
