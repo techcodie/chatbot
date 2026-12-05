@@ -298,7 +298,15 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         update(turn.id, { status: 'done', res });
         // Reveal the answer under its question (only if this is still the newest question).
         if (S.current.turns[S.current.turns.length - 1]?.id === turn.id || S.current.turns.length === 0) scrollTo.current = turn.id;
-        announce(res.confidence === 'none' ? 'That is not in our documents.' : `Answer from ${res.cards[0]?.source.title ?? 'our documents'}: ${answerText(res).slice(0, 180)}`);
+        // Taking messages or paused, the reply says why it is not answering: read that, not "not in our documents".
+        const notAnswering = (res.availability === 'limited' || res.availability === 'paused') && res.cards.length === 0;
+        announce(
+          notAnswering
+            ? res.message || noticeText(res.availability ?? 'limited', false) || ''
+            : res.confidence === 'none'
+              ? 'That is not in our documents.'
+              : `Answer from ${res.cards[0]?.source.title ?? 'our documents'}: ${answerText(res).slice(0, 180)}`,
+        );
         if (via === 'voice' && S.current.config?.voice.handsFree && res.cards.length && res.confidence !== 'none') speakTurn(done, 0, true);
       }),
       (e: unknown) =>
@@ -653,7 +661,20 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   /** "Leave your question": the question itself, so it can be filed as unanswered. */
   const leaveQuestion = (turn: Turn | null) => {
     setMenu(false);
-    const last = turn ?? [...S.current.turns].reverse().find((t) => t.status === 'done');
+    const st = S.current;
+    // Already talking to the team: the question goes into that conversation. A second form would start a new one, and
+    // the widget would lose the way back to the first and to the team's replies there.
+    if (st.lead) {
+      go({ name: 'person' });
+      if (turn) sendPerson(turn.q.slice(0, 500)).catch((e: unknown) => flash(errorText(e)));
+      return;
+    }
+    // Paused, the form is already the chat: go to it rather than open a fresh copy that drops what was typed.
+    if (st.mode === 'paused' && st.view.name === 'chat') {
+      requestAnimationFrame(() => rootRef.current?.querySelector<HTMLInputElement>('#sutra-n')?.focus({ preventScroll: false }));
+      return;
+    }
+    const last = turn ?? [...st.turns].reverse().find((t) => t.status === 'done');
     go({ name: 'handoff', questionId: turn?.res?.id ?? null, message: last ? last.q.slice(0, 500) : '' });
   };
 
@@ -665,7 +686,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       go({ name: 'person' });
       return;
     }
-    if (asking) {
+    // A reply that said it was not answering offered to leave the question: it still does after a renewal, even with
+    // "Talk to a person" off.
+    const said = turn?.res?.availability;
+    if (asking || said === 'limited' || said === 'paused') {
       leaveQuestion(turn);
       return;
     }
