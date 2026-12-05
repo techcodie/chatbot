@@ -957,7 +957,6 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const status = speaking ? 'Reading aloud…' : unread ? 'New reply from the team' : '';
   // Beside the rail, the header names the open chat; the rail already carries the assistant's name.
   const heading = railShown ? (chats.find((c) => c.id === chatId)?.title ?? turns[0]?.q ?? 'New chat') : name;
-  const welcoming = !!config && view.name === 'chat' && turns.length === 0;
 
   if (failed && !embedded) return null;
   if (!config && !embedded) return null;
@@ -1121,7 +1120,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
 
   const panel = open && (
     <div
-      class={`panel pat-${pattern}${band ? ' band' : ''}${welcoming ? ' welcoming' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}${scrolled ? ' scrolled' : ''}${wide && !embedded ? ' wide' : ''}${resized ? ` rs${resized % 2}` : ''}${pane ? ' has-pane' : ''}`}
+      class={`panel pat-${pattern}${band ? ' band' : ''}${closing ? ' closing' : ''}${left ? ' left' : ''}${scrolled ? ' scrolled' : ''}${wide && !embedded ? ' wide' : ''}${resized ? ` rs${resized % 2}` : ''}${pane ? ' has-pane' : ''}`}
       id="sutra-panel"
       role={embedded ? 'region' : 'dialog'}
       aria-labelledby={railShown ? undefined : 'sutra-title'}

@@ -212,6 +212,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .starter .ic{color:var(--muted)}
 .starter .ic:last-child{transition:transform var(--t1) var(--out),color var(--t1)}
 .starter:hover{border-color:var(--accent-line2);box-shadow:var(--e1)}
+/* the welcome settles in after the panel opens: its rows rise one after another */
+.welcome .qbs,.welcome .starter,.welcome .tops{animation:rise var(--t3) var(--out) backwards;animation-delay:calc(140ms + var(--i,0)*60ms)}
+.welcome .tops{--i:4}
 .starter:hover .ic:last-child{transform:translateX(2px);color:var(--accent-strong)}
 .hero{min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:16px 0 8px}
 .hero .wh{display:flex;flex-direction:column;align-items:center;text-align:center}
