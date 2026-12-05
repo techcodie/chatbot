@@ -59,14 +59,44 @@ function recognitionCtor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-/** Which engine this browser can use: its own recognition, or recording + our server (Whisper). */
-export function voiceEngine(force: 'auto' | 'server' | 'browser', serverAvailable: boolean): 'browser' | 'server' | null {
-  const browser = !!recognitionCtor();
-  const recorder = typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof OfflineAudioContext !== 'undefined';
-  if (force === 'browser') return browser ? 'browser' : null;
-  if (force === 'server') return recorder ? 'server' : null;
-  if (browser) return 'browser';
-  return recorder && serverAvailable ? 'server' : null;
+export interface VoiceCaps {
+  browser: boolean;
+  recorder: boolean;
+}
+
+/**
+ * Which engine to use: the browser's own recognition, or recording + our server (Whisper). Pure, so every
+ * combination is tested. force: the page's data-voice. setting: the owner's "Keep voice on this server".
+ * serverAvailable: config.sttFallback.
+ */
+export function chooseVoiceEngine(
+  force: 'auto' | 'server' | 'browser',
+  setting: 'auto' | 'server',
+  serverAvailable: boolean,
+  caps: VoiceCaps,
+): 'browser' | 'server' | null {
+  if (setting === 'server') {
+    // The owner's promise to visitors wins over the embed code: never the browser's speech service.
+    if (force === 'server') return caps.recorder ? 'server' : null;
+    return caps.recorder && serverAvailable ? 'server' : null;
+  }
+  if (force === 'browser') return caps.browser ? 'browser' : null;
+  if (force === 'server') return caps.recorder ? 'server' : null;
+  if (caps.browser) return 'browser';
+  return caps.recorder && serverAvailable ? 'server' : null;
+}
+
+/** Which engine this browser can use, given the page's choice and the owner's setting. */
+export function voiceEngine(
+  force: 'auto' | 'server' | 'browser',
+  serverAvailable: boolean,
+  setting: 'auto' | 'server' = 'auto',
+): 'browser' | 'server' | null {
+  const caps: VoiceCaps = {
+    browser: !!recognitionCtor(),
+    recorder: typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof OfflineAudioContext !== 'undefined',
+  };
+  return chooseVoiceEngine(force, setting, serverAvailable, caps);
 }
 
 /** Built-in speech recognition (Chrome, Edge, Safari). The browser may send audio to its own service. */

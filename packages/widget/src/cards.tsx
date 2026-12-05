@@ -185,6 +185,8 @@ function CardView(p: {
   active: boolean;
   spoken: [number, number] | null;
   speaking: boolean;
+  /** Read aloud only with voices on the visitor's own device. */
+  localOnly?: boolean;
   saved: boolean;
   onCopy(): void;
   onSpeak(): void;
@@ -220,7 +222,7 @@ function CardView(p: {
         >
           <Icon name={copied ? 'check' : 'copy'} size={16} />
         </button>
-        {canSpeak() && (
+        {canSpeak(p.localOnly) && (
           <button type="button" class="ib" aria-pressed={p.speaking} aria-label={p.speaking ? 'Stop reading aloud' : 'Read aloud'} title={p.speaking ? 'Stop' : 'Read aloud'} onClick={p.onSpeak}>
             <Icon name={p.speaking ? 'stop' : 'speak'} size={16} />
           </button>
@@ -267,10 +269,33 @@ function SummaryView({ s, cards }: { s: Summary; cards: AnswerCard[] }) {
   );
 }
 
-export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn; speaking: Speaking | null; savedIds: Set<string>; contact: boolean; on: TurnActions }) {
+/** localOnly: read aloud only with voices on the visitor's device. handoffLabel: the button on a reply that says the
+ *  assistant is paused or taking messages. personLabel: the button on a "Not in our documents" reply, which also
+ *  leaves a question while the assistant is not answering. */
+export function TurnView({
+  turn,
+  speaking,
+  savedIds,
+  contact,
+  on,
+  localOnly = false,
+  handoffLabel = 'Leave your question',
+  personLabel = 'Talk to a person',
+}: {
+  turn: Turn;
+  speaking: Speaking | null;
+  savedIds: Set<string>;
+  contact: boolean;
+  on: TurnActions;
+  localOnly?: boolean;
+  handoffLabel?: string;
+  personLabel?: string;
+}) {
   const [more, setMore] = useState(false);
   const res = turn.res;
   const cards = res?.cards ?? [];
+  // Paused, or the plan's answers are used up: say so plainly, and always offer to pass the question on.
+  const notAnswering = !!res && (res.availability === 'limited' || res.availability === 'paused') && cards.length === 0;
   const summary = (res as { summary?: Summary } | null)?.summary ?? null;
   // A correction worth offering, not just the same words in another form.
   const dym = res?.didYouMean && !sameWords(res.didYouMean, turn.q) ? res.didYouMean : null;
@@ -313,7 +338,25 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
               <Icon name="follow" size={14} /> Following up on “{res.followUpOf}”
             </p>
           )}
-          {res.confidence === 'none' ? (
+          {notAnswering ? (
+            <div class="none">
+              <span class="spool">
+                <Icon name="spool" size={28} />
+              </span>
+              <h3>Not answering right now</h3>
+              <p>{res.message}</p>
+              <div class="chips">
+                {res.suggestions.slice(0, 3).map((q) => (
+                  <button key={q} type="button" class="chip" onClick={() => on.ask(q, 'suggestion')}>
+                    {q}
+                  </button>
+                ))}
+                <button type="button" class="btn pri" onClick={() => on.handoff(turn)}>
+                  <Icon name="person" size={16} /> {handoffLabel}
+                </button>
+              </div>
+            </div>
+          ) : res.confidence === 'none' ? (
             <div class="none">
               <span class="spool">
                 <Icon name="spool" size={28} />
@@ -328,7 +371,7 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
                 )}
                 {contact && (
                   <button type="button" class="btn pri" onClick={() => on.handoff(turn)}>
-                    <Icon name="person" size={16} /> Talk to a person
+                    <Icon name="person" size={16} /> {personLabel}
                   </button>
                 )}
               </div>
@@ -350,6 +393,7 @@ export function TurnView({ turn, speaking, savedIds, contact, on }: { turn: Turn
                   active={i === 0}
                   spoken={speaking?.turnId === turn.id && speaking.card === i ? speaking.range : null}
                   speaking={speaking?.turnId === turn.id && speaking.card === i}
+                  localOnly={localOnly}
                   saved={savedIds.has(card.id)}
                   onCopy={() => on.copy(card)}
                   onSpeak={() => on.speak(turn, i)}

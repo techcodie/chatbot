@@ -13,6 +13,23 @@ export function errorText(err: unknown): string {
 
 // ------------------------------------------------------------------------------------ welcome
 
+/** Back to the visitor's conversation with the team: the only place to read the owner's replies, so it shows on the
+ *  welcome screen and while the assistant is paused. */
+export function ResumeButton(p: { unread: boolean; onResume(): void }) {
+  return (
+    <button type="button" class="resume" onClick={p.onResume}>
+      <span class="ci">
+        <Icon name="person" size={18} />
+      </span>
+      <span>
+        <b>{p.unread ? 'New reply from the team' : 'Your conversation with the team'}</b>
+        <span>{p.unread ? 'Tap to read it' : 'Continue where you left off'}</span>
+      </span>
+      {p.unread && <span class="badge inline-badge" aria-hidden="true" />}
+    </button>
+  );
+}
+
 export function Welcome(p: {
   config: WidgetConfig;
   chips: string[];
@@ -25,6 +42,10 @@ export function Welcome(p: {
   onCategory(c: CategoryRef | null): void;
   onQuick(b: QuickButton): void;
   onResume(): void;
+  /** Shown while the assistant is taking messages: the chips below are common questions it still answers. */
+  notice?: string | null;
+  /** While taking messages: the notice promises the visitor can leave their question, so this button does it. */
+  onLeaveQuestion?: () => void;
 }) {
   const { config } = p;
   const name = config.appearance.botName || config.name;
@@ -32,17 +53,14 @@ export function Welcome(p: {
     <div class="view welcome">
       <p class="greet">{config.appearance.welcome || `Hello! Ask me anything about ${name}.`}</p>
       <p class="greet-sub">Answers come only from {name}’s own documents, and each one shows where it came from.</p>
-      {p.lead && (
-        <button type="button" class="resume" onClick={p.onResume}>
-          <span class="ci">
-            <Icon name="person" size={18} />
-          </span>
-          <span>
-            <b>{p.unread ? 'New reply from the team' : 'Your conversation with the team'}</b>
-            <span>{p.unread ? 'Tap to read it' : 'Continue where you left off'}</span>
-          </span>
-          {p.unread && <span class="badge inline-badge" aria-hidden="true" />}
-        </button>
+      {p.lead && <ResumeButton unread={p.unread} onResume={p.onResume} />}
+      {p.notice && <p class="greet-sub">{p.notice}</p>}
+      {p.notice && p.onLeaveQuestion && (
+        <div class="chips">
+          <button type="button" class="btn pri" onClick={p.onLeaveQuestion}>
+            <Icon name="person" size={16} /> Leave your question
+          </button>
+        </div>
       )}
       {!p.hasTurns && p.chips.length > 0 && (
         <>
@@ -246,7 +264,18 @@ export interface LeadForm {
   consent: boolean;
 }
 
-export function HandoffView(p: { name: string; prompt: string; message: string; onSubmit(f: LeadForm): Promise<void>; onBack(): void }) {
+/** variant 'question': "Leave your question", while the assistant is paused or taking messages. canGoBack is false
+ *  when paused, because there is no chat to go back to. */
+export function HandoffView(p: {
+  name: string;
+  prompt: string;
+  message: string;
+  onSubmit(f: LeadForm): Promise<void>;
+  onBack(): void;
+  variant?: 'person' | 'question';
+  canGoBack?: boolean;
+}) {
+  const asking = p.variant === 'question';
   const [f, setF] = useState<LeadForm>({ name: '', email: '', phone: '', message: p.message, consent: false });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -262,6 +291,7 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
     if (!f.email.trim() && !f.phone.trim()) return setErr('Leave an email or a phone number so we can reply.');
     if (f.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(f.email.trim())) return setErr('That email address does not look right.');
     if (!f.consent) return setErr('Please tick the box so we may contact you.');
+    if (asking && !f.message.trim()) return setErr('Please write your question.');
     setErr(null);
     setBusy(true);
     try {
@@ -273,10 +303,12 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
   };
   return (
     <form class="view form" onSubmit={submit} noValidate>
-      <button type="button" class="back" onClick={p.onBack}>
-        <Icon name="back" size={16} /> Back
-      </button>
-      <h3 class="intro">Talk to a person</h3>
+      {p.canGoBack !== false && (
+        <button type="button" class="back" onClick={p.onBack}>
+          <Icon name="back" size={16} /> Back
+        </button>
+      )}
+      <h3 class="intro">{asking ? 'Leave your question' : 'Talk to a person'}</h3>
       <p class="greet-sub">{p.prompt || `Leave your details and someone from ${p.name} will reply here, usually within a day.`}</p>
       <label for="sutra-n">Your name</label>
       <input id="sutra-n" ref={first} type="text" autoComplete="name" maxLength={80} value={f.name} onInput={set('name')} required />
@@ -290,8 +322,8 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
           <input id="sutra-p" type="tel" autoComplete="tel" maxLength={30} value={f.phone} onInput={set('phone')} />
         </div>
       </div>
-      <label for="sutra-m">How can we help?</label>
-      <textarea id="sutra-m" maxLength={2000} value={f.message} onInput={set('message')} />
+      <label for="sutra-m">{asking ? 'Your question' : 'How can we help?'}</label>
+      <textarea id="sutra-m" maxLength={asking ? 500 : 2000} value={f.message} onInput={set('message')} required={asking} />
       <label class="consent">
         <input type="checkbox" checked={f.consent} onChange={set('consent')} />
         <span>You may contact me about this question. My details are used only to reply.</span>
@@ -302,7 +334,7 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
         </p>
       )}
       <button type="submit" class="btn pri wide" disabled={busy}>
-        {busy ? 'Sending…' : 'Send to the team'}
+        {busy ? 'Sending…' : asking ? 'Send your question' : 'Send to the team'}
       </button>
     </form>
   );
@@ -442,6 +474,8 @@ export function Menu(p: {
   onHandoff(): void;
   onRestart(): void;
   menuRef: RefObject<HTMLDivElement>;
+  /** "Leave your question" while the assistant is paused or taking messages. */
+  handoffLabel?: string;
 }) {
   useEffect(() => {
     p.menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus({ preventScroll: true });
@@ -474,7 +508,7 @@ export function Menu(p: {
       </button>
       {p.contact && (
         <button type="button" class="mi" role="menuitem" onClick={p.onHandoff}>
-          <Icon name="person" size={17} /> Talk to a person
+          <Icon name="person" size={17} /> {p.handoffLabel ?? 'Talk to a person'}
         </button>
       )}
       <button type="button" class="mi" role="menuitem" disabled={!p.hasTurns} onClick={p.onRestart}>

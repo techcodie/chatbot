@@ -1,6 +1,7 @@
 import { LAUNCHER_STYLES, PATTERNS, type AnswerCard, type Appearance, type AskVia, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Api, ApiError, type LeadMessage, type TranscriptMessage } from './api';
+import { composerShown, currentAvailability, leadForm, micAllowed, noticeText, type WidgetAvailability } from './availability';
 import type { Boot } from './boot';
 import { TurnView } from './cards';
 import { Composer, PersonComposer, type VoiceUi } from './composer';
@@ -13,7 +14,7 @@ import type { Lead, SavedAnswer, Speaking, Turn, TurnActions, View } from './sta
 import { local, session, visitorId } from './store';
 import { FIRST_LOOK, oneOf, readSiteFont, rootStyle, textOf, type Look } from './theme';
 import { answerText, copyOf, copyText, downloadBlob, looksLikeFollowUp, reducedMotion, safeHttpUrl, sourceLine, speechOf, uid } from './util';
-import { DeniedSheet, errorText, HandoffView, Menu, PersonView, SavedView, SourceView, VoiceSheet, Welcome, type LeadForm } from './views';
+import { DeniedSheet, errorText, HandoffView, Menu, PersonView, ResumeButton, SavedView, SourceView, VoiceSheet, Welcome, type LeadForm } from './views';
 import { startBrowserVoice, startServerVoice, voiceEngine, type VoiceErrorKind, type VoiceHandlers, type VoiceSession } from './voice';
 
 /** What window.Sutra calls into. */
@@ -43,6 +44,9 @@ const coarse = () => {
 
 export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const api = useMemo(() => new Api(boot, visitorId()), []);
+  // The latest reply's availability: a plan can run out, or be renewed, while the page is open.
+  const [lastAvailability, setLastAvailability] = useState<WidgetAvailability | undefined>(undefined);
+  api.onAvailability = setLastAvailability;
   const embedded = boot.mode !== 'bubble';
   const turnsKey = boot.mode === 'inline' ? null : `turns:${boot.key}`;
   const leadKey = `lead:${boot.key}`;
@@ -99,7 +103,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
 
   const lang = config?.voice.lang ?? 'en-IN';
   const name = textOf(appearance?.botName) || config?.name || 'Assistant';
-  const engine = config ? voiceEngine(boot.voice, config.sttFallback) : null;
+  const engine = config ? voiceEngine(boot.voice, config.sttFallback, config.voice.engine ?? 'auto') : null;
+  // "Keep voice on this server": read aloud only with voices on the visitor's own device.
+  const localOnly = config?.voice.engine === 'server';
+  const mode = currentAvailability(config?.availability, lastAvailability);
+  const notice = noticeText(mode, (config?.suggestions.length ?? 0) > 0);
+  const asking = leadForm(mode, !!config?.contact.enabled).variant === 'question';
 
   // ------------------------------------------------------------------ helpers
   const announce = (text: string) => setSaid((s) => (s === text ? `${text} ` : text));
@@ -168,6 +177,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       lang,
       (range) => setSpeaking((s) => (s && s.turnId === turn.id && s.card === index ? { ...s, range } : s)),
       () => setSpeaking((s) => (s && s.turnId === turn.id && s.card === index ? null : s)),
+      localOnly,
     );
   };
 
@@ -202,6 +212,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     }
     api.ask({ question: q, categoryId: st.category?.id ?? null, via, previous }).then(
       (res) => {
+        if (res.availability) setLastAvailability(res.availability);
         const done: Turn = { ...turn, status: 'done', res };
         update(turn.id, { status: 'done', res });
         // Reveal the answer under its question (only if this is still the newest question).
@@ -421,6 +432,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       message: f.message.trim() || undefined,
       consent: f.consent,
       questionId,
+      // Filed as an unanswered question too, so the owner sees it in Unanswered as well as the Inbox.
+      question: asking ? f.message.trim().slice(0, 500) : undefined,
     });
     const l: Lead = { token: r.token, leadId: r.leadId, name: f.name.trim() };
     local.set(leadKey, l);
@@ -441,14 +454,37 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     }
   };
 
+  /** "Leave your question": the question itself, so it can be filed as unanswered. */
+  const leaveQuestion = (turn: Turn | null) => {
+    setMenu(false);
+    const last = turn ?? [...S.current.turns].reverse().find((t) => t.status === 'done');
+    setView({ name: 'handoff', questionId: turn?.res?.id ?? null, message: last ? last.q.slice(0, 500) : '' });
+  };
+
   const startHandoff = (turn: Turn | null) => {
     setMenu(false);
+    // From the menu, a visitor already talking to the team goes back to that conversation, even while the assistant
+    // is not answering: the widget is the only place to read the team's replies.
+    if (!turn && S.current.lead) {
+      setView({ name: 'person' });
+      return;
+    }
+    if (asking) {
+      leaveQuestion(turn);
+      return;
+    }
     if (S.current.lead) {
       setView({ name: 'person' });
       return;
     }
     setView({ name: 'handoff', questionId: turn?.res?.id ?? null, message: turn ? `About my question: “${turn.q}”` : '' });
   };
+
+  // Say once, through the live region, that the assistant has stopped answering: when the panel is shown, never to a
+  // page whose chat is closed.
+  useEffect(() => {
+    if (notice && (open || embedded)) announce(notice);
+  }, [notice, open]);
 
   // ------------------------------------------------------------------ voice
   const startVoice = async () => {
@@ -654,7 +690,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const lastAnswered = [...turns].reverse().find((t) => t.status === 'done' && t.res && t.res.confidence !== 'none');
   const followChip = !followOff && lastAnswered && draft && voice.phase === 'idle' && looksLikeFollowUp(draft) ? lastAnswered.q : null;
   const left = appearance?.position === 'left';
-  const contact = !!config?.contact.enabled;
+  const contact = leadForm(mode, !!config?.contact.enabled).show;
   const logo = safeHttpUrl(appearance?.logoUrl);
   const pattern = oneOf(PATTERNS, appearance?.pattern, 'weave');
   const band = appearance?.header === 'band';
@@ -697,6 +733,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           setView({ name: 'chat' });
           focusInput();
         }}
+        variant={asking ? 'question' : 'person'}
+        canGoBack={mode !== 'paused'}
       />
     );
   } else if (view.name === 'person' && lead) {
@@ -727,11 +765,29 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         }
       />
     );
+  } else if (mode === 'paused') {
+    // Paused: no answers, chips or quick buttons; visitors can still leave their question, and get back to a
+    // conversation with the team. The notice is the form's prompt, read right after its heading.
+    content = (
+      <>
+        {lead && <ResumeButton unread={unread} onResume={() => setView({ name: 'person' })} />}
+        <HandoffView
+          name={name}
+          prompt={notice ?? config.contact.prompt}
+          message={[...turns].reverse()[0]?.q.slice(0, 500) ?? ''}
+          onSubmit={(f) => submitLead(f, null)}
+          onBack={() => undefined}
+          variant="question"
+          canGoBack={false}
+        />
+      </>
+    );
   } else {
     content = (
       <>
         <Welcome
           config={config}
+          notice={notice}
           chips={chips}
           recent={recent}
           category={category}
@@ -745,8 +801,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           }}
           onQuick={onQuick}
           onResume={() => setView({ name: 'person' })}
+          {...(asking ? { onLeaveQuestion: () => leaveQuestion(null) } : {})}
         />
-        {turns.length > 0 && <div class="thread">{turns.map((t) => <TurnView key={t.id} turn={t} speaking={speaking} savedIds={savedIds} contact={contact} on={actions} />)}</div>}
+        {turns.length > 0 && <div class="thread">{turns.map((t) => <TurnView key={t.id} turn={t} speaking={speaking} savedIds={savedIds} contact={contact} localOnly={localOnly} handoffLabel="Leave your question" personLabel={asking ? 'Leave your question' : 'Talk to a person'} on={actions} />)}</div>}
       </>
     );
   }
@@ -808,6 +865,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           }}
           onDownload={() => void download()}
           onHandoff={() => startHandoff(null)}
+          handoffLabel={asking ? 'Leave your question' : 'Talk to a person'}
           onRestart={restart}
         />
       )}
@@ -820,7 +878,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       >
         {content}
       </div>
-      {config && view.name !== 'handoff' && (view.name === 'person' && lead ? <PersonComposer onSend={sendPerson} /> : (
+      {config && view.name !== 'handoff' && (view.name === 'person' && lead ? <PersonComposer onSend={sendPerson} /> : composerShown(mode) && (
         <Composer
           api={api}
           value={draft}
@@ -835,7 +893,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           follow={followChip}
           onClearFollow={() => setFollowOff(true)}
           voice={voice}
-          mic={{ available: !!config.voice.enabled && !!engine, title: micTitle }}
+          mic={{ available: !!config.voice.enabled && !!engine && micAllowed(mode), title: micTitle }}
           onMic={onMic}
           inputRef={inputRef}
           levelRef={levelRef}
