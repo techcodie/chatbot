@@ -1,6 +1,6 @@
 import { swatchBackground, type AnswerCard, type CardKind, type ContactData, type TableData } from '@sutra/shared';
 import { useEffect, useState } from 'preact/hooks';
-import { noticeHeading } from './availability';
+import { noticeHeading, saysNotAnswering } from './availability';
 import { Icon } from './icons';
 import { canSpeak } from './speak';
 import type { Speaking, Turn, TurnActions } from './state';
@@ -406,7 +406,7 @@ export function TurnView({
   const res = turn.res;
   const cards = res?.cards ?? [];
   // Paused, or the plan's answers are used up: say so plainly, and always offer to pass the question on.
-  const notAnswering = !!res && (res.availability === 'limited' || res.availability === 'paused') && cards.length === 0;
+  const notAnswering = saysNotAnswering(res);
   const summary = (res as { summary?: Summary } | null)?.summary ?? null;
   // A correction worth offering, not just the same words in another form.
   const dym = res?.didYouMean && !sameWords(res.didYouMean, turn.q) ? res.didYouMean : null;

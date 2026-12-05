@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText } from '../src/availability';
+import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText, quickLinksFor, saysNotAnswering } from '../src/availability';
 
 describe('widget availability', () => {
   it('lets the latest reply win over the config, and treats nothing as open', () => {
@@ -41,5 +41,27 @@ describe('widget availability', () => {
     expect(noticeHeading('paused', false)).toBe('Paused for now');
     expect(noticeHeading('limited', true)).toBe('Answering common questions only');
     expect(noticeHeading('limited', false)).toBe('Taking messages for now');
+  });
+
+  it('knows a reply that says it is not answering, so the thread notice is not repeated under it', () => {
+    expect(saysNotAnswering({ availability: 'limited', cards: [] })).toBe(true);
+    expect(saysNotAnswering({ availability: 'paused', cards: [] })).toBe(true);
+    // An FAQ still answered while taking messages, a normal answer, a reply from a server without plans, no reply yet.
+    expect(saysNotAnswering({ availability: 'limited', cards: [{}] })).toBe(false);
+    expect(saysNotAnswering({ availability: 'open', cards: [] })).toBe(false);
+    expect(saysNotAnswering({ cards: [] })).toBe(false);
+    expect(saysNotAnswering(null)).toBe(false);
+  });
+
+  it('offers no button that asks while paused, and no second way to the same form', () => {
+    const buttons = [
+      { id: 'a', action: 'answer' },
+      { id: 'l', action: 'link' },
+      { id: 'h', action: 'handoff' },
+    ];
+    expect(quickLinksFor('paused', buttons, true).map((b) => b.id)).toEqual(['l']);
+    expect(quickLinksFor('limited', buttons, true).map((b) => b.id)).toEqual(['a', 'l']);
+    expect(quickLinksFor('open', buttons, true).map((b) => b.id)).toEqual(['a', 'l']);
+    expect(quickLinksFor('open', buttons, false).map((b) => b.id)).toEqual(['a', 'l', 'h']);
   });
 });

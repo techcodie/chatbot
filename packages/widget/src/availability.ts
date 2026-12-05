@@ -42,3 +42,15 @@ export function noticeHeading(a: WidgetAvailability, hasFaqs: boolean): string {
   if (a === 'paused') return 'Paused for now';
   return hasFaqs ? 'Answering common questions only' : 'Taking messages for now';
 }
+
+/** A reply that said it is not answering: taking messages or paused, with no answer card. It carries the notice and
+ *  its own way to leave the question, so the thread does not repeat them. */
+export function saysNotAnswering(res: { availability?: WidgetAvailability | undefined; cards: readonly unknown[] } | null | undefined): boolean {
+  return !!res && (res.availability === 'limited' || res.availability === 'paused') && res.cards.length === 0;
+}
+
+/** The owner's quick links beside the chat. With a way to a person in sight, a link to the same form would only repeat
+ *  it; paused, only links to the shop's own pages stay, because a button that asks would ask out of sight. */
+export function quickLinksFor<T extends { action: string }>(a: WidgetAvailability, buttons: readonly T[], contact: boolean): T[] {
+  return buttons.filter((b) => !(contact && b.action === 'handoff') && (a !== 'paused' || b.action === 'link'));
+}

@@ -1,7 +1,7 @@
 import { LAUNCHER_STYLES, PATTERNS, STORAGE_NS, type AnswerCard, type Appearance, type AskVia, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Api, ApiError, type LeadMessage, type TranscriptMessage } from './api';
-import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText, type WidgetAvailability } from './availability';
+import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText, quickLinksFor, saysNotAnswering, type WidgetAvailability } from './availability';
 import type { Boot } from './boot';
 import { TurnView } from './cards';
 import { dropChat, forgetAsked, keepChat, readChats, readTurns, type Chat } from './chats';
@@ -299,9 +299,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
         // Reveal the answer under its question (only if this is still the newest question).
         if (S.current.turns[S.current.turns.length - 1]?.id === turn.id || S.current.turns.length === 0) scrollTo.current = turn.id;
         // Taking messages or paused, the reply says why it is not answering: read that, not "not in our documents".
-        const notAnswering = (res.availability === 'limited' || res.availability === 'paused') && res.cards.length === 0;
         announce(
-          notAnswering
+          saysNotAnswering(res)
             ? res.message || noticeText(res.availability ?? 'limited', false) || ''
             : res.confidence === 'none'
               ? 'That is not in our documents.'
@@ -1033,7 +1032,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       : 'Ask by voice. Your speech is turned into text on our server and not kept.';
 
   // A reply that already said it is not answering carries the notice and its button: the thread does not repeat it.
-  const toldInThread = turns.some((t) => !!t.res && (t.res.availability === 'limited' || t.res.availability === 'paused') && t.res.cards.length === 0);
+  const toldInThread = turns.some((t) => saysNotAnswering(t.res));
   const threadNotice = notice && !toldInThread && turns[turns.length - 1]?.status !== 'loading' ? notice : null;
   const noticeHead = noticeHeading(mode, (config?.suggestions.length ?? 0) > 0);
 
@@ -1184,9 +1183,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     );
   }
 
-  // The owner's quick links beside "Talk to a person": a link to the same form would only repeat it. Paused, only links
-  // to the shop's own pages stay: a button that asks would ask out of sight, behind the form.
-  const links = config ? config.quickButtons.filter((b) => !(contact && b.action === 'handoff') && (mode !== 'paused' || b.action === 'link')) : [];
+  const links = config ? quickLinksFor(mode, config.quickButtons, contact) : [];
   const railProps = config && {
     name,
     logo,
