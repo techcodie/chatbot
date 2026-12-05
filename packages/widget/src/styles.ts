@@ -256,7 +256,7 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .resume .badge{top:10px;right:10px}
 .resume b{display:block;font-size:var(--fs-ui)}
 .resume span{color:var(--muted);font-size:var(--fs-sm)}
-.notice{margin:14px 0 4px}.notice .none{box-shadow:var(--e1)}.form .notice{margin:0 0 18px}
+.notice{margin:14px 0 4px}.form .notice{margin:0 0 18px}.resume+.form{margin-top:16px}
 
 /* conversation */
 .thread{margin-top:24px}
@@ -348,9 +348,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .more .chip .ic{color:var(--muted)}
 /* not found and failed: calm replies, with a next step */
 .none{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);padding:14px 16px 16px}
-.none .nh{display:flex;align-items:flex-start;gap:8px;font:600 calc(16px*var(--s,1))/1.35 var(--serif);margin:0 0 6px;color:var(--text)}
+.none .nh{display:flex;align-items:flex-start;gap:8px;font:600 calc(16px*var(--s,1))/1.35 var(--serif);margin:0 0 6px;color:var(--text);text-wrap:balance}
 .nh .ic{color:var(--accent-strong);margin-top:1px}
-.none p{margin:0 0 12px;color:var(--muted);font-size:var(--fs-ui)}
+.none p{margin:0 0 12px;color:var(--muted);font-size:var(--fs-ui)}.none>p:last-child{margin-bottom:0}
 .none .row{display:flex;flex-wrap:wrap;gap:8px}
 .none[role=alert] .nh{font:500 var(--fs-body)/1.5 var(--sans);margin-bottom:12px}
 .none[role=alert] .nh .ic{color:var(--danger)}
@@ -504,7 +504,8 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .form .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:480px){.form .two{grid-template-columns:1fr}}
 .form .hint{margin:6px 0 0;font-size:var(--fs-cap);color:var(--muted)}
-.form .go{position:sticky;bottom:0;padding:12px 0 2px;background:linear-gradient(to bottom,transparent,var(--bg) 12px);box-shadow:0 30px 0 var(--bg)}
+.form .go{padding:12px 0 2px}
+.form:has(input:not([type=checkbox]):focus,textarea:focus) .go{position:sticky;bottom:0;padding-top:24px;background:linear-gradient(to bottom,transparent,var(--bg) 24px);box-shadow:0 30px 0 var(--bg)}
 .consent,.form .consent{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-sm);font-weight:450;color:var(--muted);margin:14px 0;line-height:1.5}
 .consent input{width:18px;height:18px;accent-color:var(--accent);margin:1px 0 0;flex:none}
 .ferr{color:var(--danger);font-size:var(--fs-sm);margin:0 0 10px}
