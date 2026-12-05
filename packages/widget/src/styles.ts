@@ -538,10 +538,12 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .off .ic{color:var(--accent-strong)}
 .note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:calc(var(--r-card) - 2px);background:var(--surface);border:1px solid var(--line);color:var(--muted);font-size:var(--fs-sm);line-height:1.5;margin:0 0 14px}
 .saved{list-style:none;margin:0;padding:0}
-.saved li{background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--r-card) - 1px);padding:12px 14px;margin:0 0 10px}
+.saved>li{background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--r-card) - 1px);padding:12px 14px;margin:0 0 10px}
 .saved .sq{font-size:calc(12px*var(--s,1));color:var(--muted);margin:0 0 4px}
 .saved .st{margin:0;font-size:calc(13.5px*var(--s,1));line-height:1.55;white-space:pre-line}
-.saved .sb{white-space:normal}
+.saved .sb{white-space:normal;--fs-body:calc(13.5px*var(--s,1))}
+.saved .sb .contact{gap:6px}
+.saved .sb .ci{width:26px;height:26px}
 .saved .sb>:first-child{margin-top:0}
 .saved .sb>:last-child{margin-bottom:0}
 .saved .ss{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--fs-cap);color:var(--muted);margin:8px 0 0}
