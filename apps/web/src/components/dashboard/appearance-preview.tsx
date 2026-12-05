@@ -258,14 +258,14 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
           </div>
         </Scaled>
       ) : (
-        <Scaled width={410} height={844}>
+        <Scaled width={410} height={780}>
           <div className="relative h-full w-full overflow-hidden rounded-[44px] border-[10px] border-[#1b1420] bg-[#1b1420] shadow-[var(--shadow-soft)]">
             <span aria-hidden="true" className="absolute left-1/2 top-2 z-10 h-6 w-28 -translate-x-1/2 rounded-full bg-[#1b1420]" />
             <div className="relative flex h-full flex-col overflow-hidden rounded-[34px] bg-white">
               <div className="flex h-[52px] shrink-0 items-end justify-center border-b border-black/10 bg-[#ece6dc] pb-1.5" aria-hidden="true">
                 <span className="h-5 max-w-[220px] truncate rounded-md bg-white/70 px-3 text-center text-[11px] leading-5 text-[#6b6070]">{address}</span>
               </div>
-              <LiveFrame key="phone" doc={doc} look={look} width={390} height={772} />
+              <LiveFrame key="phone" doc={doc} look={look} width={390} height={708} />
             </div>
           </div>
         </Scaled>
