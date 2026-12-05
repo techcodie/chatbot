@@ -109,6 +109,8 @@ const SOURCE = {
 export interface FrameOptions {
   config: WidgetConfig;
   view: PreviewView;
+  /** 'page': the full-page chat of the hosted chat page (/b/<slug>), which is always open; else the bubble on a website. */
+  mode?: 'bubble' | 'page';
   /** The page behind the chat: the website's own colours when known, else a neutral page. */
   site: { bg: string; ink: string; accent: string; logo?: string | null } | null;
   now: number;
@@ -166,7 +168,9 @@ export function frameDocument(o: FrameOptions): string {
   // The website's logo where its own would sit, so the page behind the chat looks like the owner's.
   const logo = o.site?.logo && /^https:\/\/[^\s"'<>]+$/.test(o.site.logo) ? o.site.logo.replace(/&/g, '&amp;') : null;
   const brand = logo ? `<img class="logo" src="${logo}" alt=""><span class="b" style="width:120px;height:16px"></span>` : '<span class="b" style="width:96px;height:20px"></span>';
-  const open = o.view === 'closed' ? '' : ' data-open="1"';
+  const page = o.mode === 'page';
+  // The chat page draws the whole page itself, with the Made with Sutra credit, as /b/<slug> does.
+  const attrs = page ? ' data-mode="page" data-credit="1"' : o.view === 'closed' ? '' : ' data-open="1"';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 html,body{margin:0;height:100%}
@@ -186,11 +190,11 @@ body{background:${bg};font:16px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe
 <script id="sutra-preview-data" type="application/json">${scriptJson(data)}</script>
 <script>${BOOT}</script>
 </head><body>
-<div class="site" aria-hidden="true">
+<div class="site" aria-hidden="true"${page ? ' hidden' : ''}>
 <div class="row"><span class="brand">${brand}</span><span class="nav"><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span><span class="b" style="width:48px;height:12px"></span></span></div>
 <div class="hero"><div class="col"><span class="b" style="width:80%;height:24px"></span><span class="b" style="width:60%;height:24px"></span><span class="b" style="width:100%;height:12px;margin-top:8px"></span><span class="b" style="width:92%;height:12px"></span><span class="b" style="width:66%;height:12px"></span><span class="btn"></span></div><span class="b" style="height:160px"></span></div>
 <div class="tiles">${'<div class="tile"><span class="b" style="height:80px"></span><span class="b" style="width:75%;height:10px"></span><span class="b" style="width:50%;height:10px"></span></div>'.repeat(4)}</div>
 </div>
-<script src="/widget.js" data-bot="${PREVIEW_KEY}"${open}></script>
+<script src="/widget.js" data-bot="${PREVIEW_KEY}"${attrs}></script>
 </body></html>`;
 }

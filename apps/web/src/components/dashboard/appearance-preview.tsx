@@ -1,6 +1,6 @@
 'use client';
 import { patternLayers, themeTokens, type Appearance, type CategoryRef, type Pattern, type QuickButton } from '@sutra/shared';
-import { Monitor, Smartphone } from 'lucide-react';
+import { Monitor, PanelsTopLeft, Smartphone } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Segmented } from '@/components/ui/overlay';
 import { frameDocument, previewConfig, type PreviewView } from '@/lib/widget-preview';
@@ -78,9 +78,13 @@ function useView(a: Appearance, quickButtons: QuickButton[], suggestions: string
 }
 
 /** The lines under the preview: what it shows, and what it cannot show. */
-function captions(a: Appearance, view: PreviewView): string[] {
+function captions(a: Appearance, view: PreviewView, page: boolean): string[] {
   const lines = [
-    view === 'welcome'
+    page
+      ? view === 'answer'
+        ? 'Your chat page, for the link in your bio or the QR code at the counter, after a question and a follow-up. The answers are examples.'
+        : 'Your chat page, for the link in your bio or the QR code at the counter. Visitors’ chats are kept beside it, on their own device.'
+      : view === 'welcome'
       ? 'The real chat, as visitors see it when they open it. On phones it fills the screen.'
       : view === 'answer'
         ? 'The real chat after a question and a follow-up. The answers are examples; real answers come from your documents. Tap the source to see it open.'
@@ -195,11 +199,18 @@ export interface PreviewProps {
   voice: boolean;
   /** The bot's website, shown in the stand-in address bar. */
   domain: string | null;
+  /** The chat page's slug, for its address in the chat page view. */
+  slug: string;
 }
 
-export function AppearancePreview({ appearance, quickButtons, suggestions, categories, contact, voice, domain }: PreviewProps) {
-  const [device, setDevice] = useState<'desktop' | 'phone'>('desktop');
-  const [view, setView] = useView(appearance, quickButtons, suggestions);
+export function AppearancePreview({ appearance, quickButtons, suggestions, categories, contact, voice, domain, slug }: PreviewProps) {
+  const [device, setDevice] = useState<'desktop' | 'phone' | 'page'>('desktop');
+  const [chosen, setView] = useView(appearance, quickButtons, suggestions);
+  // The chat page is always open: there it has no closed view, and the welcome stands in for it.
+  const page = device === 'page';
+  const view: PreviewView = page && chosen === 'closed' ? 'welcome' : chosen;
+  const [host, setHost] = useState('');
+  useEffect(() => setHost(window.location.host), []);
   // On a phone the phone preview is the readable one.
   useEffect(() => {
     if (window.matchMedia('(max-width: 640px)').matches) setDevice('phone');
@@ -220,10 +231,10 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
   const site = a.palette ? { bg: a.palette.bg, ink: a.palette.text, accent: a.accent, logo: a.logoUrl?.trim() || null } : null;
   const siteKey = site ? `${site.bg}${site.ink}${site.accent}${site.logo ?? ''}` : '';
   const doc = useMemo(
-    () => frameDocument({ config: previewConfig({ appearance: a, quickButtons, suggestions, categories, contact, voice }), view, site, now: Date.now() }),
+    () => frameDocument({ config: previewConfig({ appearance: a, quickButtons, suggestions, categories, contact, voice }), view, mode: page ? 'page' : 'bubble', site, now: Date.now() }),
     // Built from the settled offer; the look reaches the frame live.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, settled, siteKey],
+    [view, page, settled, siteKey],
   );
   const look = useMemo(() => liveLook(a), [a]);
   const address = domain?.replace(/^\*\./, '') || 'your-website.in';
@@ -233,7 +244,7 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-muted">Live preview</p>
         <div className="flex flex-wrap items-center gap-2">
-          <Segmented label="What the preview shows" value={view} onChange={setView} options={VIEWS} />
+          <Segmented label="What the preview shows" value={view} onChange={setView} options={page ? VIEWS.filter((v) => v.id !== 'closed') : VIEWS} />
           <Segmented
             label="Preview device"
             value={device}
@@ -241,11 +252,24 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
             options={[
               { id: 'desktop', label: 'Desktop', icon: <Monitor size={13} aria-hidden="true" /> },
               { id: 'phone', label: 'Phone', icon: <Smartphone size={13} aria-hidden="true" /> },
+              { id: 'page', label: 'Chat page', icon: <PanelsTopLeft size={13} aria-hidden="true" /> },
             ]}
           />
         </div>
       </div>
-      {device === 'desktop' ? (
+      {page ? (
+        <Scaled width={1280} height={800}>
+          <div className="h-full w-full overflow-hidden rounded-2xl border border-line-strong bg-white shadow-[var(--shadow-soft)]">
+            <div className="flex h-9 items-center gap-2 border-b border-black/10 bg-[#ece6dc] px-3" aria-hidden="true">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#e5484d]/70" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[#f5a524]/70" />
+              <span className="h-2.5 w-2.5 rounded-full bg-[#30a46c]/70" />
+              <span className="ml-3 h-5 flex-1 truncate rounded-md bg-white/70 px-2 text-[11px] leading-5 text-[#6b6070]">{`${host}/b/${slug}`}</span>
+            </div>
+            <LiveFrame key="page" doc={doc} look={look} width={1278} height={762} />
+          </div>
+        </Scaled>
+      ) : device === 'desktop' ? (
         <Scaled width={860} height={770}>
           <div className="h-full w-full overflow-hidden rounded-2xl border border-line-strong bg-white shadow-[var(--shadow-soft)]">
             <div className="flex h-9 items-center gap-2 border-b border-black/10 bg-[#ece6dc] px-3" aria-hidden="true">
@@ -270,7 +294,7 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
           </div>
         </Scaled>
       )}
-      <p className="mt-3 text-xs text-faint">{captions(appearance, view).join(' ')}</p>
+      <p className="mt-3 text-xs text-faint">{captions(appearance, view, page).join(' ')}</p>
     </div>
   );
 }

@@ -369,6 +369,7 @@ export default function AppearancePage() {
               contact={bot.settings.contact?.enabled ?? true}
               voice={bot.settings.voice?.enabled ?? true}
               domain={bot.allowedDomains[0] ?? null}
+              slug={bot.slug}
             />
           </Card>
         </div>

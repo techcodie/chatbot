@@ -31,6 +31,13 @@ describe('the Appearance preview frame', () => {
     expect(doc('closed')).not.toContain('data-open');
   });
 
+  it('draws the chat page as /b/<slug> does: the whole page, with the credit, and no stand-in website', () => {
+    const doc = frameDocument({ config: previewConfig(input), view: 'answer', mode: 'page', site: null, now: 0 });
+    expect(doc).toContain(`data-bot="${PREVIEW_KEY}" data-mode="page" data-credit="1"`);
+    expect(doc).toContain('<div class="site" aria-hidden="true" hidden>');
+    expect(doc).not.toContain('data-open');
+  });
+
   it('seeds the example conversation in the shape the widget keeps, for the answer view only', () => {
     const answer = frameData(frameDocument({ config: previewConfig(input), view: 'answer', site: null, now: 1_000_000 }));
     const stored = JSON.parse(answer.session[`sutra:turns:${PREVIEW_KEY}`] ?? '[]');
