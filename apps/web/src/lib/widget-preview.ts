@@ -168,8 +168,8 @@ const LOAD = `if(window.__sutraLoad)window.__sutraLoad();else{var n=document.cre
 /**
  * The widget's script attributes. The chat page draws the whole page itself, with the Made with Sutra credit, as
  * /b/<slug> does. data-preview turns on the widget's own preview guards (no feedback calls, calls marked as the
- * preview) on top of the frame's; the closed view goes without it, because the widget keeps the greeting bubble
- * off in preview mode and the closed view is where the owner sees that bubble.
+ * preview) on top of the frame's; the closed view goes without it, so it shows the greeting bubble exactly as
+ * visitors see it, timings and the phone's step-aside included.
  */
 export function widgetAttributes(o: Pick<FrameOptions, 'mode' | 'view'>): Record<string, string> {
   const a: Record<string, string> = { 'data-bot': PREVIEW_KEY };
