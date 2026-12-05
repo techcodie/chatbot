@@ -518,7 +518,7 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 @media (max-width:480px){.form .two{grid-template-columns:1fr}}
 .form .hint{margin:6px 0 0;font-size:var(--fs-cap);color:var(--muted)}
 .form .go{padding:12px 0 2px}
-.form:has(input:not([type=checkbox]):focus,textarea:focus) .go{position:sticky;bottom:0;padding-top:18px;background:linear-gradient(transparent,var(--bg) 35%)}
+.form:has(input:not([type=checkbox]):focus,textarea:focus) .go{position:sticky;bottom:0;padding-top:18px;background:linear-gradient(transparent,var(--bg) 35%);box-shadow:0 30px 0 var(--bg)}
 .consent,.form .consent{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-sm);font-weight:450;color:var(--muted);margin:14px 0;line-height:1.5}
 .consent input{-webkit-appearance:none;appearance:none;width:20px;height:20px;margin:0;flex:none;display:grid;place-items:center;border:1.5px solid var(--muted);border-radius:6px;background:var(--surface);cursor:pointer;transition:background-color var(--t1),border-color var(--t1)}
 .consent input:checked{background:var(--accent);border-color:var(--accent)}
