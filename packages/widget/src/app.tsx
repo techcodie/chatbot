@@ -39,6 +39,15 @@ const VOICE_ERR: Record<VoiceErrorKind, string> = {
 const OFFLINE = 'You are offline. I will ask again as soon as you reconnect.';
 /** The line under the header while the connection is gone, also read out when it goes. */
 const OFFLINE_NOTE = 'You are offline. I will be ready when you reconnect.';
+/** Shown while the chat is drawn from the copy kept on this device because the shop's settings could not be fetched. */
+const STALE_NOTE = 'I cannot reach the shop right now. I will keep trying.';
+
+/** A config kept from an earlier visit, if it still has every part this version draws from. */
+function keptConfig(v: unknown): WidgetConfig | null {
+  const c = v as Partial<WidgetConfig> | null;
+  const ok = !!c && typeof c === 'object' && typeof c.name === 'string' && !!c.appearance && typeof c.appearance === 'object';
+  return ok && Array.isArray(c.categories) && Array.isArray(c.suggestions) && Array.isArray(c.quickButtons) && Array.isArray(c.faqHints) && !!c.voice && !!c.contact ? (c as WidgetConfig) : null;
+}
 
 /** Holds a reply until the waiting row has shown for 350 ms, so a cached answer does not flash the needle for one frame. */
 function afterWait(since: number, fn: () => void): void {
@@ -70,9 +79,13 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const leadKey = `lead:${boot.key}`;
   // Set once the chat has been opened or the greeting bubble dismissed: the bubble then stays away for this tab session.
   const nudgeKey = `nudge-off:${boot.key}`;
+  // The last config this browser received, kept on this device only, so a failed request still draws the chat.
+  const cfgKey = `cfg:${boot.key}`;
 
   const [config, setConfig] = useState<WidgetConfig | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  // True while the chat is drawn from the kept copy because the latest config request failed.
+  const [stale, setStale] = useState(false);
   const [reload, setReload] = useState(0);
   const [appearance, setAppearance] = useState<Appearance | null>(null);
   const [open, setOpen] = useState(() => embedded || boot.open || session.get(`open:${boot.key}`, false));
@@ -136,8 +149,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const nudgeOff = useRef(false);
 
   // Callbacks created earlier (voice, timers, window.Sutra) read the latest state through this.
-  const S = useRef({ turns, category, followOff, config, open, view, lead });
-  S.current = { turns, category, followOff, config, open, view, lead };
+  const S = useRef({ turns, category, followOff, config, open, view, lead, stale, failed });
+  S.current = { turns, category, followOff, config, open, view, lead, stale, failed };
 
   const lang = config?.voice.lang ?? 'en-IN';
   const name = textOf(appearance?.botName) || config?.name || 'Assistant';
@@ -213,14 +226,36 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       (c) => {
         setConfig(c);
         setAppearance(c.appearance);
+        setFailed(null);
+        setStale(false);
+        if (!boot.preview) local.set(cfgKey, c);
       },
       (e: unknown) => {
         const m = errorText(e);
-        setFailed(m);
         console.warn(`[Sutra] ${m}`);
+        // Draw from the copy kept on this device, with the offline line, and try again later.
+        const kept = S.current.config ?? (boot.preview ? null : keptConfig(local.get<unknown>(cfgKey, null)));
+        if (!kept) return setFailed(m);
+        if (!S.current.config) {
+          setConfig(kept);
+          setAppearance(kept.appearance);
+        }
+        setStale(true);
       },
     );
   }, [reload]);
+
+  // While the config is missing or a kept copy, ask again when the connection comes back and when the chat opens.
+  const retryConfig = () => {
+    if (S.current.stale || S.current.failed) setReload((n) => n + 1);
+  };
+  useEffect(() => {
+    window.addEventListener('online', retryConfig);
+    return () => window.removeEventListener('online', retryConfig);
+  }, []);
+  useEffect(() => {
+    if (open) retryConfig();
+  }, [open]);
 
   // Follow mode (data-theme="follow", or the owner's setting on the owner's own website): wear the host page's colours,
   // and keep up as it changes theme. A layout effect, so the saved look never flashes before the page's.
@@ -958,7 +993,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   // Beside the rail, the header names the open chat; the rail already carries the assistant's name.
   const heading = railShown ? (chats.find((c) => c.id === chatId)?.title ?? turns[0]?.q ?? 'New chat') : name;
 
-  if (failed && !embedded) return null;
+  // Bubble mode draws nothing until there is a config: a fresh one, or the copy kept from an earlier visit.
   if (!config && !embedded) return null;
 
   const micTitle =
@@ -1180,10 +1215,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             </button>
           )}
         </div>
-        {offline && (
+        {(offline || stale) && (
           <p class="off">
             <Icon name="info" size={15} />
-            {OFFLINE_NOTE}
+            {offline ? OFFLINE_NOTE : STALE_NOTE}
           </p>
         )}
         {menu && config && (
