@@ -1077,11 +1077,11 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     nudgeOff.current = false;
     setNudge(!!nudgeText && !S.current.open);
   }, [nudgeText]);
-  // The newest reply already offers a person (not found, failed, a thumb down, the shop's contact card):
-  // the chip over the box would only say it twice.
+  // The newest reply already offers a person (not found, a thumb down, the shop's contact card): the chip over the
+  // box would only say it twice. A failed reply offers only Try again, so the chip stays.
   const lastTurn = turns[turns.length - 1];
   const lastOffersPerson =
-    !!lastTurn && (lastTurn.status === 'error' || (lastTurn.status === 'done' && (lastTurn.res?.confidence === 'none' || lastTurn.fb === -1 || lastTurn.res?.cards[0]?.kind === 'contact')));
+    !!lastTurn && lastTurn.status === 'done' && (lastTurn.res?.confidence === 'none' || lastTurn.fb === -1 || lastTurn.res?.cards[0]?.kind === 'contact');
   // The rail sits beside the conversation in the full-page chat, unless the window is narrow (then it is a drawer).
   const railShown = page && !narrow;
   const onScale = (d: number) => {
