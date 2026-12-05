@@ -190,8 +190,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     const body = bodyRef.current;
     const el = body?.querySelector<HTMLElement>(selector);
     if (!body || !el) return;
-    // The box's fade overlaps the conversation's foot by 24px; keep a little air above it too.
-    const below = el.getBoundingClientRect().bottom - body.getBoundingClientRect().bottom + 44;
+    // Measure what lies over the conversation's foot (the box's fade, however tall the rows above the box have grown),
+    // and keep a little air above it too.
+    const foot = body.getBoundingClientRect().bottom;
+    const box = body.parentElement?.querySelector<HTMLElement>('.composer');
+    const cover = box ? Math.max(0, foot - box.getBoundingClientRect().top) : 0;
+    const below = el.getBoundingClientRect().bottom - foot + cover + 20;
     if (below > 0) body.scrollTo({ top: body.scrollTop + below, behavior: reducedMotion() ? 'auto' : 'smooth' });
   };
 
@@ -322,7 +326,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       }),
       (e: unknown) =>
         afterWait(since, () => {
-          if (S.current.turns.some((t) => t.id === turn.id)) update(turn.id, { status: 'error', error: navigator.onLine === false ? OFFLINE : errorText(e) });
+          if (!S.current.turns.some((t) => t.id === turn.id)) return;
+          update(turn.id, { status: 'error', error: navigator.onLine === false ? OFFLINE : errorText(e) });
+          // The failed reply is taller than the waiting row: bring it, with its Try again, into view as an answer would be.
+          if (S.current.turns[S.current.turns.length - 1]?.id === turn.id) scrollTo.current = turn.id;
         }),
     );
   };

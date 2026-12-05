@@ -194,14 +194,14 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .band .hd :focus-visible{outline-color:var(--accent-text)}
 .band .hd .avatar{background:var(--bg);color:var(--accent-strong)}
 /* the conversation fades out before it reaches the band's pinked edge */
-.band .body{-webkit-mask-image:linear-gradient(transparent,#000 16px);mask-image:linear-gradient(transparent,#000 16px)}
+.band .body{-webkit-mask-image:linear-gradient(transparent 0 10px,#000 34px);mask-image:linear-gradient(transparent 0 10px,#000 34px);scroll-padding-top:36px}
 /* on the larger window and the full page a texture covers far more: half as strong there */
 .panel.wide,.page .panel{--ink:color-mix(in srgb,var(--weave) 50%,transparent)}
 /* following the page: no stitch rings, which are this widget's own fabric rather than the site's */
 .follow .launcher::after,.follow .avatar::after,.follow .by .av::after{display:none}
 
 /* body */
-.body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 18px 30px;scroll-behavior:smooth;position:relative}
+.body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 18px 30px;scroll-behavior:smooth;position:relative;scroll-padding:12px 0 30px}
 .body::-webkit-scrollbar{width:9px}
 .body::-webkit-scrollbar-thumb{background:var(--line);border-radius:9px;border:3px solid transparent;background-clip:padding-box}
 .view{animation:fade var(--t3) var(--out) both}
