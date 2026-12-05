@@ -669,8 +669,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       if (turn) sendPerson(turn.q.slice(0, 500)).catch((e: unknown) => flash(errorText(e)));
       return;
     }
-    // Paused, the form is already the chat: go to it rather than open a fresh copy that drops what was typed.
-    if (st.mode === 'paused' && st.view.name === 'chat') {
+    // Paused, the form is the chat: go to it, rather than open a bare copy, or a fresh one that drops what was typed.
+    if (st.mode === 'paused') {
+      if (st.view.name !== 'chat') go({ name: 'chat' });
       requestAnimationFrame(() => rootRef.current?.querySelector<HTMLInputElement>('#sutra-n')?.focus({ preventScroll: false }));
       return;
     }
