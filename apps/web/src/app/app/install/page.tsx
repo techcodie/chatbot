@@ -1,6 +1,6 @@
 'use client';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Download, ExternalLink, Globe, Plus, Send, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, Globe, Plus, Printer, Send, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { CopySnippet } from '@/components/copy-snippet';
 import { PageHeader } from '@/components/dashboard/shell';
@@ -12,6 +12,8 @@ import { Tabs } from '@/components/ui/overlay';
 import { useToast } from '@/components/ui/toast';
 import { api, patch, post } from '@/lib/api';
 import { keys, useBot } from '@/lib/bot-context';
+import { withStyleDefaults } from '@/lib/appearance';
+import { drawCounterCard } from '@/lib/counter-card';
 import type { Bot } from '@/lib/types';
 
 interface InstallInfo {
@@ -172,6 +174,28 @@ export default function InstallPage() {
   const [devEmail, setDevEmail] = useState('');
   const [devPlatform, setDevPlatform] = useState<Platform>('html');
   const [sending, setSending] = useState(false);
+  // The counter card, once drawn: shown beside the QR and downloaded.
+  const [card, setCard] = useState<string | null>(null);
+  const [carding, setCarding] = useState(false);
+  useEffect(() => () => (card ? URL.revokeObjectURL(card) : undefined), [card]);
+  const makeCard = async () => {
+    if (!info.data) return;
+    setCarding(true);
+    try {
+      const blob = await drawCounterCard({ appearance: withStyleDefaults(bot.settings.appearance), qrUrl: `/api/bots/${bot.id}/qr.svg`, shareUrl: info.data.shareUrl });
+      const url = URL.createObjectURL(blob);
+      setCard(url);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${bot.slug}-counter-card.png`;
+      a.click();
+      toast.success('Counter card ready', 'An A6 card at print quality. Print it at the counter, or send it to a print shop.');
+    } catch (err) {
+      toast.error('Could not make the card', (err as Error).message);
+    } finally {
+      setCarding(false);
+    }
+  };
 
   return (
     <div className="animate-rise">
@@ -280,6 +304,14 @@ export default function InstallPage() {
                 <LinkButton href={`/api/bots/${bot.id}/qr.svg`} download={`${bot.slug}-qr.svg`} variant="quiet" size="sm">
                   SVG for print
                 </LinkButton>
+              </div>
+              <div className="mt-5 w-full border-t border-line pt-4">
+                <Button variant="secondary" size="sm" loading={carding} disabled={!info.data} icon={<Printer size={14} aria-hidden="true" />} onClick={() => void makeCard()}>
+                  Print a counter card
+                </Button>
+                <p className="mt-2 text-xs text-muted">An A6 card with your assistant’s name and colours, the QR code and the page address, so customers know what scanning does.</p>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {card && <img src={card} alt="The counter card" className="mx-auto mt-3 w-40 rounded-md border border-line shadow-sm" />}
               </div>
             </Card>
           </div>
