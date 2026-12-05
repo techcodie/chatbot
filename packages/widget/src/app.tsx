@@ -185,9 +185,13 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       if (!coarse()) inputRef.current?.focus({ preventScroll: true });
     });
   };
-  // When the focused button is going away: the box, or on a touch screen the title, so no keyboard pops up.
+  // The home spot for focus: the box, or on a touch screen the title, so no keyboard pops up. While paused there is
+  // no box: the paused form's name field.
+  const homeTarget = (): HTMLElement | null | undefined =>
+    coarse() ? titleRef.current : (inputRef.current ?? rootRef.current?.querySelector<HTMLElement>('#sutra-n'));
+  // When the focused button is going away.
   const focusHome = () => {
-    requestAnimationFrame(() => (coarse() ? titleRef.current : inputRef.current)?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => homeTarget()?.focus({ preventScroll: true }));
   };
 
   const scrollIn = (el: HTMLElement) => {
@@ -531,7 +535,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   // Focus the question box when the bubble opens (the title on touch screens, to keep the keyboard down).
   useEffect(() => {
     if (!open || embedded || !config) return;
-    const t = setTimeout(() => (coarse() ? titleRef.current?.focus({ preventScroll: true }) : inputRef.current?.focus({ preventScroll: true })), 60);
+    const t = setTimeout(() => homeTarget()?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(t);
   }, [open, !!config]);
 
@@ -1199,6 +1203,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           onBack={() => undefined}
           variant="question"
           canGoBack={false}
+          autoFocus={false}
           notice={notice ? { who: { name, logo }, text: notice, heading: noticeHead } : null}
         />
       </>

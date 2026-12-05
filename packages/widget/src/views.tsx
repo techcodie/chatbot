@@ -409,13 +409,17 @@ export function HandoffView(p: {
   canGoBack?: boolean;
   /** While paused the form is the whole chat: the assistant's notice opens it, under its face and name. */
   notice?: { who: Who; heading: string; text: string } | null;
+  /** False where the form is the home screen (paused): it must not take focus from the host page as it loads. */
+  autoFocus?: boolean;
 }) {
   const asking = p.variant === 'question';
   const [f, setF] = useState<LeadForm>({ name: '', email: '', phone: '', message: p.message, consent: false });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLInputElement>(null);
-  useEffect(() => first.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    if (p.autoFocus !== false) first.current?.focus({ preventScroll: true });
+  }, []);
   const set = (k: keyof LeadForm) => (e: Event) => {
     const el = e.currentTarget as HTMLInputElement;
     setF((x) => ({ ...x, [k]: k === 'consent' ? el.checked : el.value }));
