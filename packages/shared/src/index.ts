@@ -4,6 +4,9 @@ export * from './themes';
 export * from './swatches';
 export * from './color';
 export * from './patterns';
+export * from './plans';
+export * from './billing';
+export * from './pricing-copy';
 
 /** Built-in synonym pairs; owners add their own per bot. Each group is treated as equivalent. */
 export const BUILTIN_SYNONYMS: string[][] = [
