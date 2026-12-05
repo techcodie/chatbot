@@ -640,7 +640,8 @@ export function Menu(p: {
   onSaved(): void;
   onDownload(): void;
   onHandoff(): void;
-  onRestart(): void;
+  /** Null while paused: a new chat would only wipe the paused form. */
+  onRestart: (() => void) | null;
   menuRef: RefObject<HTMLDivElement>;
   /** "Leave your question" while the assistant is paused or taking messages. */
   handoffLabel?: string;
@@ -679,9 +680,11 @@ export function Menu(p: {
           <Icon name="person" size={17} /> {p.handoffLabel ?? 'Talk to a person'}
         </button>
       )}
-      <button type="button" class="mi" role="menuitem" disabled={!p.hasTurns} onClick={p.onRestart}>
-        <Icon name="plus" size={17} /> New chat
-      </button>
+      {p.onRestart && (
+        <button type="button" class="mi" role="menuitem" disabled={!p.hasTurns} onClick={p.onRestart}>
+          <Icon name="plus" size={17} /> New chat
+        </button>
+      )}
       {p.hasTurns && p.quick.length > 0 && (
         <div class="mg" role="group" aria-labelledby="sutra-mq">
           <p class="mh" id="sutra-mq">

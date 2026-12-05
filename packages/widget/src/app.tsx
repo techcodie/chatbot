@@ -1170,7 +1170,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
           local.set(leadKey, null);
           setLead(null);
           setLeadMsgs([]);
-          go({ name: 'handoff', questionId: null, message: '' });
+          // Paused, the new conversation starts from the paused screen, with its notice, not from a bare form.
+          go(mode === 'paused' ? { name: 'chat' } : { name: 'handoff', questionId: null, message: '' });
         }}
       />
     );
@@ -1195,7 +1196,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       <>
         {lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />}
         <HandoffView
-          key={chatId}
+          // Kept across a recent chat opened from the rail: what the visitor typed stays.
+          key="paused"
           name={name}
           prompt={config.contact.prompt}
           message={[...turns].reverse()[0]?.q.slice(0, 500) ?? ''}
@@ -1399,7 +1401,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             onDownload={() => void download()}
             onHandoff={() => startHandoff(null)}
             handoffLabel={personLabel}
-            onRestart={restart}
+            onRestart={mode === 'paused' ? null : restart}
           />
         )}
         <div
