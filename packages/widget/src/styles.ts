@@ -320,11 +320,9 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .cf .sc{display:inline-flex;align-items:center;gap:7px;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:var(--r-btn);padding:5px 10px 5px 7px;font:500 var(--fs-ui)/1.25 var(--sans);color:var(--muted);transition:border-color var(--t1),color var(--t1)}
 .cf button.sc:hover{border-color:var(--accent-line2);color:var(--text)}
 .dot{width:14px;height:14px;border-radius:4px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
-/* a long title gives way before the place in the document, which is the part that tells answers apart */
-.where{display:flex;min-width:0;white-space:nowrap}
-.where .wt,.where .wp{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.where .wt{flex:0 1 auto;min-width:3.5em}
-.where .wp{flex:none;max-width:62%}
+/* the citation is read whole: a long title wraps inside the chip, which then has the row to itself, rather than being cut */
+.cf .sc{max-width:100%;text-align:left}
+.where{min-width:0;overflow-wrap:anywhere}
 .where b{color:var(--text);font-weight:650}
 .acts{display:flex;margin-left:auto;flex:none}
 .acts .ib{width:32px;height:32px}
