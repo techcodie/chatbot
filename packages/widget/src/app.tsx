@@ -732,7 +732,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       return;
     }
     const last = turn ?? [...st.turns].reverse().find((t) => t.status === 'done');
-    go({ name: 'handoff', questionId: turn?.res?.id ?? null, message: last ? last.q.slice(0, 500) : '' });
+    // Linked to the same question its message quotes, as a request to talk to a person is.
+    go({ name: 'handoff', questionId: last?.res?.id ?? null, message: last ? last.q.slice(0, 500) : '' });
   };
 
   const startHandoff = (turn: Turn | null) => {
