@@ -65,7 +65,7 @@ function FabricTile({ on, name, description, colours, icon, mode, onPick }: { on
         {name}
         {on && <Check size={14} className="text-accent-text" aria-hidden="true" />}
         {mode && (
-          <span className="ml-auto inline-flex items-center gap-1 text-2xs font-semibold text-faint">
+          <span className="ml-auto inline-flex items-center gap-1 text-2xs font-semibold text-muted">
             {mode === 'dark' ? <Moon size={11} aria-hidden="true" /> : <Sun size={11} aria-hidden="true" />}
             {mode === 'dark' ? 'Dark' : 'Light'}
           </span>
