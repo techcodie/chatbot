@@ -155,7 +155,10 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .bubble .hd{padding-top:max(15px,env(safe-area-inset-top))}
 .bubble.is-open .dock{display:none}
 .bubble .composer{padding-bottom:max(12px,env(safe-area-inset-bottom))}
-.nudge{max-width:min(220px,calc(100vw - 112px));margin:0}
+/* the dock spans the screen so a wide pill and the bubble share it: the bubble gives way rather than running off the edge */
+.dock{left:20px}
+.dock.left{right:20px}
+.nudge{max-width:220px;min-width:0;margin:0}
 .nudge-c{display:none}
 .nudge .nt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 }
@@ -230,6 +233,8 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .lbl{font:600 calc(12px*var(--s,1))/1.2 var(--sans);letter-spacing:.02em;color:var(--muted);margin:18px 0 8px}
 .tops{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:2px 18px 4px;-webkit-mask:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 28px),transparent);mask:linear-gradient(90deg,transparent,#000 16px,#000 calc(100% - 28px),transparent)}
 .tops::-webkit-scrollbar{display:none}
+/* where there is room (the larger window, the full page) the topics wrap rather than run off the edge */
+@media (min-width:720px){.wide .tops,.page .tops{flex-wrap:wrap;overflow:visible;margin:0;padding:2px 0 4px;-webkit-mask:none;mask:none}}
 .top{display:inline-flex;align-items:center;gap:8px;flex:none;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-pill);padding:5px 13px 5px 6px;font:550 var(--fs-ui)/1.3 var(--sans);white-space:nowrap;transition:border-color var(--t1)}
 .top .dot{width:22px;height:22px;border-radius:50%}
 .top:hover{border-color:var(--accent-line2)}

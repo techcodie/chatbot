@@ -269,7 +269,10 @@ export function SourceView({ api, token, card, pane = false, onBack }: { api: Ap
         {own && card && (
           <>
             <h3 class="sv-t">{own.title}</h3>
-            <p class="sv-m">{own.rest ? `${own.rest} · ` : ''}the passage behind the answer is marked</p>
+            <p class="sv-m">
+              {own.rest ? `${own.rest} · ` : ''}
+              {ownMark ? 'the passage behind the answer is marked' : 'the passage behind the answer'}
+            </p>
           </>
         )}
       </div>
@@ -289,7 +292,8 @@ export function SourceView({ api, token, card, pane = false, onBack }: { api: Ap
               )}
             </div>
           ) : (
-            <div class="sv-wait" aria-label="Opening the full document">
+            <div class="sv-wait">
+              <span class="sr">Opening the full document…</span>
               <div class="sk" style={{ width: '92%' }} />
               <div class="sk" style={{ width: '76%' }} />
               <div class="sk" style={{ width: '84%' }} />
