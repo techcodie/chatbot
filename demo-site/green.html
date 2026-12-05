@@ -144,5 +144,21 @@
 <!-- Sutra chatbot: data-theme="follow" wears this page's colours -->
 <script src="http://localhost:4800/widget.js"
         data-bot="pk_live_costumeatelier0demo" data-theme="follow" defer></script>
+<script>
+  // This sample shop borrows the Costume Atelier demo assistant. These are the settings Hariyali's owner would save
+  // on the dashboard's Appearance page: its own assistant name and logo, the website's font, and a plain background.
+  (function () {
+    var look = { botName: 'Hariyali Helper', logoUrl: new URL('hariyali-mark.svg', location.href).href, font: 'site', pattern: 'none' };
+    var tries = 0;
+    var timer = setInterval(function () {
+      var host = document.querySelector('sutra-widget');
+      var drawn = host && host.shadowRoot && host.shadowRoot.querySelector('.launcher, .panel');
+      if (drawn && window.Sutra) {
+        clearInterval(timer);
+        window.Sutra.setAppearance(look);
+      } else if (++tries > 200) clearInterval(timer);
+    }, 50);
+  })();
+</script>
 </body>
 </html>
