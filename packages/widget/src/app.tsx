@@ -237,7 +237,15 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       (e: unknown) => {
         const m = errorText(e);
         console.warn(`[Sutra] ${m}`);
-        // Draw from the copy kept on this device, with the offline line, and try again later.
+        // A key the server refuses (removed, paused, another site's) is not drawn from an old copy, and the copy goes.
+        const refused = e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+        if (refused) {
+          if (!boot.preview) local.set(cfgKey, null);
+          setConfig(null);
+          setStale(false);
+          return setFailed(m);
+        }
+        // Otherwise (no connection, the server failing) draw from the copy kept on this device, say so, and try again later.
         const kept = S.current.config ?? (boot.preview ? null : keptConfig(local.get<unknown>(cfgKey, null)));
         if (!kept) return setFailed(m);
         if (!S.current.config) {
