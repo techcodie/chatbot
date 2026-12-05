@@ -78,7 +78,8 @@ function useView(a: Appearance, quickButtons: QuickButton[], suggestions: string
 }
 
 /** The lines under the preview: what it shows, and what it cannot show. */
-function captions(a: Appearance, view: PreviewView, page: boolean): string[] {
+function captions(a: Appearance, view: PreviewView, device: 'desktop' | 'phone' | 'page', voice: boolean): string[] {
+  const page = device === 'page';
   const lines = [
     page
       ? view === 'answer'
@@ -89,9 +90,13 @@ function captions(a: Appearance, view: PreviewView, page: boolean): string[] {
       : view === 'answer'
         ? 'The real chat after a question and a follow-up. The answers are examples; real answers come from your documents. Tap the source to see it open.'
         : a.nudge.trim()
-          ? 'The greeting bubble pops up a few seconds after a visitor arrives, and stays until they open the chat or close the bubble.'
+          ? device === 'phone'
+            ? 'The greeting bubble pops up a few seconds after a visitor arrives. On a phone it steps aside by itself after 8 seconds, or as soon as they scroll.'
+            : 'The greeting bubble pops up a few seconds after a visitor arrives, and stays until they open the chat or close the bubble.'
           : 'Until visitors open the chat, they see only the chat button.',
   ];
+  // The preview gives the widget no microphone, so it never listens, and the mic button stays out of it.
+  if (voice && view !== 'closed') lines.push('The mic button for voice questions shows on your website; the preview never listens.');
   if (a.font === 'site') lines.push('On your website the chat uses your website’s font; the preview shows a stand-in.');
   if (a.follow) lines.push('With “Follow each page’s colours” on, the chat takes the colours of the page it opens on; this is the look it falls back to.');
   return lines;
@@ -175,6 +180,8 @@ function LiveFrame({ doc, look, width, height }: { doc: string; look: Partial<Ap
             }}
             title={on ? 'Live preview of your chat' : 'Preview loading'}
             srcDoc={f.doc}
+            // No microphone or camera, whatever the dashboard's own policy allows: the preview never listens.
+            allow="microphone 'none'; camera 'none'"
             onLoad={() => onLoad(f.id)}
             inert={!on}
             aria-hidden={!on || undefined}
@@ -219,7 +226,8 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
   // What the frame is built from. The look itself is passed live; only what the widget reads once
   // (the welcome line, whether there is a greeting at all, the offers) loads a new frame, a moment after typing stops.
   const a = appearance;
-  const offer = JSON.stringify([a.welcome.trim(), !!a.nudge.trim(), quickButtons, suggestions, categories, contact, voice]);
+  // On a phone the greeting bubble steps aside after 8 s, so there a new greeting loads the frame again to show it.
+  const offer = JSON.stringify([a.welcome.trim(), device === 'phone' ? a.nudge.trim() : !!a.nudge.trim(), quickButtons, suggestions, categories, contact, voice]);
   const [settled, setSettled] = useState(offer);
   useEffect(() => {
     if (offer === settled) return;
@@ -294,7 +302,7 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
           </div>
         </Scaled>
       )}
-      <p className="mt-3 text-xs text-faint">{captions(appearance, view, page).join(' ')}</p>
+      <p className="mt-3 text-xs text-faint">{captions(appearance, view, device, voice).join(' ')}</p>
     </div>
   );
 }
