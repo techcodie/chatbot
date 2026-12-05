@@ -554,11 +554,15 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   };
 
   // In bubble mode only, 4 s after the config arrives, unless this tab has already opened the chat or dismissed the bubble.
+  // The dashboard's preview (data-preview="1") shows it after half a second, so the owner sees the bubble they write.
   useEffect(() => {
-    if (!textOf(config?.appearance.nudge).trim() || embedded || boot.preview || nudgeRetired()) return;
-    const t = setTimeout(() => {
-      if (!nudgeRetired()) setNudge(true);
-    }, 4000);
+    if (!textOf(config?.appearance.nudge).trim() || embedded || nudgeRetired()) return;
+    const t = setTimeout(
+      () => {
+        if (!nudgeRetired()) setNudge(true);
+      },
+      boot.preview ? 500 : 4000,
+    );
     return () => clearTimeout(t);
   }, [config]);
 
@@ -568,8 +572,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   }, [open]);
 
   // On a phone the bubble sits over the shop's own page: it steps aside by itself after 8 s or at the first scroll.
+  // Not in the dashboard's preview: there the owner is writing the bubble and needs to keep seeing it.
   useEffect(() => {
-    if (!nudge || open || !window.matchMedia?.('(max-width: 480px)').matches) return;
+    if (!nudge || open || boot.preview || !window.matchMedia?.('(max-width: 480px)').matches) return;
     const t = setTimeout(retireNudge, 8000);
     window.addEventListener('scroll', retireNudge, { passive: true, once: true });
     return () => {
@@ -982,6 +987,18 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const pattern = followed ? 'none' : oneOf(PATTERNS, appearance?.pattern, 'weave');
   const band = appearance?.header === 'band';
   const nudgeText = textOf(appearance?.nudge).trim().slice(0, 90);
+  const launcherKind = oneOf(LAUNCHER_STYLES, appearance?.launcher, 'round');
+  // In the dashboard's preview the bubble follows the owner's typing: it shows again as soon as there are words.
+  useEffect(() => {
+    if (!boot.preview || embedded || !S.current.config) return;
+    nudgeOff.current = false;
+    setNudge(!!nudgeText && !S.current.open);
+  }, [nudgeText]);
+  // The newest reply already offers a person (not found, failed, a thumb down, the shop's contact card):
+  // the chip over the box would only say it twice.
+  const lastTurn = turns[turns.length - 1];
+  const lastOffersPerson =
+    !!lastTurn && (lastTurn.status === 'error' || (lastTurn.status === 'done' && (lastTurn.res?.confidence === 'none' || lastTurn.fb === -1 || lastTurn.res?.cards[0]?.kind === 'contact')));
   // The rail sits beside the conversation in the full-page chat, unless the window is narrow (then it is a drawer).
   const railShown = page && !narrow;
   const onScale = (d: number) => {
@@ -1289,7 +1306,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             micRef={micRef}
             levelRef={levelRef}
             footer="Answers come only from our documents."
-            onPerson={contact && !railShown && turns.length > 0 && view.name === 'chat' ? () => startHandoff(null) : null}
+            onPerson={contact && !railShown && turns.length > 0 && view.name === 'chat' && !lastOffersPerson ? () => startHandoff(null) : null}
             toast={toastEl}
             onJump={
               away && view.name === 'chat' && turns.length
@@ -1342,9 +1359,9 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   return (
     <div class={`root ${boot.mode}${open ? ' is-open' : ''}${followed ? ' follow' : ''}`} style={vars} ref={rootRef} onKeyDown={onKey}>
       {!embedded && (
-        <div class={`dock${left ? ' left' : ''}`}>
+        <div class={`dock${left ? ' left' : ''}${launcherKind === 'pill' ? ' pill' : ''}`}>
           <Launcher
-            kind={oneOf(LAUNCHER_STYLES, appearance?.launcher, 'round')}
+            kind={launcherKind}
             label={textOf(appearance?.launcherLabel).trim().slice(0, 24) || 'Ask us'}
             name={name}
             logo={logo}

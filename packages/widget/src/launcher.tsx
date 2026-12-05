@@ -67,9 +67,6 @@ export function Nudge(p: { text: string; name: string; logo: string | null; chip
           {p.logo ? <img src={p.logo} alt="" /> : p.name.charAt(0).toUpperCase()}
         </span>
         <b>{p.name}</b>
-        <button type="button" class="ib nudge-x" aria-label="Dismiss" title="Dismiss" onClick={p.onDismiss}>
-          <Icon name="x" size={16} />
-        </button>
       </div>
       <button type="button" class="nudge-t" onClick={p.onOpen}>
         <span class="nt">{p.text}</span>
@@ -84,6 +81,10 @@ export function Nudge(p: { text: string; name: string; logo: string | null; chip
           ))}
         </div>
       )}
+      {/* After the words and the questions, so it is read and reached last; the styles place it top right. */}
+      <button type="button" class="ib nudge-x" aria-label="Dismiss" title="Dismiss" onClick={p.onDismiss}>
+        <Icon name="x" size={16} />
+      </button>
     </aside>
   );
 }

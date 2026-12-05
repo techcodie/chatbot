@@ -52,13 +52,13 @@ export const CSS = `
 .l-avatar .li{font:600 26px/1 var(--serif)}
 .lb{position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-text);display:grid;place-items:center;box-shadow:0 0 0 2px var(--surface);transition:transform .3s,opacity .2s}
 .launcher[aria-expanded="true"] .lb{opacity:0;transform:scale(.5)}
-.nudge{display:block;width:max-content;max-width:min(272px,calc(100vw - 112px));padding:10px 12px 12px 14px;margin-bottom:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r-card) var(--r-card) 5px var(--r-card);box-shadow:var(--e2);animation:rise var(--t3) var(--out) both}
+.nudge{display:block;position:relative;width:max-content;max-width:min(272px,calc(100vw - 112px));padding:10px 12px 12px 14px;margin-bottom:4px;background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:var(--r-card) var(--r-card) 5px var(--r-card);box-shadow:var(--e2);animation:rise var(--t3) var(--out) both}
 .dock.left .nudge{border-radius:var(--r-card) var(--r-card) var(--r-card) 5px}
-.nudge-h{display:flex;align-items:center;gap:8px;margin:-2px -6px 0 0}
+.nudge-h{display:flex;align-items:center;gap:8px;margin:-2px 30px 0 0}
 .nudge-h .av{width:28px;height:28px;border-radius:var(--r-sm);background:var(--accent);color:var(--accent-text);display:grid;place-items:center;font:600 13px/1 var(--serif);overflow:hidden;flex:none}
 .nudge-h .av img{width:100%;height:100%;object-fit:cover}
 .nudge-h b{flex:1;min-width:0;font:650 var(--fs-sm)/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.nudge .nudge-x{width:32px;height:32px;border-radius:50%;color:var(--muted)}
+.nudge .nudge-x{position:absolute;top:5px;right:5px;width:32px;height:32px;border-radius:50%;color:var(--muted)}
 .nudge .nudge-t{display:block;width:100%;border:0;background:transparent;padding:6px 0 0;text-align:left;font:500 calc(14px*var(--s,1))/1.45 var(--sans);overflow-wrap:anywhere}
 .nudge-c{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .nudge-c .chip{padding:6px 11px;font-size:var(--fs-sm)}
@@ -158,9 +158,17 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 /* the dock spans the screen so a wide pill and the bubble share it: the bubble gives way rather than running off the edge */
 .dock{left:20px}
 .dock.left{right:20px}
-.nudge{max-width:220px;min-width:0;margin:0}
+.nudge{max-width:calc(100vw - 116px);min-width:0;margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;align-items:start;padding-right:38px}
 .nudge-c{display:none}
-.nudge .nt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* the face alone stands for the name, beside up to three lines of the owner's words */
+.nudge-h{display:contents}
+.nudge-h b{display:none}
+.nudge .nudge-t{padding-top:4px}
+.nudge .nt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+/* beside a wide pill the bubble stands above it, with the screen's width, rather than squeezing in next to it */
+.dock.pill{flex-direction:column;align-items:flex-end}
+.dock.left.pill{align-items:flex-start}
+.dock.pill .nudge{max-width:min(330px,100%)}
 }
 
 /* header */
