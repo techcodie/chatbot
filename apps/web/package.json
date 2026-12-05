@@ -9,6 +9,7 @@
     "start": "next start --port 4800",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "check:preview": "tsx scripts/check-preview-frame.ts",
     "predev": "node ../../scripts/copy-pdf-worker.mjs",
     "prebuild": "node ../../scripts/copy-pdf-worker.mjs"
   },
