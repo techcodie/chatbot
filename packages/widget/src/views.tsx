@@ -473,13 +473,16 @@ function useLanding() {
   return ref;
 }
 
-export function PersonView({ lead, messages, onBack, onNew }: { lead: Lead; messages: LeadMessage[]; onBack(): void; onNew(): void }) {
+/** onBack is null while paused: there are no answers to go back to. */
+export function PersonView({ lead, messages, onBack, onNew }: { lead: Lead; messages: LeadMessage[]; onBack: (() => void) | null; onNew(): void }) {
   const h = useLanding();
   return (
     <div class="view">
-      <button type="button" class="back" onClick={onBack}>
-        <Icon name="back" size={16} /> Back to answers
-      </button>
+      {onBack && (
+        <button type="button" class="back" onClick={onBack}>
+          <Icon name="back" size={16} /> Back to answers
+        </button>
+      )}
       <h3 class="intro" tabIndex={-1} ref={h}>
         You and the team
       </h3>

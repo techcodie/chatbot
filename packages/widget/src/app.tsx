@@ -140,8 +140,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   const nudgeOff = useRef(false);
 
   // Callbacks created earlier (voice, timers, window.Sutra) read the latest state through this.
-  const S = useRef({ turns, category, followOff, config, open, view, lead });
-  S.current = { turns, category, followOff, config, open, view, lead };
+  const S = useRef({ turns, category, followOff, config, open, view, lead, mode: 'open' as WidgetAvailability });
 
   const lang = config?.voice.lang ?? 'en-IN';
   const name = textOf(appearance?.botName) || config?.name || 'Assistant';
@@ -149,6 +148,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   // "Keep voice on this server": read aloud only with voices on the visitor's own device.
   const localOnly = config?.voice.engine === 'server';
   const mode = currentAvailability(config?.availability, lastAvailability);
+  S.current = { turns, category, followOff, config, open, view, lead, mode };
   const notice = noticeText(mode, (config?.suggestions.length ?? 0) > 0);
   const asking = leadForm(mode, !!config?.contact.enabled).variant === 'question';
   // Every way to a person leaves a question instead while the assistant is not answering.
@@ -264,6 +264,8 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       pending.current = q;
       return;
     }
+    // Paused: nothing is answered, so nothing is asked (window.Sutra.ask, a leftover button); the form is the chat.
+    if (st.mode === 'paused') return;
     stopSpeaking();
     const prev = [...st.turns].reverse().find((t) => t.status === 'done' && t.res && t.res.confidence !== 'none');
     const previous = !st.followOff && prev && looksLikeFollowUp(q) ? (prev.category ? { question: prev.q, categoryId: prev.category.id } : { question: prev.q }) : null;
@@ -995,7 +997,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
   // and listening has its own line over the box.
   const status = speaking ? 'Reading aloud…' : unread ? 'New reply from the team' : '';
   // Beside the rail, the header names the open chat; the rail already carries the assistant's name.
-  const heading = railShown ? (chats.find((c) => c.id === chatId)?.title ?? turns[0]?.q ?? 'New chat') : name;
+  const heading = !railShown ? name : mode === 'paused' ? 'Leave your question' : (chats.find((c) => c.id === chatId)?.title ?? turns[0]?.q ?? 'New chat');
 
   if (failed && !embedded) return null;
   if (!config && !embedded) return null;
@@ -1057,7 +1059,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       <PersonView
         lead={lead}
         messages={leadMsgs}
-        onBack={() => setView({ name: 'chat' })}
+        onBack={mode === 'paused' ? null : () => setView({ name: 'chat' })}
         onNew={() => {
           local.set(leadKey, null);
           setLead(null);
@@ -1087,6 +1089,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       <>
         {lead && <Resume unread={unread} onResume={() => go({ name: 'person' })} />}
         <HandoffView
+          key={chatId}
           name={name}
           prompt={config.contact.prompt}
           message={[...turns].reverse()[0]?.q.slice(0, 500) ?? ''}
@@ -1151,14 +1154,15 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     );
   }
 
-  // The owner's quick links beside "Talk to a person": a link to the same form would only repeat it.
-  const links = config ? config.quickButtons.filter((b) => !(contact && b.action === 'handoff')) : [];
+  // The owner's quick links beside "Talk to a person": a link to the same form would only repeat it. Paused, only links
+  // to the shop's own pages stay: a button that asks would ask out of sight, behind the form.
+  const links = config ? config.quickButtons.filter((b) => !(contact && b.action === 'handoff') && (mode !== 'paused' || b.action === 'link')) : [];
   const railProps = config && {
     name,
     logo,
     chats,
     chatId,
-    categories: config.categories,
+    categories: mode === 'paused' ? [] : config.categories,
     category,
     quick: links,
     savedCount: saved.length,
@@ -1166,7 +1170,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
     personLabel,
     scale,
     credit: boot.credit ? `${boot.base}/` : null,
-    onNew: restart,
+    onNew: mode === 'paused' ? null : restart,
     onOpen: openChat,
     onDelete: deleteChat,
     onClear: clearChats,
@@ -1396,12 +1400,12 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             launcherRef={launcherRef}
             onClick={() => (open ? closePanel() : openPanel())}
           />
-          {nudge && !open && nudgeText && (
+          {nudge && !open && nudgeText && mode !== 'paused' && (
             <Nudge
               text={nudgeText}
               name={name}
               logo={logo}
-              chips={mode === 'paused' ? [] : chips.filter((q) => q.length <= 40).slice(0, 2)}
+              chips={chips.filter((q) => q.length <= 40).slice(0, 2)}
               onOpen={openPanel}
               onAsk={(q) => {
                 openPanel();

@@ -22,7 +22,8 @@ export interface RailProps {
   credit: string | null;
   /** In the drawer, a close button joins the brand row. */
   onClose: (() => void) | null;
-  onNew(): void;
+  /** null while the assistant is paused: a new chat would only be the same form again. */
+  onNew: (() => void) | null;
   onOpen(c: Chat): void;
   onDelete(c: Chat): void;
   onClear(): void;
@@ -41,6 +42,7 @@ export function Rail(p: RailProps) {
   // "Clear all" asks inline first: a confirm() box would leave the page's own look and the widget's focus.
   const [asking, setAsking] = useState(false);
   const fresh = useRef<HTMLButtonElement>(null);
+  const nav = useRef<HTMLElement>(null);
   const clear = useRef<HTMLButtonElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   // The question starts on its safe answer, so a second Enter on "Clear all" keeps the chats.
@@ -48,7 +50,7 @@ export function Rail(p: RailProps) {
     if (asking) keep.current?.focus({ preventScroll: true });
   }, [asking]);
   return (
-    <nav class="rail" aria-label="Chats">
+    <nav class="rail" aria-label="Chats" ref={nav} tabIndex={-1}>
       <div class="rb">
         <div class="avatar" aria-hidden="true">
           {p.logo ? <img src={p.logo} alt="" /> : p.name.charAt(0).toUpperCase()}
@@ -62,9 +64,11 @@ export function Rail(p: RailProps) {
           </button>
         )}
       </div>
-      <button type="button" class="btn gh nc" ref={fresh} onClick={p.onNew}>
-        <Icon name="plus" size={17} /> New chat
-      </button>
+      {p.onNew && (
+        <button type="button" class="btn gh nc" ref={fresh} onClick={p.onNew}>
+          <Icon name="plus" size={17} /> New chat
+        </button>
+      )}
       <div class="rs">
         <p class="lbl" id="sutra-rc">
           Recent chats
@@ -90,7 +94,7 @@ export function Rail(p: RailProps) {
                   onClick={() => {
                     p.onDelete(c);
                     // The row goes with it: keep focus in the rail.
-                    fresh.current?.focus({ preventScroll: true });
+                    (fresh.current ?? nav.current)?.focus({ preventScroll: true });
                   }}
                 >
                   <Icon name="trash" size={15} />
@@ -110,7 +114,7 @@ export function Rail(p: RailProps) {
                 onClick={() => {
                   setAsking(false);
                   p.onClear();
-                  fresh.current?.focus({ preventScroll: true });
+                  (fresh.current ?? nav.current)?.focus({ preventScroll: true });
                 }}
               >
                 Yes, clear
