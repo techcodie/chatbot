@@ -372,6 +372,10 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .ctxc span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ctxc b{color:var(--text);font-weight:650}
 .ctx .pick{padding:3px 8px 3px 9px;font:500 var(--fs-sm)/1.5 var(--sans);color:var(--muted)}
+.ctx .pp{padding:3px 10px 3px 9px;font:500 var(--fs-sm)/1.5 var(--sans);color:var(--muted);transition:border-color var(--t1),color var(--t1)}
+.ctx .pp:hover,.ctx .pick:hover{border-color:var(--accent-line2);color:var(--text)}
+.ctx.one .pp>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ctx.one .pp{padding:3px 8px;flex:none}
 .pick .ic:last-child{transform:rotate(90deg);transition:transform var(--t2) var(--out)}
 .pick[aria-expanded="true"] .ic:last-child{transform:rotate(-90deg)}
 .pickw{position:relative}

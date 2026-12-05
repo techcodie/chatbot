@@ -1248,6 +1248,7 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             micRef={micRef}
             levelRef={levelRef}
             footer="Answers come only from our documents."
+            onPerson={contact && !railShown && turns.length > 0 && view.name === 'chat' ? () => startHandoff(null) : null}
             toast={toastEl}
             onJump={
               away && view.name === 'chat' && turns.length

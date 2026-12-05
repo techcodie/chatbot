@@ -102,6 +102,8 @@ export function Composer(p: {
   footer: string;
   /** Set while the visitor has scrolled well above the latest answer. */
   onJump: (() => void) | null;
+  /** A way to a person beside the topics, once the welcome (which shows one) has stepped aside. */
+  onPerson: (() => void) | null;
   /** A short note ("Saved on this device"), drawn just above the box and whatever its context row holds. */
   toast: ComponentChildren;
 }) {
@@ -179,7 +181,7 @@ export function Composer(p: {
           ? 'Listening…'
           : 'Listening… ask your question';
 
-  const ctx = !!(p.category || p.follow || p.categories.length > 0);
+  const ctx = !!(p.category || p.follow || p.categories.length > 0 || p.onPerson);
   const jump = !!p.onJump && !shown;
   return (
     <div class={`composer${ctx && jump ? ' jump-row' : ''}`}>
@@ -217,6 +219,12 @@ export function Composer(p: {
       {ctx && (
         <div class={`ctx${p.follow || p.category ? ' one' : ''}`}>
           {p.categories.length > 0 && !listening && <Picker items={p.categories} onPick={p.onCategory} />}
+          {p.onPerson && !listening && (
+            <button type="button" class="ctxc pp" onClick={p.onPerson}>
+              <Icon name="person" size={13} />
+              <span>Talk to a person</span>
+            </button>
+          )}
           {p.follow && (
             <span class="ctxc">
               <Icon name="follow" size={13} />
