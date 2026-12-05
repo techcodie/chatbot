@@ -46,6 +46,45 @@ function Scaled({ width, height, children }: { width: number; height: number; ch
   );
 }
 
+/**
+ * The desktop browser. With the chat open, the page is drawn at its real size and cut from the left, so the chat
+ * reads at the size visitors see it, not shrunk with an 858 px page into a narrow column; with the chat closed the
+ * whole page is scaled down to fit, to show where the button and the greeting sit. Either way the frame stays in
+ * the same place in the tree, so switching views never reloads it.
+ */
+function DesktopBrowser({ address, crop, children }: { address: string; crop: boolean; children: ReactNode }) {
+  const W = 858;
+  const H = 732;
+  const ref = useRef<HTMLDivElement>(null);
+  const [avail, setAvail] = useState(W + 2);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setAvail(e?.contentRect.width ?? W + 2));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const scale = crop ? 1 : Math.min(1, (avail - 2) / W);
+  const width = Math.min(avail, W * scale + 2);
+  return (
+    <div ref={ref} className="w-full">
+      <div className="mx-auto overflow-hidden rounded-2xl border border-line-strong bg-white shadow-[var(--shadow-soft)]" style={{ width }}>
+        <div className="flex h-9 items-center gap-2 border-b border-black/10 bg-[#ece6dc] px-3" aria-hidden="true">
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#e5484d]/70" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#f5a524]/70" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#30a46c]/70" />
+          <span className="ml-3 h-5 min-w-0 flex-1 truncate rounded-md bg-white/70 px-2 text-[11px] leading-5 text-[#6b6070]">{address}</span>
+        </div>
+        <div className="relative overflow-hidden" style={{ height: H * scale }}>
+          <div className="absolute right-0 top-0 origin-top-right" style={{ width: W, height: H, transform: scale === 1 ? undefined : `scale(${scale})` }}>
+            {children}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const VIEWS: { id: PreviewView; label: string }[] = [
   { id: 'welcome', label: 'Welcome' },
   { id: 'answer', label: 'An answer' },
@@ -78,7 +117,7 @@ function useView(a: Appearance, quickButtons: QuickButton[], suggestions: string
 }
 
 /** The lines under the preview: what it shows, and what it cannot show. */
-function captions(a: Appearance, view: PreviewView, device: 'desktop' | 'phone' | 'page', voice: boolean): string[] {
+function captions(a: Appearance, view: PreviewView, device: 'desktop' | 'phone' | 'page', voice: boolean, suggestions: number): string[] {
   const page = device === 'page';
   const lines = [
     page
@@ -95,6 +134,8 @@ function captions(a: Appearance, view: PreviewView, device: 'desktop' | 'phone' 
             : 'The greeting bubble pops up a few seconds after a visitor arrives, and stays until they open the chat or close the bubble.'
           : 'Until visitors open the chat, they see only the chat button.',
   ];
+  // The widget puts first the suggested questions that share words with the page it is on; the stand-in page has none.
+  if (view === 'welcome' && suggestions > 1) lines.push('On your website, the suggested questions that match the page a visitor is on come first; here they keep your order.');
   // The preview gives the widget no microphone, so it never listens, and the mic button stays out of it.
   if (voice && view !== 'closed') lines.push('The mic button for voice questions shows on your website; the preview never listens.');
   if (a.font === 'site') lines.push('On your website the chat uses your website’s font; the preview shows a stand-in.');
@@ -278,17 +319,9 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
           </div>
         </Scaled>
       ) : device === 'desktop' ? (
-        <Scaled width={860} height={770}>
-          <div className="h-full w-full overflow-hidden rounded-2xl border border-line-strong bg-white shadow-[var(--shadow-soft)]">
-            <div className="flex h-9 items-center gap-2 border-b border-black/10 bg-[#ece6dc] px-3" aria-hidden="true">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#e5484d]/70" />
-              <span className="h-2.5 w-2.5 rounded-full bg-[#f5a524]/70" />
-              <span className="h-2.5 w-2.5 rounded-full bg-[#30a46c]/70" />
-              <span className="ml-3 h-5 flex-1 truncate rounded-md bg-white/70 px-2 text-[11px] leading-5 text-[#6b6070]">{address}</span>
-            </div>
-            <LiveFrame key="desktop" doc={doc} look={look} width={858} height={732} />
-          </div>
-        </Scaled>
+        <DesktopBrowser address={address} crop={view !== 'closed'}>
+          <LiveFrame key="desktop" doc={doc} look={look} width={858} height={732} />
+        </DesktopBrowser>
       ) : (
         <Scaled width={410} height={780}>
           <div className="relative h-full w-full overflow-hidden rounded-[44px] border-[10px] border-[#1b1420] bg-[#1b1420] shadow-[var(--shadow-soft)]">
@@ -302,7 +335,7 @@ export function AppearancePreview({ appearance, quickButtons, suggestions, categ
           </div>
         </Scaled>
       )}
-      <p className="mt-3 text-xs text-faint">{captions(appearance, view, device, voice).join(' ')}</p>
+      <p className="mt-3 text-xs text-faint">{captions(appearance, view, device, voice, suggestions.filter((q) => q.trim()).length).join(' ')}</p>
     </div>
   );
 }
