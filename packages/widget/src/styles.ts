@@ -509,14 +509,17 @@ ${PATTERNS.map((p) => `.pat-${p},.pat-${p}.band .hd{${ground(p)}}`).join('\n')}
 .sk::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 15%,var(--hover) 35%,rgba(255,255,255,.16) 50%,var(--hover) 65%,transparent 85%);transform:translateX(-100%);animation:silk 1.5s ease-in-out infinite}
 .form label{display:block;font-size:calc(12px*var(--s,1));font-weight:650;color:var(--muted);margin:12px 0 5px}
 .form input[type=text],.form input[type=email],.form input[type=tel],.form textarea{width:100%;border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:min(var(--r-btn),14px);padding:10px 12px;font:450 calc(14px*var(--s,1))/1.4 var(--sans);outline:0}
-.form textarea{min-height:76px;resize:vertical}
+.form textarea{min-height:76px;resize:none}
 .form input:focus,.form textarea:focus{border-color:var(--accent-line2);box-shadow:0 0 0 3px var(--accent-soft)}
 .form .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:480px){.form .two{grid-template-columns:1fr}}
 .form .hint{margin:6px 0 0;font-size:var(--fs-cap);color:var(--muted)}
-.form .go{position:sticky;bottom:0;padding:12px 0 2px;background:linear-gradient(to bottom,transparent,var(--bg) 12px);box-shadow:0 30px 0 var(--bg)}
+.form .go{position:sticky;bottom:0;padding:18px 0 2px;background:linear-gradient(transparent,var(--bg) 35%)}
 .consent,.form .consent{display:flex;gap:10px;align-items:flex-start;font-size:var(--fs-sm);font-weight:450;color:var(--muted);margin:14px 0;line-height:1.5}
-.consent input{width:18px;height:18px;accent-color:var(--accent);margin:1px 0 0;flex:none}
+.consent input{-webkit-appearance:none;appearance:none;width:20px;height:20px;margin:0;flex:none;display:grid;place-items:center;border:1.5px solid var(--muted);border-radius:6px;background:var(--surface);cursor:pointer;transition:background-color var(--t1),border-color var(--t1)}
+.consent input:checked{background:var(--accent);border-color:var(--accent)}
+.consent input:checked::after{content:"";width:5px;height:10px;margin-top:-2px;border:solid var(--accent-text);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.consent input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ferr{color:var(--danger);font-size:var(--fs-sm);margin:0 0 10px}
 .intro{font:500 calc(20px*var(--s,1))/1.25 var(--serif);margin:0 0 4px}
 .intro:focus{outline:0}

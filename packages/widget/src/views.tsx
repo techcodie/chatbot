@@ -388,14 +388,16 @@ export function HandoffView(p: { name: string; prompt: string; message: string; 
       <div class="two">
         <div>
           <label for="sutra-e">Email</label>
-          <input id="sutra-e" type="email" autoComplete="email" maxLength={200} value={f.email} onInput={set('email')} />
+          <input id="sutra-e" type="email" autoComplete="email" maxLength={200} value={f.email} onInput={set('email')} aria-describedby="sutra-one" />
         </div>
         <div>
           <label for="sutra-p">Phone</label>
-          <input id="sutra-p" type="tel" autoComplete="tel" maxLength={30} value={f.phone} onInput={set('phone')} />
+          <input id="sutra-p" type="tel" autoComplete="tel" maxLength={30} value={f.phone} onInput={set('phone')} aria-describedby="sutra-one" />
         </div>
       </div>
-      <p class="hint">Email or phone: one is enough.</p>
+      <p class="hint" id="sutra-one">
+        Email or phone: one is enough.
+      </p>
       <label for="sutra-m">How can we help?</label>
       <textarea id="sutra-m" maxLength={2000} value={f.message} onInput={set('message')} />
       <label class="consent">
