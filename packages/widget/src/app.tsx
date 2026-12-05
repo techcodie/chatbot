@@ -1,7 +1,7 @@
 import { LAUNCHER_STYLES, PATTERNS, STORAGE_NS, type AnswerCard, type Appearance, type AskVia, type CategoryRef, type QuickButton, type WidgetConfig } from '@sutra/shared';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Api, ApiError, type LeadMessage, type TranscriptMessage } from './api';
-import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText, quickLinksFor, saysNotAnswering, type WidgetAvailability } from './availability';
+import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText, leftQuestionId, quickLinksFor, saysNotAnswering, type WidgetAvailability } from './availability';
 import type { Boot } from './boot';
 import { TurnView } from './cards';
 import { dropChat, forgetAsked, keepChat, readChats, readTurns, type Chat } from './chats';
@@ -732,8 +732,10 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
       return;
     }
     const last = turn ?? [...st.turns].reverse().find((t) => t.status === 'done');
-    // Linked to the same question its message quotes, as a request to talk to a person is.
-    go({ name: 'handoff', questionId: last?.res?.id ?? null, message: last ? last.q.slice(0, 500) : '' });
+    // Linked only to the turn it was asked from. From the notice, the menu or the rail the message is just a prefill the
+    // visitor may replace, and the server files a left question under Unanswered only when it has no question id: a
+    // link to the newest answer (an exact FAQ answer, say) would keep a new question out of Unanswered.
+    go({ name: 'handoff', questionId: leftQuestionId(turn), message: last ? last.q.slice(0, 500) : '' });
   };
 
   const startHandoff = (turn: Turn | null) => {

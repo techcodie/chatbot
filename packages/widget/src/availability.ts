@@ -54,3 +54,12 @@ export function saysNotAnswering(res: { availability?: WidgetAvailability | unde
 export function quickLinksFor<T extends { action: string }>(a: WidgetAvailability, buttons: readonly T[], contact: boolean): T[] {
   return buttons.filter((b) => !(contact && b.action === 'handoff') && (a !== 'paused' || b.action === 'link'));
 }
+
+/**
+ * The question id a "Leave your question" form sends. Only the turn it was asked from: from the notice, the menu or the
+ * rail (no turn) the prefilled text is the visitor's to replace, and the server files a left question under Unanswered
+ * only when it carries no question id.
+ */
+export function leftQuestionId(turn: { res?: { id?: string | null } | null } | null | undefined): string | null {
+  return turn?.res?.id ?? null;
+}

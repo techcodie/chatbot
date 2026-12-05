@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText, quickLinksFor, saysNotAnswering } from '../src/availability';
+import { composerShown, currentAvailability, leadForm, micAllowed, noticeHeading, noticeText, leftQuestionId, quickLinksFor, saysNotAnswering } from '../src/availability';
 
 describe('widget availability', () => {
   it('lets the latest reply win over the config, and treats nothing as open', () => {
@@ -63,5 +63,16 @@ describe('widget availability', () => {
     expect(quickLinksFor('limited', buttons, true).map((b) => b.id)).toEqual(['a', 'l']);
     expect(quickLinksFor('open', buttons, true).map((b) => b.id)).toEqual(['a', 'l']);
     expect(quickLinksFor('open', buttons, false).map((b) => b.id)).toEqual(['a', 'l', 'h']);
+  });
+
+  it('links a left question only to the turn it was asked from, so a new question still reaches Unanswered', () => {
+    // From a reply's own button: that reply's question.
+    expect(leftQuestionId({ res: { id: '42' } })).toBe('42');
+    // A not-answering or not-found reply has no logged question: nothing to link, the server files it.
+    expect(leftQuestionId({ res: { id: null } })).toBeNull();
+    // From the notice, the menu or the rail there is no turn, even after an answered FAQ: the visitor may replace the
+    // prefilled text, and a link would keep the new question out of Unanswered.
+    expect(leftQuestionId(null)).toBeNull();
+    expect(leftQuestionId(undefined)).toBeNull();
   });
 });
