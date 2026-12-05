@@ -102,10 +102,9 @@ export function Composer(p: {
   footer: string;
   /** Set while the visitor has scrolled well above the latest answer. */
   onJump: (() => void) | null;
-  /** A way to a person beside the topics, once the welcome (which shows one) has stepped aside. */
+  /** A way to a person beside the topics, once the welcome (which shows one) has stepped aside. Only while answering:
+   *  paused or taking messages, the notice, the menu and the rail offer "Leave your question" instead. */
   onPerson: (() => void) | null;
-  /** "Leave your question" while the assistant is paused or taking messages. */
-  personLabel?: string;
   /** A short note ("Saved on this device"), drawn just above the box and whatever its context row holds. */
   toast: ComponentChildren;
 }) {
@@ -224,7 +223,7 @@ export function Composer(p: {
           {p.onPerson && !listening && (
             <button type="button" class="ctxc pp" onClick={p.onPerson}>
               <Icon name="person" size={13} />
-              <span>{p.personLabel ?? 'Talk to a person'}</span>
+              <span>Talk to a person</span>
             </button>
           )}
           {p.follow && (

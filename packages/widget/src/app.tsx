@@ -1443,7 +1443,6 @@ export function App({ boot, ctl }: { boot: Boot; ctl: Controller }) {
             levelRef={levelRef}
             footer="Answers come only from our documents."
             onPerson={contact && !notice && !railShown && turns.length > 0 && view.name === 'chat' && !lastOffersPerson ? () => startHandoff(null) : null}
-            personLabel={personLabel}
             toast={toastEl}
             onJump={
               away && view.name === 'chat' && turns.length
